@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runIntegrated} from './integrated.mjs';
-import {integratedCase,integratedDerivativeCase,twoSwapCase,multiSetCase} from './integrated-demo.mjs';
+import {integratedCase,integratedDerivativeCase,twoSwapCase,multiSetCase,forwardCase} from './integrated-demo.mjs';
 const input=()=>structuredClone(integratedCase);
 const otcInput=()=>structuredClone(integratedDerivativeCase);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
@@ -208,4 +208,55 @@ test('omitted posted GL receivable withholds only leverage and disclosure',()=>{
  const r=runIntegrated(d);
  assert.deepEqual(r.readiness,{capital:true,leverage:false,stress:true,disclosure:false});
  assert.ok(r.questions.some(q=>q.section==='marginLedger'&&q.row===2&&q.message.includes('SET-03')));
+});
+
+test('one and two FX forwards reconcile from both legs to bank-wide outcomes',()=>{
+ const base=runIntegrated(multiSetCase()),t=92/365,T=1096/365;
+ for(const count of [1,2]){
+  const r=runIntegrated(forwardCase(count)),f=r.working.forwards;
+  assert.deepEqual(r.questions,[]);
+  assert.ok(Object.values(r.readiness).every(Boolean));
+  const short=count===2?.9:0, inrReceive=count===2?77:0;
+  const mtm1=(126/1.04**t-124/1.06**t)/10;
+  const mtm2=count===2?(77/1.06**t-75.6/1.04**t)/10:0;
+  const e1=mtm1+.126,e2=mtm2+.084*short;
+  near(f.valued[0].mtm,mtm1);
+  near(r.fx.rwa,8.4+84*(1.5-short)/1.04**t/10);
+  near(f.defaultRwa,e1*.3+e2*.5);
+  near(r.leverage.denominator,565.472+e1+e2);
+  const m1=(220*T+12.6*t)/(220+12.6),m2=(180*T+8.4*short*t)/(180+8.4*short);
+  const a=.007*(1.512+e1)*(1-Math.exp(-.05*m1))/.05;
+  const b=.008*(.36+e2)*(1-Math.exp(-.05*m2))/.05;
+  near(f.combined.cvaRwa,2.33*Math.sqrt(a*a+b*b+.5*a*b)/.09);
+  const inrWeight=(inrReceive-124)/1.06**t/10*t/1.06*.01;
+  const oneUsd=(1.5-short)*84/1.04**t/10*t/1.04*.01;
+  const usdMatched=short*84/1.04**t/10*t/1.04*.01;
+  near(f.market.usdCharge,oneUsd+.05*usdMatched);
+  near(f.market.inrFloating,base.working.irs.market.floatingWeighted+inrWeight);
+  const pnl=.84+(1.5-short)*8.4/1.04**t/10+(inrReceive-124)*(1/1.04**t-1/1.06**t)/10;
+  near(r.stress[0].fxPnl,pnl);near(r.stress[1].fxPnl,0);
+  near(r.disclosure.stressedFxRwa,r.fx.rwa*1.1);
+  near(r.disclosure.totalRwa,707.88+6.35/.09+r.fx.rwa+.6036+.5+f.defaultRwa+f.combined.cvaRwa+f.market.rwa);
+  near(r.disclosure.stressFinalYear.stressedRatio,100*r.stress.at(-1).stressedCapital/r.stress.at(-1).rwa);
+ }
+});
+
+for(const [field,change] of [
+ ['settlement',d=>delete d.forwards[1].settlement],
+ ['receiveCurrency',d=>delete d.forwards[1].receiveCurrency],
+ ['valuationEvidence',d=>delete d.forwards[1].mtm],
+ ['legalEvidence',d=>delete d.forwards[1].legalEvidence]
+]){
+ test('missing forward '+field+' identifies trade and withholds affected results',()=>{
+  const d=forwardCase();change(d);const r=runIntegrated(d);
+  assert.deepEqual(r.readiness,{capital:false,leverage:false,stress:false,disclosure:false});
+  near(r.creditRwa,707.88);
+  assert.equal(r.working.irs.ccr.sets.length,3);
+  assert.ok(r.questions.some(q=>q.section==='forwards'&&q.row===1&&q.field===field&&q.message.includes('FWD-02')));
+ });
+}
+test('missing FX scenario approval keeps base capital and leverage',()=>{
+ const d=forwardCase();delete d.fxScenario.approval;
+ const r=runIntegrated(d);
+ assert.deepEqual(r.readiness,{capital:true,leverage:true,stress:false,disclosure:false});
 });

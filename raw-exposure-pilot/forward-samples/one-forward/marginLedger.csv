@@ -1,0 +1,4 @@
+setId,asOf,receivedCashAsset,postedReceivable,account,source,grossPresentation
+"SET-01","2026-10-07","0.8","0","GL-SET-01","GL snapshot and cash reconciliation for SET-01","YES"
+"SET-02","2026-10-07","0","0","GL-SET-02","GL snapshot and cash reconciliation for SET-02","YES"
+"SET-03","2026-10-07","0","1","GL-SET-03","GL snapshot and cash reconciliation for SET-03","YES"

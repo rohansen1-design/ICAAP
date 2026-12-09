@@ -1,0 +1,4 @@
+setId,asOf,posted,received,currency,settlementEvidence,statement,enforceableLien,dailyExchange,unsegregated,sameAgreement,threshold,minimumTransfer,refundableAsset
+"SET-01","2026-10-07","0","0.8","INR","BANK-01 settled INR cash and CSA-01 daily exchange","MARGIN-SET-01 matched statement","YES","YES","YES","YES","0","0",""
+"SET-02","2026-10-07","0","0","INR","","MARGIN-02 no movement","YES","YES","YES","YES","0","0",""
+"SET-03","2026-10-07","1","0","INR","BANK-03 and CSA-03 daily INR transfer","MARGIN-03 same-date posted amount","YES","YES","YES","YES","0","0","YES"

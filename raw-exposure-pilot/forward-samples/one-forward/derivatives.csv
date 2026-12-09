@@ -1,0 +1,7 @@
+id,borrower,product,currency,maturity,notional,mtm,valuationDate,valuationEvidence,cvaLoss,adjustmentEvidence,simpleGrossConfirmed
+"OTC-IR-01","Synthetic corporate","IRS_FIXED_FLOAT","INR","2029-10-07","100","2","2026-10-07","VAL-01 synthetic daily treasury valuation","0.1","CVA-01 synthetic incurred CVA, zero DVA",""
+"OTC-IR-02","Synthetic corporate","IRS_FIXED_FLOAT","INR","2029-10-07","60","-1.2","2026-10-07","VAL-02 independent signed treasury valuation","0","CVA-02 certified zero incurred CVA and DVA",""
+"OTC-IR-03","Synthetic corporate","IRS_FIXED_FLOAT","INR","2029-10-07","40","0.7","2026-10-07","VAL-01 synthetic daily treasury valuation","0","CVA-01 synthetic incurred CVA, zero DVA",""
+"OTC-IR-04","Synthetic corporate","IRS_FIXED_FLOAT","INR","2029-10-07","20","-0.2","2026-10-07","VAL-02 independent signed treasury valuation","0","CVA-02 certified zero incurred CVA and DVA",""
+"OTC-IR-05","Synthetic second corporate","IRS_FIXED_FLOAT","INR","2029-10-07","80","0.5","2026-10-07","VAL-01 synthetic daily treasury valuation","0","CVA-01 synthetic incurred CVA, zero DVA",""
+"OTC-IR-06","Synthetic second corporate","IRS_FIXED_FLOAT","INR","2029-10-07","100","-1.5","2026-10-07","VAL-02 independent signed treasury valuation","0","CVA-02 certified zero incurred CVA and DVA",""

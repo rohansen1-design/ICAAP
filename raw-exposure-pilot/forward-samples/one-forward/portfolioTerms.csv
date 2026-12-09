@@ -1,0 +1,7 @@
+tradeId,direction,fixedCouponPct,resetCouponPct,fixedYieldPct,resetYieldPct,nextReset,termsEvidence
+"OTC-IR-01","RECEIVE_FLOAT","5","6","6","6","2027-01-07","Deal OTC-IR-01 and CURVE-01"
+"OTC-IR-02","PAY_FLOAT","5","6","6","6","2027-01-07","Deal OTC-IR-02 and CURVE-01"
+"OTC-IR-03","RECEIVE_FLOAT","5","6","6","6","2027-01-07","Deal OTC-IR-03 and CURVE-01"
+"OTC-IR-04","PAY_FLOAT","5","6","6","6","2027-01-07","Deal OTC-IR-04 and CURVE-01"
+"OTC-IR-05","RECEIVE_FLOAT","5","6","6","6","2027-01-07","Deal OTC-IR-05 and CURVE-01"
+"OTC-IR-06","PAY_FLOAT","5","6","6","6","2027-01-07","Deal OTC-IR-06 and CURVE-01"

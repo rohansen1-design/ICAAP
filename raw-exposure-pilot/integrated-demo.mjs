@@ -78,3 +78,23 @@ export function multiSetCase(){
  d.balance.leverageEvidence='Synthetic gross fair values, received cash and separate refundable posted margin included in GL.';
  return d;
 }
+
+export function forwardCase(count=2){
+ const d=multiSetCase(),maturity=92/365;
+ d.finance.forwardScope='USD_INR_GROSS';
+ d.forwardCurve={usdYieldPct:'4',inrYieldPct:'6',evidence:'CURVE-USD-01 and CURVE-01 closing continuously monitored source curves, annual effective yields'};
+ const first={id:'FWD-01',borrower:'Synthetic corporate',receiveCurrency:'USD',receiveMillions:'1.5',payCurrency:'INR',payMillions:'124'};
+ const second={id:'FWD-02',borrower:'Synthetic second corporate',receiveCurrency:'INR',receiveMillions:'77',payCurrency:'USD',payMillions:'0.9'};
+ const mtm=(usd,inr)=>(usd*84/(1.04**maturity)+inr/(1.06**maturity))/10;
+ d.forwards=[{...first,mtm:String(mtm(1.5,-124))},...(count===2?[{...second,mtm:String(mtm(-.9,77))}]:[])].map(t=>({
+  ...t,settlement:'2027-01-07',legalEvidence:'LEGAL-FX approved gross, uncollateralised, unmargined and outside qualifying netting for '+t.id,
+  valuationDate:d.asOf,valuationEvidence:'Independent valuation marked to spot and closing USD and INR curves for '+t.id,cvaLoss:'0',adjustmentEvidence:'Finance certified no incurred CVA or DVA for '+t.id
+ }));
+ d.forwardControls={count:String(count),usdReceiveMillions:'1.5',usdPayMillions:count===2?'0.9':'0',inrReceiveMillions:count===2?'77':'0',inrPayMillions:'124',
+  signedMtm:String(d.forwards.reduce((a,x)=>a+Number(x.mtm),0)),scopeEvidence:'Independent Treasury booking controls confirm two currency legs, single exchange of principal, gross perimeter, no omitted positions or CVA hedge. CEM notional convention is spot INR-equivalent USD principal.'};
+ d.fxScenario={usdShockPct:'10',approval:'SCENARIO-FX-01 USD/INR +10%; one-time spot translation and forward P&L, INR shock as approved in IRS, USD yields and credit RWA fixed'};
+ const gl=d.forwards.reduce((a,t)=>a+Math.max(0,Number(t.mtm)),0);
+ d.balance.derivativeGlAsset=String(3.1+gl);
+ d.balance.glAssets=String(570.7+gl);
+ return d;
+}

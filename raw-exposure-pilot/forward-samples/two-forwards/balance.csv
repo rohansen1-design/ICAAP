@@ -1,0 +1,2 @@
+glAssets,otherAssets,nonDsib,noOtherLeverageExposures,leverageEvidence,protectionControl,paidUpControl,reservesControl,deductionsControl,derivativeGlAsset,derivativeGlEvidence,marginCashAsset,marginCashEvidence
+"571.0589454541553","0","YES","YES","Synthetic gross fair values, received cash and separate refundable posted margin included in GL.","10","100","100","5","3.458945454155273","GL-OTC-01 positive derivative fair value net of incurred CVA","0.8","GL-VM-01 separate cash asset reconciliation, derivative fair value gross of margin"
