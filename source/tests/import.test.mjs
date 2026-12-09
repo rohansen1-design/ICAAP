@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import {parseWorkbook} from '../lib/excel.ts';import {seed,validate,calculate} from '../lib/engine.mjs';
+const load=async n=>new File([await fs.readFile(new URL('../public/downloads/'+n,import.meta.url))],n);
+test('exported demo XLSX roundtrips to exact seeded data',async()=>{const r=await parseWorkbook(await load('ICAAP_Demo_Inputs.xlsx'));assert.deepEqual(r.data,seed(true));assert.equal(validate(r.data).length,0);assert.equal(calculate(r.data).current.totalRatio,16);assert.equal(r.hash.length,64)});
+test('blank XLSX preserves missing values and is blocked from calculation',async()=>{const r=await parseWorkbook(await load('ICAAP_Input_Template.xlsx'));assert.deepEqual(r.data,seed(false));assert.equal(r.data.capital.cet1,null);assert.throws(()=>calculate(r.data))});
+test('wrong format and oversize workbook rejected',async()=>{await assert.rejects(()=>parseWorkbook(new File(['x'],'x.csv')),/xlsx/);await assert.rejects(()=>parseWorkbook(new File([new Uint8Array(5242881)],'x.xlsx')),/5 MB/)});
