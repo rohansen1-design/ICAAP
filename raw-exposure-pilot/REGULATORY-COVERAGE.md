@@ -29,3 +29,6 @@ Do not use announcement date as a proxy for regulatory effective date. Regulator
 
 ## Acceptance gate for a complete engine
 Every applicable clause should have its source version, effective period, scope, raw data schema, input question, calculator or governed workflow, worked example and acceptance test. Validate trade/facility-level calculations against an independently calculated reference portfolio and consolidate/reconcile three tiers, RWA, leverage, disclosures and stressed values. Missing data or an unsupported treatment must block final approval in the affected scope. Bank judgment must be explicitly attributed. Ensure historical run replay using pinned rules and models; test independent Maker/Approver identity, recovery and audit retention before deployment.
+
+## Pilot 6 integrated IRS
+The synthetic integrated path adds one gross unmargined INR fixed/floating IRS to the spot-only mixed case. It uses ¶85(2)–(3) for counterparty default and CVA, ¶194 Tables 35–36 and ¶206–207 for the duration treatment of the notional legs, and ¶267 for derivative leverage exposure. Bank-approved stress uses parallel yield shifts, proxy revaluation and constant CCR/CVA RWA. The evidence export records the source inputs, rules, calculations and disclosure results. Recognised netting and nonzero margin are outside this pilot.

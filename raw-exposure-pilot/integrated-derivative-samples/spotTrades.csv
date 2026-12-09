@@ -1,0 +1,2 @@
+id,positionId,side,amountMillions,settlementDate,settled,evidence
+"SPOT-001","FX-USD-1","BUY","0.5","2026-10-07","YES","Synthetic settled deal; overnight USD allocation posted to linked loan funding record"

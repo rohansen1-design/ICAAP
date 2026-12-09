@@ -1,6 +1,6 @@
-# ICAAP Studio 2.0 Pilot 5
+# ICAAP Studio 2.0 Pilot 6
 ## Start on Windows
-Extract this ZIP into a **new** folder. Use an IT-approved transfer route. With Node.js 22+ already installed, double-click START-WINDOWS.cmd or run **node start.mjs** from that folder. Open http://127.0.0.1:8795/. No dependencies are downloaded and no hosted sign-in is needed. The local server binds only to 127.0.0.1. On macOS/Linux use the same node command. Keep the terminal open while working.
+Extract this ZIP into a **new** folder. Use an IT-approved transfer route. With Node.js 22+ already installed, double-click START-WINDOWS.cmd or run **node start.mjs** from that folder. Open http://127.0.0.1:8796/. No dependencies are downloaded and no hosted sign-in is needed. The local server binds only to 127.0.0.1. On macOS/Linux use the same node command. Keep the terminal open while working.
 
 ## Walkthrough
 1. Load credit case. Or upload CSV exports in Source data, map headers, and import. Use sample CSVs in the samples folder or download blank headers in the UI. Import a complete file for each group since an import replaces that group in the working draft.
@@ -26,7 +26,7 @@ This pilot does not calculate full treasury market risk, SA-CCR/CVA, complex col
 Audit data is saved in browser local storage for port 8791 and the exported audit package includes imported source text and mappings, values, rule and model version, results, reasons and simulated review records. A hash chain checks consistency but does not make local storage immutable. Clearing browser data clears local history. Keep exported evidence securely. Use a dedicated production database, verified backup and restore and bank authentication before live use. This pilot does not migrate or connect to the existing v1.1 database.
 
 ## Pilot 2 changes
-The pilot also calculates CRE and CRE-RH and limited REIT treatments under ¶60–61B. Enter classification evidence, overseas-branch status for REITs and, where applicable, the capital-market classification decision. The pilot calculates the base capital conservation buffer and indicative Table 46 conservation rate after allocating CET1 to all three minima. It does not enforce a distribution decision or compute D-SIB/CCCB, buffers on G-SIB branches or other bank-specific overlays. Use the new port 8795 and separate browser key, leaving earlier demo records intact. See REGULATORY-COVERAGE.md for the scope of the complete engine and acceptance gates.
+The pilot also calculates CRE and CRE-RH and limited REIT treatments under ¶60–61B. Enter classification evidence, overseas-branch status for REITs and, where applicable, the capital-market classification decision. The pilot calculates the base capital conservation buffer and indicative Table 46 conservation rate after allocating CET1 to all three minima. It does not enforce a distribution decision or compute D-SIB/CCCB, buffers on G-SIB branches or other bank-specific overlays. Use the new port 8796 and separate browser key, leaving earlier demo records intact. See REGULATORY-COVERAGE.md for the scope of the complete engine and acceptance gates.
 
 ## Synthetic treasury extension
 Choose **Load credit + FX case** to see the combined result. The editable source extracts under samples/ now include treasury positions, finance, facility, guarantee, and plan CSVs. Import treasury.csv under Treasury FX spot positions. For the combined case, import finance-fx.csv rather than finance.csv. Transcribe the independent totals from controls-fx.csv into the controls screen. Leave the old credit-only files for reproducing the original demonstration.
@@ -40,9 +40,27 @@ Choose **Load OTC case**. The single INR fixed/floating swap has effective notio
 
 This release models gross CEM and unhedged CVA for plain-vanilla fixed/floating OTC interest-rate swaps and FX forwards, with one uncollateralised, unnetted trade per performing, domestically rated corporate/NBFC counterparty. It uses regulatory effective notional and source MTM from the treasury extract and calculates exposure and capital. It uses ACT/365 for the illustrative CVA maturity input and calendar anniversaries for CEM factor bands. Borrowers are joined by exact borrower key, which the client should map to a stable identifier. Credit protection, capital classification, trade valuation and incurred CVA/DVA accounting judgments still require validated source inputs and evidence. Unrated and otherwise unmapped counterparties, unsupported instruments or netting sets, CVA hedges, special resets and other CVA formula cases remain blocked. The 2027 regime is outside this release.
 
-## Pilot 5: integrated portfolio
-Start the app and open **Integrated synthetic portfolio workbench** or visit http://127.0.0.1:8795/integrated.html. The single case joins facility balances and OBS commitments, sovereign guarantee and own-bank cash deposit records, eligible common equity/reserves and goodwill, GL and separate borrower/treasury controls, opening FX balances and a same-day settled spot trade linked to the funded USD facility. The synthetic case contains no open derivatives or SFTs. The separate OTC case remains available with aggregate approval withheld.
+## Pilot 6: integrated portfolio
+Start the app and open **Integrated synthetic portfolio workbench** or visit http://127.0.0.1:8796/integrated.html. The single case joins facility balances and OBS commitments, sovereign guarantee and own-bank cash deposit records, eligible common equity/reserves and goodwill, GL and separate borrower/treasury controls, opening FX balances and a same-day settled spot trade linked to the funded USD facility. The synthetic case contains no open derivatives or SFTs. The separate OTC case remains available with aggregate approval withheld.
 
 The workbench supports exact CSV headers for this case. Download any extract from the workbench, edit it and import it, or edit fields in the workbench. To reproduce from CSVs use the integrated-samples folder. You can download a machine-readable disclosure draft and hash-protected run evidence from the final tab. To verify and replay an evidence export, run **node replay-integrated.mjs PATH_TO_EVIDENCE_JSON**. The workbench is local and in-memory, with evidence saved by export. The export logs field edits but does not authenticate approvers or store immutable bank approvals.
 
 Expected: ₹195 crore CET1; ₹702.88 crore credit RWA; ₹10 crore spot FX RWA; ₹783.4356 crore total RWA; 24.8904% total capital ratio; ₹552.8 crore leverage exposure and 35.2750% leverage ratio; 20.0332% year-three stressed capital ratio. Leverage keeps the full drawn exposure without guarantee or cash collateral relief. The disclosure CSV is a synthetic summary, not a complete Annex III filing. This deliberately limited integrated pilot does not complete full Pillar 1, Pillar 2, Pillar 3, or statutory stress coverage. See REGULATORY-COVERAGE.md. Do not use live bank data here. No previous pilot or v1.1 data is imported.
+
+## Integrated open swap demonstration
+
+Open **Integrated portfolio**. The workbench starts with loans, cash collateral, CET1, settled FX and one open INR interest-rate swap. Use the files in **integrated-derivative-samples** to re-import the complete case. The earlier spot-only extracts remain in **integrated-samples** for the prior release.
+
+In **Source extracts**, open the relevant record and clear one of these fields. Open **Questions** to see what to supply. Use **Load synthetic portfolio** to restore it before testing the next field.
+
+| Source extract | Field to clear | Evidence requested |
+| --- | --- | --- |
+| Open OTC trade and valuation | valuationEvidence | Same-date treasury valuation, signed MTM and effective notional for the deal |
+| Legal netting opinion | opinion | Linked Legal opinion confirming gross treatment |
+| Margin statement | statement | Linked same-date statement confirming zero posted and received margin |
+
+Each omission withholds the aggregate capital result, leverage, stress and disclosure. Loan credit RWA remains available. Removing only the interest-rate stress approval withholds stress and disclosure while preserving base capital and leverage.
+
+The capital bridge adds ₹0.72 crore CCR RWA, ₹1.263209 crore CVA RWA and ₹21.734742 crore IRS market RWA. In leverage, the ₹1.90 crore derivative GL carrying amount is removed and ₹2.50 crore is added for replacement cost and potential future exposure. The scenario reprices both notional legs as a valuation proxy, measures the incremental P&L once in year one and carries that effect forward. It holds CCR/CVA RWA fixed by scenario assumption. Export disclosure CSV and the evidence JSON under **Disclosure & evidence**. Run **node --test** for the automated checks or **node replay-integrated.mjs path-to-evidence.json** to verify a saved run.
+
+Supported terms are a single open three-year INR fixed/floating IRS with annual fixed payments, a next floating reset within a year, Zone 1 and Zone 2 duration legs, gross CEM, zero margin and an unhedged CVA calculation. This pilot requires synthetic data and provides a draft disclosure extract. Recognised bilateral netting, nonzero margin, multiple deals, additional treasury products and full regulatory disclosures need separate implementations and validation.

@@ -1,6 +1,6 @@
 import {fields} from './engine.mjs';
 import {runIntegrated,integrationFields} from './integrated.mjs';
-import {integratedCase} from './integrated-demo.mjs';
+import {integratedDerivativeCase} from './integrated-demo.mjs';
 const $=id=>document.getElementById(id);
 const enc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=x=>typeof x==='number'?Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:4}):'—':x??'—';
@@ -8,10 +8,10 @@ const table=(h,rs)=>'<div class="table"><table><thead><tr>'+h.map(v=>'<th>'+enc(
 const card=(title,html)=>'<article class="card"><h2>'+enc(title)+'</h2>'+html+'</article>';
 const groups={
  facilities:[...fields.facilities,'currency'],guarantees:fields.guarantees,finance:fields.finance.filter(k=>!['paidUp','eligibleReserves','deductions'].includes(k)),
- plan:fields.plan,controls:Object.keys(integratedCase.controls),...integrationFields
+ plan:fields.plan,controls:Object.keys(integratedDerivativeCase.controls),...integrationFields
 };
-const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls'};
-let d=structuredClone(integratedCase),sourceFiles={},changes=[],result,tab='inputs';
+const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls',derivatives:'Open OTC trade and valuation',irsTerms:'Swap terms and curve',netting:'Legal netting opinion',margin:'Margin statement',irsScenario:'Interest-rate stress approval'};
+let d=structuredClone(integratedDerivativeCase),sourceFiles={},changes=[],result,tab='inputs';
 const save=(name,text)=>{const url=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
 function csv(group){const cols=groups[group],rows=Array.isArray(d[group])?d[group]:[d[group]];return [cols.join(','),...rows.map(r=>cols.map(k=>quote(r[k])).join(','))].join('\r\n')+'\r\n';}
@@ -28,10 +28,14 @@ function parse(text){
  return rows.filter(r=>r.some(x=>x.trim()));
 }
 function controls(g,i,record,keys){return '<div class="fields">'+keys.map(k=>'<label>'+enc(k)+'<input data-group="'+g+'" data-i="'+i+'" data-key="'+k+'" value="'+enc(record[k])+'"></label>').join('')+'</div>';}
+const disclosureRows=result=>result.disclosure?Object.entries(result.disclosure).filter(([k])=>k!=='stressFinalYear').concat(
+  [['Final stress year',result.disclosure.stressFinalYear.year],
+  ['Final stressed RWA',result.disclosure.stressFinalYear.rwa],['Final stressed capital',result.disclosure.stressFinalYear.stressedCapital],
+  ['Final stressed capital ratio %',result.disclosure.stressFinalYear.stressedRatio]]):[];
 function render(){
  result=runIntegrated(d);
  $('inputs').innerHTML=card('Source files','<p>Amounts in ₹ crore unless a field specifies foreign currency millions. Download a CSV to see the exact headers. Import replaces that extract in this synthetic case. The reporting date is pinned to 7 October 2026.</p>')+Object.entries(groups).map(([g,keys])=>{
-  const rows=Array.isArray(d[g])?d[g]:[d[g]];
+  const rows=Array.isArray(d[g])?d[g]:[d[g]||{}];
   return card(sections[g],'<div class="actions"><button data-csv="'+g+'">Download CSV</button><label>Import CSV<input type="file" accept=".csv,text/csv" data-file="'+g+'"></label></div>'+rows.map((r,i)=>'<details><summary>'+enc(r.id||'Fields')+'</summary>'+controls(g,i,r,keys)+'</details>').join(''));
  }).join('');
  $('questions').innerHTML=result.questions.length?result.questions.map(q=>{
@@ -39,6 +43,20 @@ function render(){
   const field=record&&groups[q.section]?.includes(q.field)?controls(q.section,idx,record,[q.field]):'<p>Review the relevant extract under Source extracts.</p>';
   return card(q.effect+' · '+(q.row===null?q.section:q.row),'<p>'+enc(q.message)+'</p>'+field);
  }).join(''):card('Ready for review','All prerequisites for this synthetic perimeter are satisfied.');
+ const irs=result.working.irs;
+ const market=irs.market;
+ const derivative=irs.ready&&irs.active?card('Open INR swap',table(['Measure','Value'],[
+  ['Positive replacement cost',irs.ccr.working[0].rc],['CEM add-on',irs.ccr.working[0].pfe],
+  ['Exposure before incurred CVA',irs.leverageExposure],['Incurred CVA',irs.ccr.working[0].incurredCvaLoss],
+  ['Default CCR RWA',irs.ccr.defaultRwa],['CVA charge',irs.ccr.cvaCharge],['CVA RWA',irs.ccr.cvaRwa],
+  ['Net general market position',market.net],['Horizontal disallowance',market.disallowance],['Market RWA',market.rwa],
+  ['Interest-rate shock (bp)',irs.stressReady?irs.scenario.shockBps:null],['Incremental year-one P&L',irs.stressPnl],
+  ['Stressed market RWA',irs.stressed?.rwa]
+ ])+table(['Leg','Notional position PV','Modified duration','Weighted position'],[
+  ['Fixed',market.fixed.pv,market.fixed.duration,market.fixedWeighted],
+  ['Floating',market.floating.pv,market.floating.duration,market.floatingWeighted]
+ ])+'<p>'+enc(irs.ccr.reference)+' · '+enc(irs.marketReference)+' · '+enc(irs.leverageReference)+'</p>'):
+ irs.active?card('Open INR swap','Withheld. See Questions.'):'';
  const state=Object.entries(result.readiness).map(([k,v])=>[k,v?'Ready':'Withheld']);
  $('results').innerHTML=card('Output status',table(['Module','Status'],state))+
  card('Capital workings',table(['Source line','Class','Amount','Sign','Rule'],result.working.capital.map(x=>[x.id,x.category,Number(x.amount),x.sign,x.reference]))+
@@ -46,9 +64,9 @@ function render(){
  '<p>Credit RWA '+enc(fmt(result.creditRwa))+' crore · Total RWA '+enc(fmt(result.readiness.capital?result.capital.totalRwa:null))+' crore</p>')+
  card('Spot trades and FX',table(['Position','Opening millions','Linked trades','Net movement','Closing millions'],result.working.positions.map(x=>[x.position.id,x.openingMillions,x.flows.map(y=>y.id).join(', '),x.net,x.closingMillions]))+
  '<p>Actual NOOP '+enc(fmt(result.fx.actual))+' crore · FX RWA '+enc(fmt(result.readiness.capital?result.fx.rwa:null))+' crore</p>')+
- card('Leverage',result.leverage?table(['Tier 1','GL assets','Less deducted goodwill','OBS equivalents','Denominator','Ratio %'],[[result.leverage.tier1,result.leverage.glAssets,result.leverage.deductedAsset,result.leverage.denominator-result.leverage.onBalance,result.leverage.denominator,result.leverage.ratio]])+'<p>'+enc(result.leverage.reference)+'</p>':'Withheld. See Questions.')+
- card('Stress',result.stress.length?table(['Year','RWA','Stress loss','Stressed capital','Stressed capital ratio %'],result.stress.map(x=>[x.year,x.rwa,x.stressLoss,x.stressedCapital,x.stressedRatio])):'Withheld. See Questions.');
- $('outputs').innerHTML=card('Synthetic disclosure extract',result.disclosure?table(['Measure','Value'],Object.entries(result.disclosure).filter(([k])=>k!=='stressFinalYear'))+'<button id="disclosure">Download disclosure CSV</button>':'Withheld until capital, leverage and stress inputs are resolved.')+
+ derivative+card('Leverage',result.leverage?table(['Tier 1','GL assets','Less deducted goodwill','Derivative GL asset removed','OBS equivalents','Derivative exposure added','Denominator','Ratio %'],[[result.leverage.tier1,result.leverage.glAssets,result.leverage.deductedAsset,result.leverage.derivativeGl,result.leverage.obsExposure,result.leverage.derivativeExposure,result.leverage.denominator,result.leverage.ratio]])+'<p>'+enc(result.leverage.reference)+'</p>':'Withheld. See Questions.')+
+ card('Stress',result.stress.length?table(['Year','Base RWA','Stressed RWA','Swap P&L','Stress loss','Stressed capital','Stressed capital ratio %'],result.stress.map(x=>[x.year,x.baseRwa??x.rwa,x.rwa,x.derivativePnl??0,x.stressLoss,x.stressedCapital,x.stressedRatio])):'Withheld. See Questions.');
+ $('outputs').innerHTML=card('Synthetic disclosure extract',result.disclosure?table(['Measure','Value'],disclosureRows(result))+'<button id="disclosure">Download disclosure CSV</button>':'Withheld until capital, leverage and stress inputs are resolved.')+
  card('Run evidence','<p>Exports source snapshots, imported CSV text, edited fields, approval references, issues, rule version and complete workings. It is a local evidence export and does not represent regulatory approval.</p><button id="audit">Download evidence JSON</button>');
  for(const el of document.querySelectorAll('main>section'))el.hidden=el.id!==tab;
 }
@@ -68,9 +86,9 @@ document.addEventListener('change',async e=>{
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.tab){tab=b.dataset.tab;for(const x of document.querySelectorAll('nav button'))x.classList.toggle('active',x===b);render();}
- if(b.id==='reset'){d=structuredClone(integratedCase);sourceFiles={};changes=[];render();$('message').textContent='Synthetic case restored.';}
+ if(b.id==='reset'){d=structuredClone(integratedDerivativeCase);sourceFiles={};changes=[];render();$('message').textContent='Synthetic case restored.';}
  if(b.dataset.csv)save(b.dataset.csv+'.csv',csv(b.dataset.csv));
- if(b.id==='disclosure'&&result.disclosure)save('ICAAP_Synthetic_Disclosure.csv','Measure,Value\r\n'+Object.entries(result.disclosure).filter(([k])=>k!=='stressFinalYear').map(r=>r.map(quote).join(',')).join('\r\n'));
+ if(b.id==='disclosure'&&result.disclosure)save('ICAAP_Synthetic_Disclosure.csv','Measure,Value\r\n'+disclosureRows(result).map(r=>r.map(quote).join(',')).join('\r\n'));
  if(b.id==='audit'){
   const body=JSON.stringify({at:new Date().toISOString(),input:d,sourceFiles,changes,result},null,2);
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))).map(x=>x.toString(16).padStart(2,'0')).join('');
