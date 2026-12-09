@@ -2,7 +2,11 @@ import {ccrMarket, derivativeFields} from './ccr.mjs';
 
 import {calculateSet,setFields} from './irs-set.mjs';
 
+import {portfolioFields,validatePortfolio} from './irs-portfolio.mjs';
+
 export const irsFields={
+ ...portfolioFields,
+ portfolioTerms:['tradeId','direction','fixedCouponPct','resetCouponPct','fixedYieldPct','resetYieldPct','nextReset','termsEvidence'],
  ...setFields,
  secondIrsTerms:['tradeId','direction','fixedCouponPct','resetCouponPct','fixedYieldPct','resetYieldPct','nextReset','termsEvidence'],
  derivatives:derivativeFields,
@@ -21,6 +25,7 @@ function value(cashflows,yieldRate){
 }
 export function integrateIrs(d,ask){
  const rows=d.derivatives||[];
+ if(d.finance.derivativeScope==='CEM_IRS_PORTFOLIO'||d.nettingSets||d.marginSets||d.portfolioTerms)return integratePortfolio(d,ask);
  if(d.finance.derivativeScope==='CEM_TWO_SWAP'||d.nettingSet||d.marginSet)return integrateSet(d,ask);
  if(!rows.length&&d.finance.derivativeScope==='NONE'&&!d.irsTerms&&!d.netting&&!d.margin)return {active:false,ready:true};
  let ready=true;
@@ -108,14 +113,49 @@ function integrateSet(d,ask){
   leverageExposure:ccr.leverageExposure,glDerivative:ccr.glDerivative,cashAsset:ccr.cashAsset};
 }
 
+function integratePortfolio(d,ask){
+ const block=(section,field,message,row=null)=>ask(section,row,field,message,'Derivative capital, leverage, stress and disclosure');
+ const ccr=validatePortfolio(d,block,ask);
+ const blocked={active:true,ready:false,partialSets:ccr.sets};
+ if(!ccr.ready)return blocked;
+ const terms=d.portfolioTerms||[];
+ const markets=ccr.working.map(({inputs:trade})=>{
+  const matches=terms.map((row,i)=>({row,i})).filter(x=>x.row.tradeId===trade.id);
+  const {row:t={},i=null}=matches[0]??{};
+  const reset=(Date.parse(t.nextReset)-Date.parse(d.asOf))/day/365;
+  if(matches.length!==1||!['RECEIVE_FLOAT','PAY_FLOAT'].includes(t.direction)||!(reset>0&&reset<=1)||!has(t.termsEvidence)||
+   ['fixedCouponPct','resetCouponPct','fixedYieldPct','resetYieldPct'].some(k=>!(n(t[k])>=0&&n(t[k])<=100))){
+   block('portfolioTerms','termsEvidence','Supply a unique matched deal confirmation and curve for '+trade.id+', including direction, coupons, yields and next reset.',i);
+   return null;
+  }
+  return {calculate:tradeMarket(trade,t,reset),nextReset:t.nextReset};
+ });
+ if(terms.length!==ccr.working.length)block('portfolioTerms','tradeId','Reconcile the terms file to exactly one row per swap with no extra rows.');
+ if(markets.some(x=>!x)||terms.length!==ccr.working.length)return blocked;
+ const market=combineMarkets(markets,0);
+ if(!market){
+  block('portfolioTerms','termsEvidence','Verify a common floating reset and fixed duration band in Zone 2 across all trades.');
+  return blocked;
+ }
+ const scenario=d.irsScenario||{},shock=n(scenario.shockBps);
+ const stressed=Number.isFinite(shock)&&Math.abs(shock)<=1000&&has(scenario.approval)?combineMarkets(markets,shock/10000):null;
+ if(!stressed)ask('irsScenario',null,'approval','Supply an approved INR rate shock within supported duration bands and record approval of one-time proxy P&L and fixed treasury credit RWA.','Derivative stress and disclosure');
+ return {active:true,ready:true,stressReady:!!stressed,ccr,market,stressed,scenario,
+  stressPnl:stressed?stressed.proxyValue-market.proxyValue:null,
+  marketReference:'RBI ¶194 Tables 35–36 and ¶206–207: portfolio duration ladder, 5% vertical and 40% adjacent-zone disallowance',
+  leverageReference:'RBI ¶267(5): received cash reduces RC; qualifying posted receivable is deducted from leverage exposure. Neither changes PFE.',
+  leverageExposure:ccr.leverageExposure,glDerivative:ccr.glDerivative,cashAsset:ccr.cashAsset};
+}
+
 function combineMarkets(markets,shift){
- const [a,b]=markets.map(x=>x.calculate(shift));
- if(markets[0].nextReset!==markets[1].nextReset||a.fixedChange!==b.fixedChange||
-    [a,b].some(x=>x.fixed.duration<=1||x.fixed.duration>3.6||x.floating.duration>1))return null;
- const match=(x,y)=>x*y<0?Math.min(Math.abs(x),Math.abs(y)):0;
- const fixedWeighted=a.fixedWeighted+b.fixedWeighted,floatingWeighted=a.floatingWeighted+b.floatingWeighted;
- const vertical=.05*(match(a.fixedWeighted,b.fixedWeighted)+match(a.floatingWeighted,b.floatingWeighted));
- const horizontal=.4*match(fixedWeighted,floatingWeighted);
+ const legs=markets.map(x=>x.calculate(shift));
+ if(markets.some(x=>x.nextReset!==markets[0].nextReset)||
+    legs.some(x=>x.fixedChange!==legs[0].fixedChange||x.fixed.duration<=1||x.fixed.duration>3.6||x.floating.duration>1))return null;
+ const netWeight=key=>legs.reduce((sum,x)=>sum+x[key],0);
+ const matched=key=>(legs.reduce((sum,x)=>sum+Math.abs(x[key]),0)-Math.abs(netWeight(key)))/2;
+ const fixedWeighted=netWeight('fixedWeighted'), floatingWeighted=netWeight('floatingWeighted');
+ const vertical=.05*(matched('fixedWeighted')+matched('floatingWeighted'));
+ const horizontal=fixedWeighted*floatingWeighted<0?.4*Math.min(Math.abs(fixedWeighted),Math.abs(floatingWeighted)):0;
  const net=Math.abs(fixedWeighted+floatingWeighted),charge=net+vertical+horizontal;
- return {legs:[a,b],fixedWeighted,floatingWeighted,vertical,horizontal,disallowance:vertical+horizontal,net,charge,rwa:charge/.09,proxyValue:a.proxyValue+b.proxyValue};
+ return {legs,fixedWeighted,floatingWeighted,vertical,horizontal,disallowance:vertical+horizontal,net,charge,rwa:charge/.09,proxyValue:netWeight('proxyValue')};
 }

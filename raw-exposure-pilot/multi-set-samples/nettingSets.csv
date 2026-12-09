@@ -1,0 +1,4 @@
+id,borrower,mode,trade1,trade2,agreement,opinion,closeoutSingle,allJurisdictions,ongoingReview,noWalkaway
+"SET-01","Synthetic corporate","MARGINED","OTC-IR-01","OTC-IR-02","MNA-01","LEGAL-01N reasoned close-out opinion","YES","YES","YES","YES"
+"SET-02","Synthetic corporate","GROSS","OTC-IR-03","OTC-IR-04","","LEGAL-02 these trades sit outside the recognised MNA","YES","YES","YES","YES"
+"SET-03","Synthetic second corporate","POSTED","OTC-IR-05","OTC-IR-06","MNA-03","LEGAL-03 confirms close-out and a separate refundable cash receivable","YES","YES","YES","YES"

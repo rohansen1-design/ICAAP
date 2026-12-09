@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runIntegrated} from './integrated.mjs';
-import {integratedCase,integratedDerivativeCase,twoSwapCase} from './integrated-demo.mjs';
+import {integratedCase,integratedDerivativeCase,twoSwapCase,multiSetCase} from './integrated-demo.mjs';
 const input=()=>structuredClone(integratedCase);
 const otcInput=()=>structuredClone(integratedDerivativeCase);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
@@ -157,4 +157,55 @@ test('missing margin cash GL control withholds leverage and disclosure only',()=
  const r=runIntegrated(d);
  assert.deepEqual(r.readiness,{capital:true,leverage:false,stress:true,disclosure:false});
  assert.ok(r.questions.some(q=>q.field==='marginCashAsset'));
+});
+
+test('six-swap results reconcile against independent trade-to-bank benchmark',()=>{
+ const r=runIntegrated(multiSetCase()),{ccr,market,stressed}=r.working.irs;
+ assert.deepEqual(r.questions,[]);
+ assert.ok(Object.values(r.readiness).every(Boolean));
+ const [received,gross,posted]=ccr.sets;
+ near(received.pfe,.8*(.4+.6*.8/2));near(gross.eadDefault,1);
+ near(posted.pfe,.9*.4);near(posted.eadBefore,.36);near(posted.postedReceivableRwa,.5);
+ near(ccr.defaultRwa,(.412+1)*.3+.36*.5);
+ const weighted=(ead,w)=>ead*w*(1-Math.exp(-.05*1096/365))/.05;
+ const x=weighted(1.512,.007),y=weighted(.36,.008);
+ near(ccr.cvaCharge,2.33*Math.sqrt(x*x+y*y+.5*x*y));
+ const calc=yieldRate=>{
+  const t=92/365, fpv=(.05/(1+yieldRate)+.05/(1+yieldRate)**2+1.05/(1+yieldRate)**3);
+  const flpv=(1+.06*t)/(1+yieldRate)**t;
+  const fixed=(.05/(1+yieldRate)+.1/(1+yieldRate)**2+3.15/(1+yieldRate)**3)/(1+yieldRate)*.008;
+  const floating=flpv*t/(1+yieldRate)*.01;
+  // Receive-float notional 220, pay-float notional 180.
+  return {pnlValue:40*(flpv-fpv),rwa:(40*Math.abs(fixed-floating)+16*floating+9*(fixed+floating))/.09};
+ };
+ near(market.rwa,calc(.06).rwa);near(stressed.rwa,calc(.04).rwa);
+ near(r.stress[0].derivativePnl,calc(.04).pnlValue-calc(.06).pnlValue);
+ near(r.stress[1].derivativePnl,0);
+ near(r.disclosure.totalRwa,707.88+10+6.35/.09+.6036+ccr.cvaRwa+market.rwa+.5);
+ near(r.leverage.denominator,570.7-5-3.1-1+2+(.512+1+.36));
+ near(r.disclosure.leverageExposure,r.leverage.denominator);
+ near(r.disclosure.stressFinalYear.stressedRatio,100*r.stress.at(-1).stressedCapital/r.stress.at(-1).rwa);
+});
+
+for(const [description,change,section,id] of [
+ ['missing Legal opinion',d=>delete d.nettingSets[2].opinion,'nettingSets','SET-03'],
+ ['misallocated cash margin',d=>d.marginSets[0].setId='SET-03','marginSets','SET-01'],
+ ['borrower mismatch',d=>d.nettingSets[2].borrower=d.nettingSets[0].borrower,'nettingSets','SET-03'],
+ ['duplicate trade membership',d=>d.nettingSets[1].trade2=d.nettingSets[0].trade2,'nettingSets','SET-02'],
+ ['unverified posted margin receivable',d=>delete d.marginSets[2].refundableAsset,'marginSets','SET-03']
+]){
+ test(description+' withholds totals with a targeted set question',()=>{
+  const d=multiSetCase();change(d);
+  const r=runIntegrated(d);
+  assert.deepEqual(r.readiness,{capital:false,leverage:false,stress:false,disclosure:false});
+  near(r.creditRwa,707.88);
+  assert.ok(r.working.irs.partialSets.length>0);
+  assert.ok(r.questions.some(q=>q.section===section&&q.message.includes(id)));
+ });
+}
+test('omitted posted GL receivable withholds only leverage and disclosure',()=>{
+ const d=multiSetCase();delete d.marginLedger[2].postedReceivable;
+ const r=runIntegrated(d);
+ assert.deepEqual(r.readiness,{capital:true,leverage:false,stress:true,disclosure:false});
+ assert.ok(r.questions.some(q=>q.section==='marginLedger'&&q.row===2&&q.message.includes('SET-03')));
 });

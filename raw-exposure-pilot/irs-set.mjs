@@ -10,26 +10,28 @@ export const setFields={
  marginSet:['setId','asOf','posted','received','currency','settlementEvidence','statement','enforceableLien','dailyExchange','unsegregated','sameAgreement','threshold','minimumTransfer']
 };
 
-export function calculateSet(d,block){
+export function calculateSet(d,block,{allowPosted=false}={}){
  const rows=d.derivatives||[], legal=d.nettingSet||{}, margin=d.marginSet||{};
  let failed=false;
  const reject=(...args)=>{failed=true;block(...args);};
  const [a,b]=rows;
- const netted=['NETTED','MARGINED'].includes(legal.mode), margined=legal.mode==='MARGINED';
+ const netted=['NETTED','MARGINED','POSTED'].includes(legal.mode), margined=legal.mode==='MARGINED', posted=allowPosted&&legal.mode==='POSTED';
  if(rows.length!==2||!a?.id||!b?.id||a.id===b.id||!a.borrower||a.borrower!==b.borrower||d.finance.derivativeScope!=='CEM_TWO_SWAP'){
   reject('derivatives','id','Supply exactly two uniquely identified INR swaps with the same rated counterparty and select CEM_TWO_SWAP.');
   return null;
  }
- if(!present(legal.id)||!['GROSS','NETTED','MARGINED'].includes(legal.mode)||legal.borrower!==a.borrower||
+ if(!present(legal.id)||!(['GROSS','NETTED','MARGINED'].includes(legal.mode)||posted)||legal.borrower!==a.borrower||
     ![legal.trade1,legal.trade2].includes(a.id)||![legal.trade1,legal.trade2].includes(b.id)||!present(legal.opinion)||
     (netted&&(!present(legal.agreement)||!yes(legal,['closeoutSingle','allJurisdictions','ongoingReview','noWalkaway']))))
   reject('nettingSet','opinion','Supply the Legal opinion linked to both trade IDs and the counterparty. For net treatment, supply the agreement and confirm single close-out obligation, enforceability in all relevant jurisdictions, ongoing legal review and no walkaway clause.');
  const amount=n(margin.received), signedMtm=sum(rows,t=>n(t.mtm));
- if(!present(margin.setId)||margin.setId!==legal.id||margin.asOf!==d.asOf||n(margin.posted)!==0||!present(margin.statement)||
-    (margined?(!Number.isFinite(amount)||amount<=0||Math.abs(amount-signedMtm)>1e-7||margin.currency!=='INR'||
-       n(margin.threshold)!==0||n(margin.minimumTransfer)!==0||!present(margin.settlementEvidence)||
-       !yes(margin,['enforceableLien','dailyExchange','unsegregated','sameAgreement'])):amount!==0))
-  reject('marginSet','statement','Supply the same-date margin statement linked to the set. Enter explicit zero posted margin. Gross and netted runs require zero received margin. For cash margin, show received INR cash covering the full positive net MTM, zero threshold and minimum transfer, daily settlement evidence, enforceable collateral, unrestricted use and coverage by the same agreement.');
+ const postedAmount=n(margin.posted);
+ const eligibleCash=margin.currency==='INR'&&n(margin.threshold)===0&&n(margin.minimumTransfer)===0&&present(margin.settlementEvidence)&&
+  yes(margin,['enforceableLien','dailyExchange','unsegregated','sameAgreement']);
+ const settled=posted?amount===0&&postedAmount>0&&Math.abs(postedAmount+signedMtm)<1e-7&&eligibleCash&&margin.refundableAsset==='YES':
+  postedAmount===0&&(margined?amount>0&&Math.abs(amount-signedMtm)<1e-7&&eligibleCash:amount===0);
+ if(!present(margin.setId)||margin.setId!==legal.id||margin.asOf!==d.asOf||!present(margin.statement)||!settled)
+  reject('marginSet','statement','Supply the same-date margin statement linked to the set. For cash margin, reconcile the direction and full amount to net MTM. Supply INR daily settlement evidence, zero threshold and minimum transfer, unrestricted use and coverage by the same agreement. For posted margin, confirm a separate refundable receivable. Enter explicit zeros for amounts with no exchange.');
  for(const [key,field] of [['derivativeNotional','notional'],['derivativeMtm','mtm']])
   if(!Number.isFinite(n(d.controls[key]))||!Number.isFinite(sum(rows,t=>n(t[field])))||Math.abs(n(d.controls[key])-sum(rows,t=>n(t[field])))>1e-7)
    reject('controls',key,'Reconcile the independent treasury control to both trades for '+field+' in ₹ crore.');
@@ -61,7 +63,7 @@ export function calculateSet(d,block){
  const cvaCharge=2.33*weight*maturity*eadBefore*discount;
  return {working,reference:'RBI ¶85(2)–(3), ¶87(2), ¶157–165 and ¶267: bilateral CEM, same-currency cash and unhedged CVA',
   defaultRwa:eadDefault*working[0].riskWeight/100,cvaCharge,cvaRwa:cvaCharge/.09,
-  set:{mode:legal.mode,grossRc,netRc,grossPfe,ngr,rc,pfe,collateral,incurredCvaLoss,eadBefore,eadDefault,maturity,weight,discount},
+  set:{id:legal.id,borrower:legal.borrower,mode:legal.mode,posted:posted?postedAmount:0,grossRc,netRc,grossPfe,ngr,rc,pfe,collateral,incurredCvaLoss,eadBefore,eadDefault,maturity,weight,discount},
   leverageExposure:Math.max(0,rc-collateral)+pfe,
-  glDerivative:sum(working,x=>Math.max(0,x.mtm-x.incurredCvaLoss)),cashAsset:collateral};
+  glDerivative:sum(working,x=>Math.max(0,x.mtm-x.incurredCvaLoss)),cashAsset:collateral,postedCash:posted?postedAmount:0,riskWeight:working[0].riskWeight};
 }

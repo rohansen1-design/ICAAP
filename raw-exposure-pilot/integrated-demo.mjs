@@ -46,3 +46,35 @@ export function twoSwapCase(mode){
  delete d.netting;delete d.margin;
  return d;
 }
+
+export function multiSetCase(){
+ const d=twoSwapCase('MARGINED');
+ const a=d.nettingSet.borrower,b='Synthetic second corporate';
+ const ratingSource=d.facilities.find(x=>x.id==='CORP-01');
+ d.facilities.push({...ratingSource,id:'CORP-02',borrower:b,currency:'INR',drawn:'10',rating:'A',ratingEvidence:'Synthetic eligible rating for second corporate'});
+ d.controls.drawn='560.8';
+ const [first,second]=d.derivatives;
+ d.derivatives.push(
+  {...first,id:'OTC-IR-03',notional:'40',mtm:'0.7',cvaLoss:'0'},
+  {...second,id:'OTC-IR-04',notional:'20',mtm:'-0.2'},
+  {...first,id:'OTC-IR-05',borrower:b,notional:'80',mtm:'0.5',cvaLoss:'0'},
+  {...second,id:'OTC-IR-06',borrower:b,notional:'100',mtm:'-1.5'}
+ );
+ d.finance.derivativeScope='CEM_IRS_PORTFOLIO';
+ d.finance.derivativeScopeEvidence='Synthetic complete OTC perimeter. Independent Treasury approval for unhedged swaps; approved separate refundable posted receivable exposure at counterparty risk weight.';
+ Object.assign(d.controls,{derivativeNotional:'400',derivativeMtm:'0.3'});
+ d.nettingSets=[d.nettingSet,
+  {...d.nettingSet,id:'SET-02',borrower:a,mode:'GROSS',agreement:'',opinion:'LEGAL-02 these trades sit outside the recognised MNA',trade1:'OTC-IR-03',trade2:'OTC-IR-04'},
+  {...d.nettingSet,id:'SET-03',borrower:b,mode:'POSTED',agreement:'MNA-03',opinion:'LEGAL-03 confirms close-out and a separate refundable cash receivable',trade1:'OTC-IR-05',trade2:'OTC-IR-06'}
+ ];
+ d.marginSets=[d.marginSet,
+  {...d.marginSet,setId:'SET-02',received:'0',settlementEvidence:'',statement:'MARGIN-02 no movement'},
+  {...d.marginSet,setId:'SET-03',received:'0',posted:'1',statement:'MARGIN-03 same-date posted amount',settlementEvidence:'BANK-03 and CSA-03 daily INR transfer',refundableAsset:'YES'}
+ ];
+ d.marginLedger=d.marginSets.map(m=>({setId:m.setId,asOf:d.asOf,receivedCashAsset:m.received,postedReceivable:m.posted,account:'GL-'+m.setId,source:'GL snapshot and cash reconciliation for '+m.setId,grossPresentation:'YES'}));
+ d.portfolioTerms=d.derivatives.map((t,i)=>({...d.irsTerms,tradeId:t.id,direction:i%2?'PAY_FLOAT':'RECEIVE_FLOAT',termsEvidence:'Deal '+t.id+' and CURVE-01'}));
+ for(const key of ['nettingSet','marginSet','irsTerms','secondIrsTerms'])delete d[key];
+ Object.assign(d.balance,{glAssets:'570.7',derivativeGlAsset:'3.1'});
+ d.balance.leverageEvidence='Synthetic gross fair values, received cash and separate refundable posted margin included in GL.';
+ return d;
+}
