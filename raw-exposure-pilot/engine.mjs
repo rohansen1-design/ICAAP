@@ -21,7 +21,7 @@ const yes=x=>norm(x)==='YES';
 const validDate=x=>/^\d{4}-\d{2}-\d{2}$/.test(x??'')&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const ratings={AAA:20,AA:30,'AA+':30,'AA-':30,A:50,'A+':50,'A-':50,BBB:100,'BBB+':100,'BBB-':100,BB:150,'BB+':150,'BB-':150,B:150,'B+':150,'B-':150,CCC:150,CC:150,C:150,D:150};
 const ccf={none:0,certain:100,direct:100,performance:50,trade:20,short:20,long:50};
-export function calculate(snapshot){
+export function calculate(snapshot, integratedCash=false){
  const issues=[], workings=[], summaries=[];
  const rules=(id,field,question,kind='Rule evidence',blocking=true)=>issues.push({id,field,question,kind,blocking});
  const {facilities=[],guarantees=[],finance={},plan={},controls={},asOf}=snapshot;
@@ -92,6 +92,7 @@ export function calculate(snapshot){
    if(rw===undefined)ask('propertyValue','Preferential mortgage band unavailable. Review LTV and applicable alternative treatment under ¶57; this pilot does not assign it automatically.');
   }else ask('class','Choose a supported domestic asset class. Unsupported classes must remain visible.');
   let cover=0,guarantorRW=0;
+  const cash=integratedCash&&f.cashEvidence&&!f.guaranteeId?f.cashEvidence:null;
   if(present(f.guaranteeId)){
    const g=guarantees.find(x=>x.id===f.guaranteeId&&x.facilityId===f.id);
    if(!g||!money(g.amount)||!yesNo(g.eligible)||!present(g.evidence))ask('guaranteeId','Link the protection record and supply the documented eligibility decision and evidence.');
@@ -101,8 +102,10 @@ export function calculate(snapshot){
    }else steps.push('No protection recognised; decision evidence: '+g.evidence);
   }
   const ead=number(f.drawn)+number(f.undrawn)*ccf[f.commitment]/100;
+  const cashCover=cash?cash.recognised:0;
+  if(cash)steps.push('¶160–162: same-currency cash collateral reduces risk-based exposure by '+cashCover+' crore. Evidence: '+cash.evidence);
   const covered=guarantorRW<rw?cover:0;
-  const result={id,borrower:f.borrower,ead,ltv,rw,ccf:ccf[f.commitment],covered,guarantorRW,reference:ref,steps,inputs:f,before:ead*rw/100,after:(ead-covered)*rw/100+covered*guarantorRW/100,blocked:issues.length>before};
+  const result={id,borrower:f.borrower,ead,ltv,rw,ccf:ccf[f.commitment],cashCover,covered,guarantorRW,reference:ref,steps,inputs:f,before:ead*rw/100,after:(ead-covered-cashCover)*rw/100+covered*guarantorRW/100,blocked:issues.length>before};
   workings.push(result);
  }
  const creditInputsReady=issues.length===0;
@@ -136,9 +139,10 @@ export function calculate(snapshot){
   const defaulted=w.ead*number(plan.defaultRate)/100;
   const loss=defaulted*number(plan.baseLgd)/100;
   const coveredDefault=w.ead?defaulted*w.covered/w.ead:0;
-  const baseLoss=Math.max(0,loss-coveredDefault*number(plan.guaranteeRecovery)/100);
-  const weakLoss=Math.max(0,loss-coveredDefault*number(plan.weakRecovery)/100);
-  risk.push({id:w.id,defaulted,coveredDefault,unmitigatedLoss:loss,baseLoss,weakLoss,residual:weakLoss-baseLoss});
+  const cashRecovery=w.ead?defaulted*w.cashCover/w.ead:0;
+  const baseLoss=Math.max(0,loss-cashRecovery-coveredDefault*number(plan.guaranteeRecovery)/100);
+  const weakLoss=Math.max(0,loss-cashRecovery-coveredDefault*number(plan.weakRecovery)/100);
+  risk.push({id:w.id,defaulted,coveredDefault,cashRecovery,unmitigatedLoss:loss,baseLoss,weakLoss,residual:weakLoss-baseLoss});
  }
  const loss=risk.reduce((s,x)=>s+x.weakLoss,0), addOn=risk.reduce((s,x)=>s+x.residual,0);
  const reverse=totalRwa>0&&risk.length?{threshold:9, openingHeadroom:cet1-.09*totalRwa, stressLossAtScenario:loss, lossCapacity:Math.max(0,cet1-.09*totalRwa), scenarioMultiple:loss>0?Math.max(0,cet1-.09*totalRwa)/loss:null}:null;

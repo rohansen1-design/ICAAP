@@ -1,0 +1,91 @@
+import {calculate,version} from './engine.mjs';
+export const integrationVersion='2.0-pilot.5';
+const n=x=>x==null||String(x).trim()===''?NaN:Number(x);
+const positive=x=>Number.isFinite(n(x))&&n(x)>0;
+const nonnegative=x=>Number.isFinite(n(x))&&n(x)>=0;
+const yes=x=>x==='YES';
+const has=x=>typeof x==='string'&&x.trim()!=='';
+const near=(a,b)=>Math.abs(a-b)<1e-7;
+const sum=(rows,fn)=>rows.reduce((s,x)=>s+fn(x),0);
+export const integrationFields={
+ protection:['id','facilityId','amount','kind','currency','lienEnforceable','maturityMatched','evidence'],
+ capital:['id','category','amount','qualifies','evidence'],
+ positions:['id','currency','side','openingMillions','inrRate','asOf','rateEvidence','facilityId'],
+ spotTrades:['id','positionId','side','amountMillions','settlementDate','settled','evidence'],
+ balance:['glAssets','otherAssets','nonDsib','noOtherLeverageExposures','leverageEvidence','protectionControl','paidUpControl','reservesControl','deductionsControl']
+};
+export function runIntegrated(input){
+ const d=structuredClone(input), questions=[],working={protection:[],capital:[],positions:[]};
+ const ask=(section,row,field,message,effect)=>questions.push({section,row,field,message,effect});
+ const tracked=['protection','capital','positions','spotTrades'];
+ for(const group of tracked){
+  const seen=new Set();
+  for(const [index,row] of (d[group]||[]).entries()){
+   if(!has(row.id)||seen.has(row.id))ask(group,index,'id','Provide a unique source record ID.',group);
+   seen.add(row.id);
+  }
+ }
+ const b=d.balance||{};
+ for(const [i,r] of (d.capital||[]).entries()){
+  if(!['COMMON_EQUITY','ELIGIBLE_RESERVE','GOODWILL'].includes(r.category))ask('capital',i,'category','Classify the source line. Only eligible common equity, eligible reserves and fully deducted goodwill are supported.','Eligible capital');
+  if(!nonnegative(r.amount)||!yes(r.qualifies)||!has(r.evidence))ask('capital',i,'evidence','Confirm the applicable eligibility or full-deduction treatment, source amount and evidence.','Eligible capital');
+  working.capital.push({...r,sign:r.category==='GOODWILL'?-1:1,reference:r.category==='GOODWILL'?'¶28 regulatory deductions':'¶12 eligible CET1 components'});
+ }
+ for(const k of ['COMMON_EQUITY','ELIGIBLE_RESERVE','GOODWILL'])if(!(d.capital||[]).some(x=>x.category===k))ask('capital',null,'category','Provide an explicit source line for '+k+' (zero if none).','Eligible capital');
+ const capital={paidUp:sum(working.capital.filter(x=>x.category==='COMMON_EQUITY'),x=>n(x.amount)),eligibleReserves:sum(working.capital.filter(x=>x.category==='ELIGIBLE_RESERVE'),x=>n(x.amount)),deductions:sum(working.capital.filter(x=>x.category==='GOODWILL'),x=>n(x.amount))};
+ for(const [k,a] of [['paidUpControl',capital.paidUp],['reservesControl',capital.eligibleReserves],['deductionsControl',capital.deductions]])if(!nonnegative(b[k])||!near(a,n(b[k])))ask('balance',null,k,'Reconcile the capital register to the independent GL control.','Eligible capital');
+ const capitalBlocked=questions.some(x=>x.section==='capital'||x.effect==='Eligible capital');
+ const cashMap=new Map();
+ for(const [i,p] of (d.protection||[]).entries()){
+  const candidates=d.facilities.filter(f=>f.id===p.facilityId);
+  const f=candidates[0];
+  if(candidates.length!==1||cashMap.has(p.facilityId)||f?.guaranteeId)ask('protection',i,'facilityId','Link one deposit to one drawn facility with no competing guarantee or other collateral.','Credit RWA');
+  if(p.kind!=='OWN_BANK_CASH_DEPOSIT'||!positive(p.amount)||p.currency!=='INR'||f?.currency!=='INR'||!yes(p.lienEnforceable)||!yes(p.maturityMatched)||!has(p.evidence)||n(f?.undrawn)!==0)ask('protection',i,'evidence','Provide the qualifying INR own-bank deposit, specific enforceable lien, matched maturity, value and evidence. Other forms or undrawn claims are outside scope.','Credit RWA');
+  cashMap.set(p.facilityId,{...p,recognised:Math.min(n(f?.drawn),n(p.amount)),reference:'¶156, ¶160–162 and Table 27: eligible same-currency cash, zero haircut'});
+ }
+ if(!(d.protection||[]).length)ask('protection',null,'id','Load the collateral register for this integrated case.','Credit RWA');
+ if(!nonnegative(b.protectionControl)||!near(n(b.protectionControl),sum(d.protection||[],p=>n(p.amount))))ask('balance',null,'protectionControl','Provide the independent face-value control for the cash deposit register.','Credit RWA');
+ const cashBlocked=questions.some(x=>x.section==='protection'||x.effect==='Credit RWA');
+ if(!cashBlocked)for(const p of cashMap.values())working.protection.push(p);
+ const matched=new Set();
+ for(const [i,t] of (d.spotTrades||[]).entries()){
+  if((d.positions||[]).filter(p=>p.id===t.positionId).length!==1||!['BUY','SELL'].includes(t.side)||!positive(t.amountMillions)||t.settlementDate!==d.asOf||!yes(t.settled)||!has(t.evidence))ask('spotTrades',i,'evidence','Prove same-day completed settlement, buy/sell side, amount, and a unique linked position. Unsettled trades are not supported here.','FX and total RWA');
+ }
+ if(!(d.spotTrades||[]).length)ask('spotTrades',null,'id','Import the settled synthetic trade records.','FX and total RWA');
+ const positions=(d.positions||[]).map((p,i)=>{
+  const flows=(d.spotTrades||[]).filter(t=>t.positionId===p.id), net=sum(flows,t=>(t.side==='BUY'?1:-1)*n(t.amountMillions)), closing=n(p.openingMillions)+net;
+  if(!nonnegative(p.openingMillions)||!Number.isFinite(closing)||closing<0||flows.length&&p.side!=='ASSET')ask('positions',i,'openingMillions','Reconcile opening and closing position. The pilot allocates settled trade flows to asset positions only.','FX and total RWA');
+  if(p.side==='ASSET'){
+   const f=d.facilities.find(x=>x.id===p.facilityId);
+   if(!f||matched.has(p.facilityId)||p.currency!==f.currency||!near(n(f.drawn),closing*n(p.inrRate)/10))ask('positions',i,'facilityId','Link the closing foreign-currency asset to the matching facility and reconcile bank currency, INR closing balance and allocation.','FX and total RWA');
+   matched.add(p.facilityId);
+  }
+  working.positions.push({position:p,openingMillions:n(p.openingMillions),flows,net,closingMillions:closing});
+  return {...p,amountMillions:closing};
+ });
+ for(const [i,f] of d.facilities.entries())if(has(f.currency)&&f.currency!=='INR'&&!matched.has(f.id))ask('positions',null,'facilityId','Foreign-currency facility '+f.id+' is missing from the reconciled FX asset feed.','FX and total RWA');
+ const fxBlocked=questions.some(x=>['positions','spotTrades'].includes(x.section));
+ const context={...d,treasury:fxBlocked?[]:positions,finance:{...d.finance,...(capitalBlocked?{paidUp:'',eligibleReserves:'',deductions:''}:capital)},facilities:d.facilities.map(f=>({...f,cashEvidence:!cashBlocked?cashMap.get(f.id):undefined}))};
+ const r=calculate(context,true);
+ const capitalReady=!capitalBlocked&&!cashBlocked&&!fxBlocked&&r.finance.totalRwa>0;
+ const leverageChecks=[];
+ const askLev=(field,message)=>{ask('balance',null,field,message,'Leverage and disclosure');leverageChecks.push(field);};
+ if(!yes(b.nonDsib)||!yes(b.noOtherLeverageExposures)||!has(b.leverageEvidence))askLev('leverageEvidence','Confirm non-D-SIB and the complete balance sheet perimeter, including no other OBS, derivatives or SFTs.');
+ if(!nonnegative(b.otherAssets)||n(b.otherAssets)!==0)askLev('otherAssets','The synthetic GL supports no unclassified other assets. Enter zero explicitly or classify and scope the omitted balances.');
+ const drawn=sum(d.facilities,f=>n(f.drawn)), totalGL=drawn+capital.deductions+n(b.otherAssets);
+ if(!nonnegative(b.glAssets)||!near(totalGL,n(b.glAssets)))askLev('glAssets','Reconcile total GL assets to the drawn facility balances plus deducted goodwill. FX assets already linked to facilities must not be counted twice.');
+ const obs=r.workings.map(w=>({facility:w.id,undrawn:n(w.inputs.undrawn),riskCcf:w.ccf,leverageCcf:Math.max(10,w.ccf),equivalent:n(w.inputs.undrawn)*Math.max(10,w.ccf)/100}));
+ const leverageInputBlocked=r.creditRwa===null||fxBlocked||capitalBlocked||!r.workings.length;
+ const denominator=drawn+sum(obs,x=>x.equivalent);
+ const leverage=!leverageChecks.length&&!leverageInputBlocked&&denominator>0?{tier1:r.finance.cet1,glAssets:totalGL,deductedAsset:capital.deductions,onBalance:drawn,obs,denominator,ratio:r.finance.cet1/denominator*100,minimum:3.5,reference:'¶262, ¶264–266, ¶269: no collateral / guarantee relief; 10% OBS floor'}:null;
+ for(const q of r.issues)questions.push({section:'existing inputs',row:q.id,field:q.field,message:q.question,effect:q.kind});
+ const readiness={capital:capitalReady,leverage:!!leverage,stress:capitalReady&&r.projections.length>0,disclosure:false};
+ readiness.disclosure=readiness.capital&&readiness.leverage&&readiness.stress&&!questions.length;
+ const disclosure=readiness.disclosure?{
+  status:'Synthetic draft extract; not a full Annex III return',asOf:d.asOf,rulebook:r.rulebook,
+  creditRwa:r.creditRwa,fxRwa:r.market.rwa,operationalRwa:r.finance.opRwa,totalRwa:r.finance.totalRwa,
+  cet1:r.finance.cet1,tier1:r.finance.cet1,totalCapital:r.finance.cet1,totalRatio:r.finance.ratio,
+  leverageExposure:denominator,leverageRatio:leverage.ratio,stressFinalYear:r.projections.at(-1)
+ }:null;
+ return {version:integrationVersion,engineVersion:version,readiness,questions,working,capital:r.finance,creditRwa:cashBlocked?null:r.creditRwa,fx:r.market,leverage,stress:readiness.stress?r.projections:[],disclosure,details:r};
+}

@@ -1,0 +1,80 @@
+import {fields} from './engine.mjs';
+import {runIntegrated,integrationFields} from './integrated.mjs';
+import {integratedCase} from './integrated-demo.mjs';
+const $=id=>document.getElementById(id);
+const enc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=x=>typeof x==='number'?Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:4}):'—':x??'—';
+const table=(h,rs)=>'<div class="table"><table><thead><tr>'+h.map(v=>'<th>'+enc(v)+'</th>').join('')+'</tr></thead><tbody>'+rs.map(row=>'<tr>'+row.map(v=>'<td>'+enc(fmt(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const card=(title,html)=>'<article class="card"><h2>'+enc(title)+'</h2>'+html+'</article>';
+const groups={
+ facilities:[...fields.facilities,'currency'],guarantees:fields.guarantees,finance:fields.finance.filter(k=>!['paidUp','eligibleReserves','deductions'].includes(k)),
+ plan:fields.plan,controls:Object.keys(integratedCase.controls),...integrationFields
+};
+const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls'};
+let d=structuredClone(integratedCase),sourceFiles={},changes=[],result,tab='inputs';
+const save=(name,text)=>{const url=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
+function csv(group){const cols=groups[group],rows=Array.isArray(d[group])?d[group]:[d[group]];return [cols.join(','),...rows.map(r=>cols.map(k=>quote(r[k])).join(','))].join('\r\n')+'\r\n';}
+function parse(text){
+ const rows=[];let row=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const c=text[i];
+  if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}
+  else if(!quoted&&c===','){row.push(cell);cell='';}
+  else if(!quoted&&c==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell='';}
+  else cell+=c;
+ }
+ if(quoted)throw Error('Unclosed quoted field.');
+ if(row.length||cell)rows.push([...row,cell.replace(/\r$/,'')]);
+ return rows.filter(r=>r.some(x=>x.trim()));
+}
+function controls(g,i,record,keys){return '<div class="fields">'+keys.map(k=>'<label>'+enc(k)+'<input data-group="'+g+'" data-i="'+i+'" data-key="'+k+'" value="'+enc(record[k])+'"></label>').join('')+'</div>';}
+function render(){
+ result=runIntegrated(d);
+ $('inputs').innerHTML=card('Source files','<p>Amounts in ₹ crore unless a field specifies foreign currency millions. Download a CSV to see the exact headers. Import replaces that extract in this synthetic case. The reporting date is pinned to 7 October 2026.</p>')+Object.entries(groups).map(([g,keys])=>{
+  const rows=Array.isArray(d[g])?d[g]:[d[g]];
+  return card(sections[g],'<div class="actions"><button data-csv="'+g+'">Download CSV</button><label>Import CSV<input type="file" accept=".csv,text/csv" data-file="'+g+'"></label></div>'+rows.map((r,i)=>'<details><summary>'+enc(r.id||'Fields')+'</summary>'+controls(g,i,r,keys)+'</details>').join(''));
+ }).join('');
+ $('questions').innerHTML=result.questions.length?result.questions.map(q=>{
+  const rows=d[q.section],idx=typeof q.row==='number'?q.row:0,record=Array.isArray(rows)?rows[idx]:rows;
+  const field=record&&groups[q.section]?.includes(q.field)?controls(q.section,idx,record,[q.field]):'<p>Review the relevant extract under Source extracts.</p>';
+  return card(q.effect+' · '+(q.row===null?q.section:q.row),'<p>'+enc(q.message)+'</p>'+field);
+ }).join(''):card('Ready for review','All prerequisites for this synthetic perimeter are satisfied.');
+ const state=Object.entries(result.readiness).map(([k,v])=>[k,v?'Ready':'Withheld']);
+ $('results').innerHTML=card('Output status',table(['Module','Status'],state))+
+ card('Capital workings',table(['Source line','Class','Amount','Sign','Rule'],result.working.capital.map(x=>[x.id,x.category,Number(x.amount),x.sign,x.reference]))+
+ table(['Facility','EAD','Risk weight %','Cash CRM','Guarantee CRM','RWA before','RWA after'],result.details.workings.map(x=>[x.id,x.ead,x.rw,x.cashCover,x.covered,x.before,result.creditRwa===null?'Withheld':x.after]))+
+ '<p>Credit RWA '+enc(fmt(result.creditRwa))+' crore · Total RWA '+enc(fmt(result.readiness.capital?result.capital.totalRwa:null))+' crore</p>')+
+ card('Spot trades and FX',table(['Position','Opening millions','Linked trades','Net movement','Closing millions'],result.working.positions.map(x=>[x.position.id,x.openingMillions,x.flows.map(y=>y.id).join(', '),x.net,x.closingMillions]))+
+ '<p>Actual NOOP '+enc(fmt(result.fx.actual))+' crore · FX RWA '+enc(fmt(result.readiness.capital?result.fx.rwa:null))+' crore</p>')+
+ card('Leverage',result.leverage?table(['Tier 1','GL assets','Less deducted goodwill','OBS equivalents','Denominator','Ratio %'],[[result.leverage.tier1,result.leverage.glAssets,result.leverage.deductedAsset,result.leverage.denominator-result.leverage.onBalance,result.leverage.denominator,result.leverage.ratio]])+'<p>'+enc(result.leverage.reference)+'</p>':'Withheld. See Questions.')+
+ card('Stress',result.stress.length?table(['Year','RWA','Stress loss','Stressed capital','Stressed capital ratio %'],result.stress.map(x=>[x.year,x.rwa,x.stressLoss,x.stressedCapital,x.stressedRatio])):'Withheld. See Questions.');
+ $('outputs').innerHTML=card('Synthetic disclosure extract',result.disclosure?table(['Measure','Value'],Object.entries(result.disclosure).filter(([k])=>k!=='stressFinalYear'))+'<button id="disclosure">Download disclosure CSV</button>':'Withheld until capital, leverage and stress inputs are resolved.')+
+ card('Run evidence','<p>Exports source snapshots, imported CSV text, edited fields, approval references, issues, rule version and complete workings. It is a local evidence export and does not represent regulatory approval.</p><button id="audit">Download evidence JSON</button>');
+ for(const el of document.querySelectorAll('main>section'))el.hidden=el.id!==tab;
+}
+document.addEventListener('change',async e=>{
+ const x=e.target;
+ try{
+ if(x.dataset.group){const {group,i,key}=x.dataset,record=Array.isArray(d[group])?d[group][Number(i)]:d[group];changes.push({group,row:Number(i)+1,field:key,before:record[key]??'',after:x.value,at:new Date().toISOString()});record[key]=x.value;render();}
+ if(x.dataset.file&&x.files[0]){
+  const g=x.dataset.file,f=x.files[0];if(f.size>2e6)throw Error('The synthetic workbench supports files up to 2 MB.');
+  const raw=await f.text(),all=parse(raw.replace(/^\uFEFF/,'')),head=all.shift();if(!head||head.join(',')!==groups[g].join(',')||!all.length||all.length>500||all.some(r=>r.length!==head.length))throw Error('Use the exact template headers and 1–500 valid rows.');
+  if(!Array.isArray(d[g])&&all.length!==1)throw Error('This extract requires one row.');
+  const rows=all.map(r=>Object.fromEntries(head.map((k,i)=>[k,r[i].trim()])));
+  sourceFiles[g]={name:f.name,raw};d[g]=Array.isArray(d[g])?rows:rows[0];render();$('message').textContent='Imported '+f.name+'.';
+ }
+ }catch(err){$('message').textContent=err.message;}
+});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.tab){tab=b.dataset.tab;for(const x of document.querySelectorAll('nav button'))x.classList.toggle('active',x===b);render();}
+ if(b.id==='reset'){d=structuredClone(integratedCase);sourceFiles={};changes=[];render();$('message').textContent='Synthetic case restored.';}
+ if(b.dataset.csv)save(b.dataset.csv+'.csv',csv(b.dataset.csv));
+ if(b.id==='disclosure'&&result.disclosure)save('ICAAP_Synthetic_Disclosure.csv','Measure,Value\r\n'+Object.entries(result.disclosure).filter(([k])=>k!=='stressFinalYear').map(r=>r.map(quote).join(',')).join('\r\n'));
+ if(b.id==='audit'){
+  const body=JSON.stringify({at:new Date().toISOString(),input:d,sourceFiles,changes,result},null,2);
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))).map(x=>x.toString(16).padStart(2,'0')).join('');
+  save('ICAAP_Integrated_Evidence.json',JSON.stringify({sha256:digest,payload:body},null,2));
+ }
+});
+render();
