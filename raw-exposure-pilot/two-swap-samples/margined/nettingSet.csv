@@ -1,0 +1,2 @@
+id,borrower,mode,trade1,trade2,agreement,opinion,closeoutSingle,allJurisdictions,ongoingReview,noWalkaway
+"SET-01","Synthetic corporate","MARGINED","OTC-IR-01","OTC-IR-02","MNA-01","LEGAL-01N reasoned close-out opinion","YES","YES","YES","YES"

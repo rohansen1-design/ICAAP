@@ -1,7 +1,7 @@
 import {calculate,version} from './engine.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
 import {integrateIrs,irsFields} from './integrated-irs.mjs';
-export const integrationVersion='2.0-pilot.6';
+export const integrationVersion='2.0-pilot.7';
 const n=x=>x==null||String(x).trim()===''?NaN:Number(x);
 const positive=x=>Number.isFinite(n(x))&&n(x)>0;
 const nonnegative=x=>Number.isFinite(n(x))&&n(x)>=0;
@@ -15,7 +15,7 @@ export const integrationFields={
  capital:['id','category','amount','qualifies','evidence'],
  positions:['id','currency','side','openingMillions','inrRate','asOf','rateEvidence','facilityId'],
  spotTrades:['id','positionId','side','amountMillions','settlementDate','settled','evidence'],
- balance:['glAssets','otherAssets','nonDsib','noOtherLeverageExposures','leverageEvidence','protectionControl','paidUpControl','reservesControl','deductionsControl','derivativeGlAsset','derivativeGlEvidence']
+ balance:['glAssets','otherAssets','nonDsib','noOtherLeverageExposures','leverageEvidence','protectionControl','paidUpControl','reservesControl','deductionsControl','derivativeGlAsset','derivativeGlEvidence','marginCashAsset','marginCashEvidence']
 };
 export function runIntegrated(input){
  const d=structuredClone(input), questions=[],working={protection:[],capital:[],positions:[]};
@@ -96,21 +96,23 @@ export function runIntegrated(input){
  if(!yes(b.nonDsib)||!yes(b.noOtherLeverageExposures)||!has(b.leverageEvidence))askLev('leverageEvidence','Confirm non-D-SIB and the complete balance sheet perimeter, including no OBS, derivative or SFT exposures beyond the supplied extracts.');
  if(!nonnegative(b.otherAssets)||n(b.otherAssets)!==0)askLev('otherAssets','The synthetic GL supports no unclassified other assets. Enter zero explicitly or classify and scope the omitted balances.');
  const derivativeGl=irs.active?n(b.derivativeGlAsset):0;
- if(irs.active&&irs.ready&&(!nonnegative(b.derivativeGlAsset)||!has(b.derivativeGlEvidence)||!near(derivativeGl,Math.max(0,irs.ccr.working[0].mtm-irs.ccr.working[0].incurredCvaLoss))))askLev('derivativeGlAsset','Supply the derivative accounting asset and GL account evidence. Reconcile its carrying amount to positive MTM less the certified incurred CVA for this case.');
- const drawn=sum(d.facilities,f=>n(f.drawn)), totalGL=drawn+capital.deductions+n(b.otherAssets)+derivativeGl;
+ const cashAsset=irs.cashAsset??0;
+ if(irs.ccr?.set&&(!nonnegative(b.marginCashAsset)||!near(n(b.marginCashAsset),cashAsset)||!has(b.marginCashEvidence)))askLev('marginCashAsset','Supply the independent GL cash asset for the variation margin received, with its account reference. Enter zero with evidence for unmargined runs.');
+ if(irs.active&&irs.ready&&(!nonnegative(b.derivativeGlAsset)||!has(b.derivativeGlEvidence)||!near(derivativeGl,(irs.glDerivative??Math.max(0,irs.ccr.working[0].mtm-irs.ccr.working[0].incurredCvaLoss)))))askLev('derivativeGlAsset','Supply the derivative accounting asset and GL account evidence. Reconcile its carrying amount to positive MTM less the certified incurred CVA for this case.');
+ const drawn=sum(d.facilities,f=>n(f.drawn)), totalGL=drawn+capital.deductions+n(b.otherAssets)+derivativeGl+cashAsset;
  if(!nonnegative(b.glAssets)||!near(totalGL,n(b.glAssets)))askLev('glAssets','Reconcile total GL assets to the drawn balances, goodwill and any derivative carrying amount. FX assets already linked to facilities must not be counted twice.');
  const obs=r.workings.map(w=>({facility:w.id,undrawn:n(w.inputs.undrawn),riskCcf:w.ccf,leverageCcf:Math.max(10,w.ccf),equivalent:n(w.inputs.undrawn)*Math.max(10,w.ccf)/100}));
  const leverageInputBlocked=!irs.ready||r.creditRwa===null||fxBlocked||capitalBlocked||!r.workings.length;
  const obsExposure=sum(obs,x=>x.equivalent);
  const derivativeExposure=irs.leverageExposure??0;
- const denominator=drawn+obsExposure+derivativeExposure;
- const leverage=!leverageChecks.length&&!leverageInputBlocked&&denominator>0?{tier1:r.finance.cet1,glAssets:totalGL,deductedAsset:capital.deductions,onBalance:drawn,obs,obsExposure,derivativeGl,derivativeExposure,denominator,ratio:r.finance.cet1/denominator*100,minimum:3.5,reference:'¶262, ¶264–267, ¶269: no collateral / guarantee relief; 10% OBS floor'}:null;
+ const denominator=drawn+cashAsset+obsExposure+derivativeExposure;
+ const leverage=!leverageChecks.length&&!leverageInputBlocked&&denominator>0?{tier1:r.finance.cet1,glAssets:totalGL,deductedAsset:capital.deductions,onBalance:drawn+cashAsset,cashAsset,obs,obsExposure,derivativeGl,derivativeExposure,denominator,ratio:r.finance.cet1/denominator*100,minimum:3.5,reference:'¶262, ¶264–267, ¶269: 10% OBS floor; eligible cash variation margin treatment per ¶267(5)'}:null;
  for(const q of r.issues)questions.push({section:'existing inputs',row:q.id,field:q.field,message:q.question,effect:q.kind});
  const readiness={capital:capitalReady,leverage:!!leverage,stress:capitalReady&&r.projections.length>0,disclosure:false};
  readiness.disclosure=readiness.capital&&readiness.leverage&&readiness.stress&&!questions.length;
  const disclosure=readiness.disclosure?{
   status:'Synthetic draft extract; not a full Annex III return',asOf:d.asOf,rulebook:r.rulebook,
-  creditRwa:r.creditRwa,fxRwa:r.market.rwa,derivativeDefaultRwa:irs.ccr?.defaultRwa??0,cvaRwa:irs.ccr?.cvaRwa??0,irsMarketRwa:irs.market?.rwa??0,derivativeLeverageExposure:derivativeExposure,operationalRwa:r.finance.opRwa,totalRwa:r.finance.totalRwa,
+  creditRwa:r.creditRwa,fxRwa:r.market.rwa,derivativeDefaultRwa:irs.ccr?.defaultRwa??0,cvaRwa:irs.ccr?.cvaRwa??0,irsMarketRwa:irs.market?.rwa??0,derivativeLeverageExposure:derivativeExposure,derivativeMode:irs.ccr?.set?.mode??(irs.active?'GROSS':'NONE'),derivativeRC:irs.ccr?.set?.rc??irs.ccr?.working[0]?.rc??0,derivativePFE:irs.ccr?.set?.pfe??irs.ccr?.working[0]?.pfe??0,eligibleVariationMargin:cashAsset,operationalRwa:r.finance.opRwa,totalRwa:r.finance.totalRwa,
   cet1:r.finance.cet1,tier1:r.finance.cet1,totalCapital:r.finance.cet1,totalRatio:r.finance.ratio,
   leverageExposure:denominator,leverageRatio:leverage.ratio,stressFinalYear:r.projections.at(-1)
  }:null;

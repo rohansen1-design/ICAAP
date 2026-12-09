@@ -32,3 +32,6 @@ Every applicable clause should have its source version, effective period, scope,
 
 ## Pilot 6 integrated IRS
 The synthetic integrated path adds one gross unmargined INR fixed/floating IRS to the spot-only mixed case. It uses ¶85(2)–(3) for counterparty default and CVA, ¶194 Tables 35–36 and ¶206–207 for the duration treatment of the notional legs, and ¶267 for derivative leverage exposure. Bank-approved stress uses parallel yield shifts, proxy revaluation and constant CCR/CVA RWA. The evidence export records the source inputs, rules, calculations and disclosure results. Recognised netting and nonzero margin are outside this pilot.
+
+## Pilot 7 two-swap set
+One rated counterparty and two same-currency swaps across gross, eligible bilateral netting and a fully covered received INR variation-margin case. Paragraphs 85(2)–(3), 87(2), 157–165 and 267 govern the CCR, CVA and derivative leverage paths. The portfolio uses the ¶194 market risk duration ladder (5% vertical and 40% adjacent zone disallowance), restricted to two common bands. Evidence references, regulatory decisions and reconciliations are replayable. The synthetic rate shock uses proxy revaluation and constant CCR/CVA RWA. Other products, collateral types, posted margin, multiple sets and full regulatory disclosures remain outside the pilot.

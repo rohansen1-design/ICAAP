@@ -28,3 +28,21 @@ otc.irsTerms={tradeId:'OTC-IR-01',direction:'RECEIVE_FLOAT',fixedCouponPct:'5',r
 otc.netting={tradeId:'OTC-IR-01',status:'GROSS_ONLY',opinion:'LEGAL-01 synthetic opinion, no recognition of bilateral close-out netting'};
 otc.margin={tradeId:'OTC-IR-01',asOf:otc.asOf,posted:'0',received:'0',statement:'MARGIN-01 synthetic margin register showing no posted or received margin'};
 otc.irsScenario={shockBps:'-200',approval:'STRESS-IRS-01 synthetic approval for a parallel rate shock, cash-flow revaluation proxy and unchanged CCR/CVA exposure'};
+
+export function twoSwapCase(mode){
+ const d=structuredClone(integratedDerivativeCase);
+ const [first]=d.derivatives;
+ const second={...first,id:'OTC-IR-02',notional:'60',mtm:'-1.2',cvaLoss:'0',valuationEvidence:'VAL-02 independent signed treasury valuation',adjustmentEvidence:'CVA-02 certified zero incurred CVA and DVA',simpleGrossConfirmed:''};
+ first.simpleGrossConfirmed='';
+ d.derivatives.push(second);
+ d.finance.derivativeScope='CEM_TWO_SWAP';
+ d.finance.derivativeScopeEvidence='Synthetic same-counterparty two-deal scope, INR only, no CVA hedges, no other trades.';
+ Object.assign(d.controls,{derivativeNotional:'160',derivativeMtm:'0.8'});
+ d.secondIrsTerms={...d.irsTerms,tradeId:second.id,direction:'PAY_FLOAT',termsEvidence:'DEAL-02 and CURVE-01 matched reset and opposite direction'};
+ d.nettingSet={id:'SET-01',borrower:first.borrower,mode,trade1:first.id,trade2:second.id,agreement:mode==='GROSS'?'':'MNA-01',opinion:mode==='GROSS'?'LEGAL-01G gross treatment confirmation':'LEGAL-01N reasoned close-out opinion',closeoutSingle:'YES',allJurisdictions:'YES',ongoingReview:'YES',noWalkaway:'YES'};
+ const vm=mode==='MARGINED';
+ d.marginSet={setId:'SET-01',asOf:d.asOf,posted:'0',received:vm?'0.8':'0',currency:'INR',statement:'MARGIN-SET-01 matched statement',settlementEvidence:vm?'BANK-01 settled INR cash and CSA-01 daily exchange':'',enforceableLien:'YES',dailyExchange:'YES',unsegregated:'YES',sameAgreement:'YES',threshold:'0',minimumTransfer:'0'};
+ Object.assign(d.balance,{glAssets:vm?'558.5':'557.7',marginCashAsset:vm?'0.8':'0',marginCashEvidence:'GL-VM-01 separate cash asset reconciliation, derivative fair value gross of margin'});
+ delete d.netting;delete d.margin;
+ return d;
+}

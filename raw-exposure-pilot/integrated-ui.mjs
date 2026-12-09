@@ -1,6 +1,6 @@
 import {fields} from './engine.mjs';
 import {runIntegrated,integrationFields} from './integrated.mjs';
-import {integratedDerivativeCase} from './integrated-demo.mjs';
+import {integratedDerivativeCase,twoSwapCase} from './integrated-demo.mjs';
 const $=id=>document.getElementById(id);
 const enc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=x=>typeof x==='number'?Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:4}):'—':x??'—';
@@ -10,8 +10,8 @@ const groups={
  facilities:[...fields.facilities,'currency'],guarantees:fields.guarantees,finance:fields.finance.filter(k=>!['paidUp','eligibleReserves','deductions'].includes(k)),
  plan:fields.plan,controls:Object.keys(integratedDerivativeCase.controls),...integrationFields
 };
-const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls',derivatives:'Open OTC trade and valuation',irsTerms:'Swap terms and curve',netting:'Legal netting opinion',margin:'Margin statement',irsScenario:'Interest-rate stress approval'};
-let d=structuredClone(integratedDerivativeCase),sourceFiles={},changes=[],result,tab='inputs';
+const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls',derivatives:'Open OTC trade and valuation',irsTerms:'Swap terms and curve',netting:'Legal netting opinion',margin:'Margin statement',irsScenario:'Interest-rate stress approval',secondIrsTerms:'Second swap terms and curve',nettingSet:'Two-trade legal netting review',marginSet:'Netting set margin and settlement'};
+let d=twoSwapCase('MARGINED'),sourceFiles={},changes=[],result,tab='inputs';
 const save=(name,text)=>{const url=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
 function csv(group){const cols=groups[group],rows=Array.isArray(d[group])?d[group]:[d[group]];return [cols.join(','),...rows.map(r=>cols.map(k=>quote(r[k])).join(','))].join('\r\n')+'\r\n';}
@@ -35,7 +35,8 @@ const disclosureRows=result=>result.disclosure?Object.entries(result.disclosure)
 function render(){
  result=runIntegrated(d);
  $('inputs').innerHTML=card('Source files','<p>Amounts in ₹ crore unless a field specifies foreign currency millions. Download a CSV to see the exact headers. Import replaces that extract in this synthetic case. The reporting date is pinned to 7 October 2026.</p>')+Object.entries(groups).map(([g,keys])=>{
-  const rows=Array.isArray(d[g])?d[g]:[d[g]||{}];
+  if(d[g]===undefined)return '';
+  const rows=Array.isArray(d[g])?d[g]:[d[g]];
   return card(sections[g],'<div class="actions"><button data-csv="'+g+'">Download CSV</button><label>Import CSV<input type="file" accept=".csv,text/csv" data-file="'+g+'"></label></div>'+rows.map((r,i)=>'<details><summary>'+enc(r.id||'Fields')+'</summary>'+controls(g,i,r,keys)+'</details>').join(''));
  }).join('');
  $('questions').innerHTML=result.questions.length?result.questions.map(q=>{
@@ -45,18 +46,21 @@ function render(){
  }).join(''):card('Ready for review','All prerequisites for this synthetic perimeter are satisfied.');
  const irs=result.working.irs;
  const market=irs.market;
- const derivative=irs.ready&&irs.active?card('Open INR swap',table(['Measure','Value'],[
-  ['Positive replacement cost',irs.ccr.working[0].rc],['CEM add-on',irs.ccr.working[0].pfe],
-  ['Exposure before incurred CVA',irs.leverageExposure],['Incurred CVA',irs.ccr.working[0].incurredCvaLoss],
+ const set=irs.ccr?.set;
+ const derivative=irs.ready&&irs.active?card('Open INR swaps',table(['Measure','Value'],[
+  ['Treatment',set?.mode??'GROSS'],['Gross replacement cost',set?.grossRc??irs.ccr.working[0].rc],['Net replacement cost',set?.netRc],['Net-to-gross ratio',set?.ngr],['Gross CEM add-on',set?.grossPfe??irs.ccr.working[0].pfe],['Recognised PFE',set?.pfe??irs.ccr.working[0].pfe],['Eligible cash margin',set?.collateral],
+  ['CCR exposure before incurred CVA',set?.eadBefore??irs.leverageExposure],['Derivative leverage exposure',irs.leverageExposure],['Incurred CVA',set?.incurredCvaLoss??irs.ccr.working[0].incurredCvaLoss],
   ['Default CCR RWA',irs.ccr.defaultRwa],['CVA charge',irs.ccr.cvaCharge],['CVA RWA',irs.ccr.cvaRwa],
   ['Net general market position',market.net],['Horizontal disallowance',market.disallowance],['Market RWA',market.rwa],
   ['Interest-rate shock (bp)',irs.stressReady?irs.scenario.shockBps:null],['Incremental year-one P&L',irs.stressPnl],
   ['Stressed market RWA',irs.stressed?.rwa]
- ])+table(['Leg','Notional position PV','Modified duration','Weighted position'],[
-  ['Fixed',market.fixed.pv,market.fixed.duration,market.fixedWeighted],
-  ['Floating',market.floating.pv,market.floating.duration,market.floatingWeighted]
- ])+'<p>'+enc(irs.ccr.reference)+' · '+enc(irs.marketReference)+' · '+enc(irs.leverageReference)+'</p>'):
- irs.active?card('Open INR swap','Withheld. See Questions.'):'';
+ ])+table(['Trade','Signed MTM','Gross replacement cost','Gross PFE'],irs.ccr.working.map(x=>[x.id,x.mtm,x.rc,x.pfe]))+
+ table(['Trade','Leg','Notional position PV','Modified duration','Weighted position'],
+ (market.legs??[market]).flatMap((x,i)=>[
+  [irs.ccr.working[i].id,'Fixed',x.fixed.pv,x.fixed.duration,x.fixedWeighted],
+  [irs.ccr.working[i].id,'Floating',x.floating.pv,x.floating.duration,x.floatingWeighted]
+ ]))+'<p>'+enc(irs.ccr.reference)+' · '+enc(irs.marketReference)+' · '+enc(irs.leverageReference)+'</p>'):
+ irs.active?card('Open INR swaps','Withheld. See Questions.'):'';
  const state=Object.entries(result.readiness).map(([k,v])=>[k,v?'Ready':'Withheld']);
  $('results').innerHTML=card('Output status',table(['Module','Status'],state))+
  card('Capital workings',table(['Source line','Class','Amount','Sign','Rule'],result.working.capital.map(x=>[x.id,x.category,Number(x.amount),x.sign,x.reference]))+
@@ -64,7 +68,7 @@ function render(){
  '<p>Credit RWA '+enc(fmt(result.creditRwa))+' crore · Total RWA '+enc(fmt(result.readiness.capital?result.capital.totalRwa:null))+' crore</p>')+
  card('Spot trades and FX',table(['Position','Opening millions','Linked trades','Net movement','Closing millions'],result.working.positions.map(x=>[x.position.id,x.openingMillions,x.flows.map(y=>y.id).join(', '),x.net,x.closingMillions]))+
  '<p>Actual NOOP '+enc(fmt(result.fx.actual))+' crore · FX RWA '+enc(fmt(result.readiness.capital?result.fx.rwa:null))+' crore</p>')+
- derivative+card('Leverage',result.leverage?table(['Tier 1','GL assets','Less deducted goodwill','Derivative GL asset removed','OBS equivalents','Derivative exposure added','Denominator','Ratio %'],[[result.leverage.tier1,result.leverage.glAssets,result.leverage.deductedAsset,result.leverage.derivativeGl,result.leverage.obsExposure,result.leverage.derivativeExposure,result.leverage.denominator,result.leverage.ratio]])+'<p>'+enc(result.leverage.reference)+'</p>':'Withheld. See Questions.')+
+ derivative+card('Leverage',result.leverage?table(['Tier 1','GL assets','Less deducted goodwill','Derivative GL asset removed','Margin cash asset retained','OBS equivalents','Derivative exposure added','Denominator','Ratio %'],[[result.leverage.tier1,result.leverage.glAssets,result.leverage.deductedAsset,result.leverage.derivativeGl,result.leverage.cashAsset,result.leverage.obsExposure,result.leverage.derivativeExposure,result.leverage.denominator,result.leverage.ratio]])+'<p>'+enc(result.leverage.reference)+'</p>':'Withheld. See Questions.')+
  card('Stress',result.stress.length?table(['Year','Base RWA','Stressed RWA','Swap P&L','Stress loss','Stressed capital','Stressed capital ratio %'],result.stress.map(x=>[x.year,x.baseRwa??x.rwa,x.rwa,x.derivativePnl??0,x.stressLoss,x.stressedCapital,x.stressedRatio])):'Withheld. See Questions.');
  $('outputs').innerHTML=card('Synthetic disclosure extract',result.disclosure?table(['Measure','Value'],disclosureRows(result))+'<button id="disclosure">Download disclosure CSV</button>':'Withheld until capital, leverage and stress inputs are resolved.')+
  card('Run evidence','<p>Exports source snapshots, imported CSV text, edited fields, approval references, issues, rule version and complete workings. It is a local evidence export and does not represent regulatory approval.</p><button id="audit">Download evidence JSON</button>');
@@ -76,7 +80,9 @@ document.addEventListener('change',async e=>{
  if(x.dataset.group){const {group,i,key}=x.dataset,record=Array.isArray(d[group])?d[group][Number(i)]:d[group];changes.push({group,row:Number(i)+1,field:key,before:record[key]??'',after:x.value,at:new Date().toISOString()});record[key]=x.value;render();}
  if(x.dataset.file&&x.files[0]){
   const g=x.dataset.file,f=x.files[0];if(f.size>2e6)throw Error('The synthetic workbench supports files up to 2 MB.');
-  const raw=await f.text(),all=parse(raw.replace(/^\uFEFF/,'')),head=all.shift();if(!head||head.join(',')!==groups[g].join(',')||!all.length||all.length>500||all.some(r=>r.length!==head.length))throw Error('Use the exact template headers and 1–500 valid rows.');
+  const raw=await f.text(),all=parse(raw.replace(/^\uFEFF/,'')),head=all.shift();const expected=groups[g];
+  const legacyBalance=g==='balance'&&!d.nettingSet&&head?.join(',')===expected.slice(0,-2).join(',');
+  if(!head||(!legacyBalance&&head.join(',')!==expected.join(','))||!all.length||all.length>500||all.some(r=>r.length!==head.length))throw Error('Use the exact template headers and 1–500 valid rows.');
   if(!Array.isArray(d[g])&&all.length!==1)throw Error('This extract requires one row.');
   const rows=all.map(r=>Object.fromEntries(head.map((k,i)=>[k,r[i].trim()])));
   sourceFiles[g]={name:f.name,raw};d[g]=Array.isArray(d[g])?rows:rows[0];render();$('message').textContent='Imported '+f.name+'.';
@@ -86,7 +92,7 @@ document.addEventListener('change',async e=>{
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.tab){tab=b.dataset.tab;for(const x of document.querySelectorAll('nav button'))x.classList.toggle('active',x===b);render();}
- if(b.id==='reset'){d=structuredClone(integratedDerivativeCase);sourceFiles={};changes=[];render();$('message').textContent='Synthetic case restored.';}
+ if(b.id==='reset'){const mode=$('case-mode').value;d=mode==='SINGLE'?structuredClone(integratedDerivativeCase):twoSwapCase(mode);sourceFiles={};changes=[];render();$('message').textContent='Synthetic case restored.';}
  if(b.dataset.csv)save(b.dataset.csv+'.csv',csv(b.dataset.csv));
  if(b.id==='disclosure'&&result.disclosure)save('ICAAP_Synthetic_Disclosure.csv','Measure,Value\r\n'+disclosureRows(result).map(r=>r.map(quote).join(',')).join('\r\n'));
  if(b.id==='audit'){

@@ -1,0 +1,2 @@
+tradeId,direction,fixedCouponPct,resetCouponPct,fixedYieldPct,resetYieldPct,nextReset,termsEvidence
+"OTC-IR-02","PAY_FLOAT","5","6","6","6","2027-01-07","DEAL-02 and CURVE-01 matched reset and opposite direction"

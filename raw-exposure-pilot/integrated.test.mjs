@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runIntegrated} from './integrated.mjs';
-import {integratedCase,integratedDerivativeCase} from './integrated-demo.mjs';
+import {integratedCase,integratedDerivativeCase,twoSwapCase} from './integrated-demo.mjs';
 const input=()=>structuredClone(integratedCase);
 const otcInput=()=>structuredClone(integratedDerivativeCase);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
@@ -104,4 +104,57 @@ test('missing trade, nonzero margin or recognised netting prevents gross treatme
   const d=otcInput();change(d);const r=runIntegrated(d);
   assert.equal(r.capital.totalRwa,null);assert.equal(r.leverage,null);
  }
+});
+
+test('two-swap gross, netted and margined runs reconcile all four outputs',()=>{
+ const expected=[
+  ['GROSS',2,.8,0,2.7,2.8,555.6],
+  ['NETTED',.8,.512,0,1.212,1.312,554.112],
+  ['MARGINED',.8,.512,.8,.412,.512,554.112]
+ ];
+ for(const [mode,rc,pfe,margin,defaultEad,derivativeLeverage,totalLeverage] of expected){
+  const r=runIntegrated(twoSwapCase(mode)),x=r.working.irs, set=x.ccr.set;
+  assert.deepEqual(r.questions,[]);
+  assert.ok(Object.values(r.readiness).every(Boolean));
+  near(set.grossRc,2);near(set.netRc,.8);near(set.grossPfe,.8);
+  near(set.rc,rc);near(set.pfe,pfe);near(set.collateral,margin);near(set.eadDefault,defaultEad);
+  near(x.ccr.defaultRwa,.3*defaultEad);
+  near(x.ccr.cvaCharge,2.33*.007*(rc+pfe-margin)*(1-Math.exp(-.05*(1096/365)))/.05);
+  near(r.disclosure.totalRwa,702.88+10+6.35/.09+x.market.rwa+x.ccr.defaultRwa+x.ccr.cvaRwa);
+  near(r.leverage.derivativeExposure,derivativeLeverage);
+  near(r.leverage.denominator,totalLeverage);
+  near(r.leverage.cashAsset,margin);
+  near(r.disclosure.leverageExposure,totalLeverage);
+  near(r.disclosure.stressFinalYear.stressedRatio,100*r.stress.at(-1).stressedCapital/r.stress.at(-1).rwa);
+  const base=runIntegrated(input());
+  near(r.stress[0].stressedCapital-base.stress[0].stressedCapital,x.stressPnl);
+  near(r.stress[1].stressedCapital-base.stress[1].stressedCapital,x.stressPnl);
+  assert.ok(x.market.vertical>0);
+  near(x.market.charge,x.market.net+x.market.vertical+x.market.horizontal);
+ }
+});
+
+for(const [section,field,remove] of [
+ ['derivatives','valuationEvidence',d=>delete d.derivatives[1].valuationEvidence],
+ ['nettingSet','opinion',d=>delete d.nettingSet.opinion],
+ ['nettingSet','opinion',d=>d.nettingSet.trade2='OTHER-TRADE'],
+ ['marginSet','statement',d=>delete d.marginSet],
+ ['marginSet','statement',d=>d.marginSet.setId='OTHER-SET'],
+ ['marginSet','statement',d=>delete d.marginSet.settlementEvidence],
+ ['marginSet','statement',d=>d.marginSet.received='0.5']
+]){
+ test('set evidence gate for '+section+' '+remove.toString(),()=>{
+  const d=twoSwapCase('MARGINED');remove(d);
+  const r=runIntegrated(d);
+  assert.deepEqual(r.readiness,{capital:false,leverage:false,stress:false,disclosure:false});
+  assert.equal(r.capital.totalRwa,null);assert.equal(r.leverage,null);assert.equal(r.disclosure,null);
+  near(r.creditRwa,702.88);
+  assert.ok(r.questions.some(q=>q.section===section&&q.field===field&&(section!=='derivatives'||q.row===1)));
+ });
+}
+test('missing margin cash GL control withholds leverage and disclosure only',()=>{
+ const d=twoSwapCase('MARGINED');delete d.balance.marginCashAsset;
+ const r=runIntegrated(d);
+ assert.deepEqual(r.readiness,{capital:true,leverage:false,stress:true,disclosure:false});
+ assert.ok(r.questions.some(q=>q.field==='marginCashAsset'));
 });
