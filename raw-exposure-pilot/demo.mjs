@@ -10,3 +10,12 @@ export const demo={
  plan:{approval:'Synthetic committee reference DEMO-01',defaultRate:'8',baseLgd:'45',guaranteeRecovery:'40',weakRecovery:'10',rwaGrowth:'4',profit:'15',distribution:'10',years:'3'},
  controls:{drawn:'550.8',undrawn:'10',guaranteeAmount:'40'},sources:[]
 };
+
+export const treasuryDemo=structuredClone(demo);
+treasuryDemo.finance={...treasuryDemo.finance,treasuryScope:'FX_SPOT_ONLY',fxPerimeterConfirmed:'YES',fxNoopLimit:'10',fxLimitEvidence:'Synthetic ALCO-approved NOOP limit',scopeEvidence:'Synthetic CET1-only bank; spot FX risk only; related credit exposures separately included or verified outside this sample.'};
+treasuryDemo.treasury=[
+ {id:'FX-USD-1',currency:'USD',side:'ASSET',amountMillions:'2',inrRate:'84',asOf:'2026-10-07',rateEvidence:'Synthetic benchmark close'},
+ {id:'FX-USD-2',currency:'USD',side:'LIABILITY',amountMillions:'1',inrRate:'84',asOf:'2026-10-07',rateEvidence:'Synthetic benchmark close'},
+ {id:'FX-EUR-1',currency:'EUR',side:'LIABILITY',amountMillions:'1',inrRate:'90',asOf:'2026-10-07',rateEvidence:'Synthetic benchmark close'}
+];
+Object.assign(treasuryDemo.controls,{fxAssetTotal:'16.8',fxLiabilityTotal:'17.4'});

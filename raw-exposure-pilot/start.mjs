@@ -1,6 +1,6 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
-const files=new Map([['/','index.html'],['/style.css','style.css'],['/ui.mjs','ui.mjs'],['/engine.mjs','engine.mjs'],['/demo.mjs','demo.mjs'],['/capital-buffer.mjs','capital-buffer.mjs']]);
+const files=new Map([['/','index.html'],['/style.css','style.css'],['/ui.mjs','ui.mjs'],['/engine.mjs','engine.mjs'],['/demo.mjs','demo.mjs'],['/capital-buffer.mjs','capital-buffer.mjs'],['/fx.mjs','fx.mjs']]);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};
 createServer(async(req,res)=>{
  const path=(req.url||'/').split('?')[0],file=files.get(path);
@@ -10,4 +10,4 @@ createServer(async(req,res)=>{
   res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});
   res.end(req.method==='HEAD'?undefined:data);
  }catch{res.writeHead(500).end();}
-}).listen(8792,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8792/'));
+}).listen(8793,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8793/'));

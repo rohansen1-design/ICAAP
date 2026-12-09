@@ -69,3 +69,23 @@ test('CRE, CRE-RH and REIT classifications with evidence and boundary inputs',()
  const d=copy();Object.assign(d.facilities[2],{class:'REIT',classEvidence:'Synthetic approval',reitOverseasBranch:'NO'});
  assert.equal(calculate(d).creditRwa,null);
 });
+import {treasuryDemo} from './demo.mjs';
+test('synthetic spot positions reconcile, net by currency, and use higher NOOP limit',()=>{
+ const r=calculate(structuredClone(treasuryDemo));
+ assert.deepEqual(r.issues,[]);
+ near(r.market.gross.ASSET,16.8);near(r.market.gross.LIABILITY,17.4);
+ near(r.market.long,8.4);near(r.market.short,9);near(r.market.actual,9);
+ near(r.market.rwa,10);near(r.market.charge,.9);
+ near(r.finance.totalRwa,calculate(copy()).finance.totalRwa+10);
+ near(r.projections[0].rwa,calculate(copy()).projections[0].rwa+10);
+});
+test('actual short side governs when it exceeds the approved limit',()=>{
+ const d=structuredClone(treasuryDemo);d.finance.fxNoopLimit='8';
+ near(calculate(d).market.rwa,9);
+});
+test('treasury reconciliation and unconfirmed perimeter block full RWA',()=>{
+ for(const modify of [d=>d.controls.fxLiabilityTotal='1',d=>d.finance.fxPerimeterConfirmed='',d=>d.finance.treasuryScope='NONE',d=>d.treasury[0].asOf='2026-10-06',d=>d.finance.fxLimitEvidence='']){
+  const d=structuredClone(treasuryDemo);modify(d);const r=calculate(d);
+  assert.equal(r.complete,false);assert.equal(r.finance.totalRwa,null);near(r.creditRwa,705.88);
+ }
+});

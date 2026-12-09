@@ -1,10 +1,12 @@
+import {fxFields,fxMarket} from './fx.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
-export const version='2.0-pilot.2';
+export const version='2.0-pilot.3';
 export const rulebook='RBI/DOR/2025-26/151, supplied edition updated 2026-10-07';
 export const fields={
  facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','classEvidence','reitOverseasBranch','reitCapitalMarket','guaranteeId'],
  guarantees:['id','facilityId','provider','amount','eligible','sameCurrency','matchedMaturity','proportional','evidence'],
- finance:['paidUp','eligibleReserves','deductions','income1','income2','income3','expense1','expense2','expense3','provision1','provision2','provision3','excluded1','excluded2','excluded3','treasuryScope','otherCapitalScope','scopeEvidence'],
+ treasury:fxFields,
+ finance:['paidUp','eligibleReserves','deductions','income1','income2','income3','expense1','expense2','expense3','provision1','provision2','provision3','excluded1','excluded2','excluded3','treasuryScope','fxPerimeterConfirmed','fxNoopLimit','fxLimitEvidence','otherCapitalScope','scopeEvidence'],
  plan:['approval','defaultRate','baseLgd','guaranteeRecovery','weakRecovery','rwaGrowth','profit','distribution','years']
 };
 const present=x=>x!==null&&x!==undefined&&String(x).trim()!=='';
@@ -101,18 +103,21 @@ export function calculate(snapshot){
   const result={id,borrower:f.borrower,ead,ltv,rw,ccf:ccf[f.commitment],covered,guarantorRW,reference:ref,steps,inputs:f,before:ead*rw/100,after:(ead-covered)*rw/100+covered*guarantorRW/100,blocked:issues.length>before};
   workings.push(result);
  }
+ const creditInputsReady=issues.length===0;
  for(const key of ['paidUp','eligibleReserves','deductions','expense1','expense2','expense3','provision1','provision2','provision3'])if(!money(finance[key]))rules('Finance',key,'Provide the finance source line in ₹ crore.');
  for(const key of ['income1','income2','income3','excluded1','excluded2','excluded3'])if(!Number.isFinite(number(finance[key])))rules('Finance',key,'Provide the annual net profit or signed total of specified exclusions, as labelled.', 'Finance classification');
- if(norm(finance.treasuryScope)!=='NONE'||norm(finance.otherCapitalScope)!=='NONE'||!present(finance.scopeEvidence))rules('Scope','scopeEvidence','Confirm and evidence no in-scope treasury/CCR/CVA charge or other capital complexity. Non-zero treasury books, AT1/Tier 2 and complex deductions are outside this pilot.');
+ if(norm(finance.otherCapitalScope)!=='NONE'||!present(finance.scopeEvidence))rules('Scope','scopeEvidence','Document the eligible CET1-only capital perimeter. AT1/Tier 2 and complex deductions are outside this pilot.');
+ const market=fxMarket({rows:snapshot.treasury||[],finance,controls,asOf});
+ issues.push(...market.issues);
  const gi=[1,2,3].map(i=>number(finance['income'+i])+number(finance['expense'+i])+number(finance['provision'+i])-number(finance['excluded'+i]));
  const positive=gi.filter(x=>x>0);
  if(!positive.length)rules('Finance','income1','No positive gross-income years. Obtain approved treatment; no BIA result is produced.');
  const opCharge=positive.length?.15*positive.reduce((s,x)=>s+x,0)/positive.length:NaN;
  const cet1=number(finance.paidUp)+number(finance.eligibleReserves)-number(finance.deductions);
- const creditReady=!issues.some(x=>x.id==='Assessment'||x.id==='Reconciliation'||['Facility','Guarantee'].includes(x.id)||workings.some(w=>w.id===x.id)||guarantees.some(g=>g.id===x.id));
+ const creditReady=creditInputsReady;
  const creditRwa=creditReady?workings.reduce((s,x)=>s+x.after,0):null;
  const opRwa=opCharge/.09;
- const totalRwa=creditReady&&!issues.length?creditRwa+opRwa:null;
+ const totalRwa=creditReady&&!issues.length?creditRwa+opRwa+market.rwa:null;
  if(totalRwa===0)rules('Finance','income1','Total RWA must be positive for capital ratios.');
  if(!present(plan.approval))rules('Plan','approval','Provide approval reference for the scenario and business plan.','Assumption');
  for(const key of ['defaultRate','baseLgd','guaranteeRecovery','weakRecovery','distribution'])if(!pct(plan[key]))rules('Plan',key,'Enter a percentage from 0 to 100.','Assumption');
@@ -135,10 +140,10 @@ export function calculate(snapshot){
  if(!issues.length&&totalRwa>0)for(let year=1;year<=number(plan.years);year++){
   const growth=(1+number(plan.rwaGrowth)/100)**year;
   const profit=number(plan.profit),dividends=Math.max(0,profit)*number(plan.distribution)/100;
-  const rwa=creditRwa*growth+opRwa;
+  const rwa=creditRwa*growth+opRwa+market.rwa;
   a+=profit-dividends;
   b+=profit-dividends-loss*growth;
   projections.push({year,growth,profit,dividends,stressLoss:loss*growth,rwa,baseCapital:a,stressedCapital:b,baseRatio:a/rwa*100,stressedRatio:b/rwa*100,standaloneResidual:addOn*growth,netResidualInStress:0,stressedHeadroomAt9:b-rwa*.09,baseConservation:capitalConservation(rwa,a),stressConservation:capitalConservation(rwa,b)});
  }
- return {version,rulebook,issues,summaries,workings,creditRwa,finance:{cet1,gi,positive,opCharge,opRwa,totalRwa,minimumCapital:totalRwa===null?null:totalRwa*.09,ratio:totalRwa>0?100*cet1/totalRwa:null},risk,addOn,reverse,projections,conservation:capitalConservation(totalRwa,cet1),complete:issues.length===0};
+ return {version,rulebook,issues,summaries,workings,creditRwa,market,finance:{cet1,gi,positive,opCharge,opRwa,totalRwa,minimumCapital:totalRwa===null?null:totalRwa*.09,ratio:totalRwa>0?100*cet1/totalRwa:null},risk,addOn,reverse,projections,conservation:capitalConservation(totalRwa,cet1),complete:issues.length===0};
 }
