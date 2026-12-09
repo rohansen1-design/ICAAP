@@ -1,18 +1,18 @@
 import {calculate,fields,version,rulebook} from './engine.mjs';
-import {demo,treasuryDemo} from './demo.mjs';
+import {demo,treasuryDemo,derivativeDemo} from './demo.mjs';
 const $=id=>document.getElementById(id);
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clone=structuredClone;
 const amount=x=>typeof x==='number'&&Number.isFinite(x)?new Intl.NumberFormat('en-IN',{maximumFractionDigits:4}).format(x):'—';
-const key='icaap.v2.pilot3.audited';
-const fresh=()=>({asOf:'2026-10-07',facilities:[],guarantees:[],treasury:[],finance:{},plan:{},controls:{},sources:[]});
+const key='icaap.v2.pilot4.audited';
+const fresh=()=>({asOf:'2026-10-07',facilities:[],guarantees:[],treasury:[],derivatives:[],finance:{},plan:{},controls:{},sources:[]});
 let data=fresh(),history=[],actor='Demo Maker',role='Maker',active='data',dirty=false,selected=null,comparison=false,newDraft=false;
 try{const stored=JSON.parse(localStorage.getItem(key)||'null');if(stored){history=stored;data=clone(history.at(-1).data);}}catch{/* Start a new local draft if saved data cannot be opened. */}
 const digest=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(typeof x==='string'?x:JSON.stringify(x))))).map(b=>b.toString(16).padStart(2,'0')).join('');
 const notice=message=>{$('notice').textContent=message;$('notice').className='notice';};
 const card=(h,body)=>'<div class="card"><h2>'+escape(h)+'</h2>'+body+'</div>';
 const table=(heads,rows)=>'<div class="table"><table><thead><tr>'+heads.map(h=>'<th>'+escape(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+escape(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-const controls={drawn:'Control: drawn balances',undrawn:'Control: undrawn balances',guaranteeAmount:'Control: guarantee amounts',fxAssetTotal:'Treasury control: gross assets (₹ crore)',fxLiabilityTotal:'Treasury control: gross liabilities (₹ crore)'};
+const controls={drawn:'Control: drawn balances',undrawn:'Control: undrawn balances',guaranteeAmount:'Control: guarantee amounts',fxAssetTotal:'Treasury control: gross assets (₹ crore)',fxLiabilityTotal:'Treasury control: gross liabilities (₹ crore)',derivativeNotional:'OTC total effective notional (₹ crore)',derivativeMtm:'OTC total signed MTM (₹ crore)'};
 const names={income1:'Year 1 net profit',income2:'Year 2 net profit',income3:'Year 3 net profit',expense1:'Year 1 operating expenses',expense2:'Year 2 operating expenses',expense3:'Year 3 operating expenses',provision1:'Year 1 provisions and contingencies',provision2:'Year 2 provisions and contingencies',provision3:'Year 3 provisions and contingencies',excluded1:'Year 1 net ¶216 exclusions',excluded2:'Year 2 net ¶216 exclusions',excluded3:'Year 3 net ¶216 exclusions',paidUp:'Paid-up eligible common equity',eligibleReserves:'Eligible reserves',scopeEvidence:'Evidence for treasury and capital scope',distribution:'Profit payout (%)',rwaGrowth:'Annual exposure / RWA growth (%)',guaranteeRecovery:'Baseline guarantee recovery (%)',weakRecovery:'Weakened guarantee recovery (%)',baseLgd:'LGD before guarantee (%)',defaultRate:'Incremental default scenario (%)',drawn:'Drawn (₹ crore)',undrawn:'Drawable undrawn (₹ crore)',propertyValue:'Realisable property value (₹ crore)',sanctionAmount:'Sanction amount (₹ crore)',wasRated:'Previously rated, then unrated?',systemExposure:'Banking-system aggregate (₹ crore)',bankExposure:'Own-bank aggregate (₹ crore)',aggregateBasisConfirmed:'Aggregates use comparable basis/date?',treasuryScope:'Treasury/CCR/CVA scope',otherCapitalScope:'AT1/Tier 2 and complex deductions scope'};
 const lock=()=>role!=='Maker'||(['Submitted','Approved'].includes(history.at(-1)?.status)&&!newDraft);
 const disabled=()=>lock()?' disabled':'';
@@ -32,19 +32,20 @@ const pending={};
 function dataUI(){
  $('data').innerHTML=card('Assessment scope','<p>Use a domestic commercial bank, reporting date 7 October 2026. Amounts are INR crore. Blank values stay unresolved.</p><label>Reporting date<input data-group="root" data-key="asOf" type="date" value="'+escape(data.asOf)+'"'+disabled()+'></label>')
  +Object.keys(fields).map(g=>{
- const draft=pending[g]; if(g==='treasury'&&!data.treasury)data.treasury=[];
+ const draft=pending[g]; if(['treasury','derivatives'].includes(g)&&!data[g])data[g]=[];
  const map=draft?'<div class="card nested"><h3>Map '+escape(draft.name)+'</h3><div class="fields">'+fields[g].map(k=>'<label>'+escape(names[k]||k)+'<select data-map="'+g+'" data-key="'+k+'"><option value="">Select a column</option>'+draft.head.map((h,i)=>'<option value="'+i+'"'+(String(i)===draft.mapping[k]?' selected':'')+'>'+escape(h)+'</option>').join('')+'</select></label>').join('')+'</div><div class="actions"><button data-apply="'+g+'">Import mapped rows</button></div></div>':'';
  const records=Array.isArray(data[g])?data[g].map((x,i)=>'<details><summary>'+escape(x.id||'New record')+' · '+escape(x.borrower||x.provider||'')+'</summary>'+fieldsHtml(g,x,fields[g],i)+'</details>').join(''):fieldsHtml(g,data[g],fields[g]);
- return card({facilities:'CBS facilities',guarantees:'Guarantees and legal evidence',treasury:'Treasury FX spot positions',finance:'Finance and treasury scope',plan:'Business plan and stress assumptions'}[g],'<div class="actions"><button data-template="'+g+'">Download CSV template</button>'+(Array.isArray(data[g])?'<button data-add="'+g+'"'+disabled()+'>Add record</button>':'')+'</div><label>Upload CSV<input data-upload="'+g+'" type="file" accept=".csv,text/csv"'+disabled()+'></label>'+map+records);
+ return card({facilities:'CBS facilities',guarantees:'Guarantees and legal evidence',treasury:'Treasury FX spot positions',derivatives:'OTC derivatives',finance:'Finance and treasury scope',plan:'Business plan and stress assumptions'}[g],'<div class="actions"><button data-template="'+g+'">Download CSV template</button>'+(Array.isArray(data[g])?'<button data-add="'+g+'"'+disabled()+'>Add record</button>':'')+'</div><label>Upload CSV<input data-upload="'+g+'" type="file" accept=".csv,text/csv"'+disabled()+'></label>'+map+records);
  }).join('')+card('Independent reconciliation controls',fieldsHtml('controls',data.controls,Object.keys(controls)));
 }
 function questionsUI(result){
  $('questions').innerHTML=result.issues.length?result.issues.map(x=>{
+ const derivative=x.kind==='CCR/CVA evidence'?(data.derivatives||[]).findIndex(y=>y.id===x.id):-1;
  const treasury=(data.treasury||[]).findIndex(y=>y.id===x.id);
  const fi=data.facilities.findIndex(y=>y.id===x.id),gi=data.guarantees.findIndex(y=>y.id===x.id);
- const g=treasury>=0?'treasury':fi>=0?'facilities':gi>=0?'guarantees':({Finance:'finance',Plan:'plan',Scope:'finance',Reconciliation:'controls',Assessment:'root'}[x.id]);
- const entry=treasury>=0?data.treasury[treasury]:fi>=0?data.facilities[fi]:gi>=0?data.guarantees[gi]:g==='root'?data:data[g];
- const i=treasury>=0?treasury:fi>=0?fi:gi>=0?gi:'';
+ const g=derivative>=0?'derivatives':treasury>=0?'treasury':fi>=0?'facilities':gi>=0?'guarantees':({Finance:'finance',Plan:'plan',Scope:'finance',Reconciliation:'controls',Assessment:'root'}[x.id]);
+ const entry=derivative>=0?data.derivatives[derivative]:treasury>=0?data.treasury[treasury]:fi>=0?data.facilities[fi]:gi>=0?data.guarantees[gi]:g==='root'?data:data[g];
+ const i=derivative>=0?derivative:treasury>=0?treasury:fi>=0?fi:gi>=0?gi:'';
  const editable=entry&&x.field!=='facilities'?input(g,x.field,entry[x.field],i):'<p>Update the source file and reimport it.</p>';
  return '<article class="card question"><p class="label">'+escape(x.kind)+' · '+escape(x.id)+'</p><h3>'+escape(x.question)+'</h3>'+editable+'</article>';
  }).join(''):card('Ready for review','All required inputs and controls for the supported scope pass.');
@@ -57,6 +58,7 @@ function resultsUI(r){
  +'<div class="grid">'+metric('Credit RWA',r.creditRwa)+metric('Total RWA',r.finance.totalRwa)+metric('Pillar 1 minimum capital at 9%',r.finance.minimumCapital)+metric('Opening total capital ratio (%)',r.finance.ratio)+'</div>'
  +card('Reconciliation',table(['Control','Source total','Imported total'],r.summaries.map(x=>[x.key,amount(x.expected),amount(x.actual)])))
  +card('Facility-level Pillar 1 workings',table(['Facility','EAD','LTV %','RW %','RWA before','CRM recognised','RWA after','Basis'],rows)+r.workings.map(w=>'<details><summary>'+escape(w.id)+' · calculation inputs and rule</summary><p>¶84 / Table 15: EAD = drawn + undrawn × CCF. CCF: '+amount(w.ccf)+'%. Substitution: unprotected EAD × borrower RW + recognised cover × guarantor RW.</p><p>'+escape(w.steps.join(' | '))+'</p><pre>'+escape(JSON.stringify(w.inputs,null,2))+'</pre></details>').join(''))
+ +card('OTC counterparty default risk and CVA','<p>'+escape(r.ccr.reference)+'. CCR default RWA '+amount(r.ccr.defaultRwa)+' crore; CVA charge '+amount(r.ccr.cvaCharge)+' crore; CVA RWA '+amount(r.ccr.cvaRwa)+' crore.</p>'+table(['Trade','RC','Add-on %','PFE','Gross EAD','Incurred CVA loss','Default EAD','Risk weight %','Default RWA'],r.ccr.working.map(x=>[x.id,...[x.rc,x.factor*100,x.pfe,x.eadBefore,x.incurredCvaLoss,x.eadDefault,x.riskWeight,x.defaultRwa].map(amount)]))+table(['Counterparty','Maturity','Discount factor','Gross EAD','Discounted EAD','Weight %','Weighted contribution'],r.ccr.counterparties.map(x=>[x.borrower,...[x.maturity,x.discount,x.eadBefore,x.discountedEad,x.weight*100,x.weighted].map(amount)]))+'<p>'+escape(r.ccr.formula||'')+'</p>')
  +card('FX market risk',r.market.reference?'<p>'+escape(r.market.reference)+'. Net by currency; take the larger of long and absolute short totals, then the higher of actual or approved limit. Capital charge is 9%.</p>'+table(['Source row','Currency','Side','Millions','INR spot','INR crore','Benchmark'],r.market.working.map(x=>[x.id,x.currency,x.side,amount(x.foreignMillions),amount(x.rate),amount(x.inrCrore),x.evidence]))+table(['Currency','Net INR crore'],r.market.positions.map(x=>[x.currency,amount(x.net)]))+table(['Long','Absolute short','Actual NOOP','Approved limit','FX RWA','FX charge'],[[r.market.long,r.market.short,r.market.actual,r.market.limit,r.market.rwa,r.market.charge].map(amount)]):'<p>No supported FX spot calculation for the selected treasury scope.</p>')
  +card('Eligible capital and operational risk','<p>Simple CET1-only perimeter. Eligible equity + reserves − deductions. Operational risk BIA at ¶214–217: 15% × average positive gross income; RWA equivalent at 9%.</p>'+table(['CET1','Gross income history','Positive years','BIA charge','Op risk RWA'],[[amount(r.finance.cet1),r.finance.gi.map(amount).join(', '),r.finance.positive.length,amount(r.finance.opCharge),amount(r.finance.opRwa)]]))
  +card('Pillar 1 minima and capital conservation buffer',r.conservation?'<p>¶251: use CET1 to meet the CET1, Tier 1 and total capital minima before assigning the remaining CET1 to the conservation buffer. This table is before institution-specific buffers and is not a dividend approval.</p>'+table(['Period','CET1 headroom','Tier 1 headroom','Total headroom','Buffer shortfall','Conserve %'],[['Opening',r.conservation],...r.projections.map(y=>['Stress year '+y.year,y.stressConservation])].map(([label,c])=>[label,...[c.headroom.cet1,c.headroom.tier1,c.headroom.total,c.bufferShortfall].map(amount),c.belowMinimum?'Below minimum':amount(c.conservationRate)])):'<p>Complete the applicable Pillar 1 calculations first.</p>')
@@ -102,7 +104,7 @@ document.addEventListener('click',async e=>{
  const x=e.target.closest('button');if(!x)return;
  try{
  if(x.dataset.tab){active=x.dataset.tab;for(const b of document.querySelectorAll('nav button'))b.classList.toggle('active',b===x);render();}
- if(['demo','treasury-demo'].includes(x.id)&&!lock()){data=clone(x.id==='demo'?demo:treasuryDemo);dirty=true;render();notice('Synthetic data is staged. Save a revision to keep this draft.');}
+ if(['demo','treasury-demo','derivative-demo'].includes(x.id)&&!lock()){data=clone(x.id==='demo'?demo:x.id==='treasury-demo'?treasuryDemo:derivativeDemo);dirty=true;render();notice('Synthetic data is staged. Save a revision to keep this draft.');}
  if(x.dataset.template){const g=x.dataset.template;download(g+'.csv',fields[g].join(',')+'\r\n','text/csv');}
  if(x.dataset.add&&!lock()){data[x.dataset.add].push({});dirty=true;render();}
  if(x.dataset.apply&&!lock()){

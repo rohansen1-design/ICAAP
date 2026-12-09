@@ -1,12 +1,14 @@
+import {derivativeFields,ccrMarket} from './ccr.mjs';
 import {fxFields,fxMarket} from './fx.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
-export const version='2.0-pilot.3';
+export const version='2.0-pilot.4';
 export const rulebook='RBI/DOR/2025-26/151, supplied edition updated 2026-10-07';
 export const fields={
  facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','classEvidence','reitOverseasBranch','reitCapitalMarket','guaranteeId'],
  guarantees:['id','facilityId','provider','amount','eligible','sameCurrency','matchedMaturity','proportional','evidence'],
  treasury:fxFields,
- finance:['paidUp','eligibleReserves','deductions','income1','income2','income3','expense1','expense2','expense3','provision1','provision2','provision3','excluded1','excluded2','excluded3','treasuryScope','fxPerimeterConfirmed','fxNoopLimit','fxLimitEvidence','otherCapitalScope','scopeEvidence'],
+ derivatives:derivativeFields,
+ finance:['paidUp','eligibleReserves','deductions','income1','income2','income3','expense1','expense2','expense3','provision1','provision2','provision3','excluded1','excluded2','excluded3','treasuryScope','derivativeScope','derivativeScopeEvidence','fxPerimeterConfirmed','fxNoopLimit','fxLimitEvidence','otherCapitalScope','scopeEvidence'],
  plan:['approval','defaultRate','baseLgd','guaranteeRecovery','weakRecovery','rwaGrowth','profit','distribution','years']
 };
 const present=x=>x!==null&&x!==undefined&&String(x).trim()!=='';
@@ -109,6 +111,10 @@ export function calculate(snapshot){
  if(norm(finance.otherCapitalScope)!=='NONE'||!present(finance.scopeEvidence))rules('Scope','scopeEvidence','Document the eligible CET1-only capital perimeter. AT1/Tier 2 and complex deductions are outside this pilot.');
  const market=fxMarket({rows:snapshot.treasury||[],finance,controls,asOf});
  issues.push(...market.issues);
+ const ccr=ccrMarket({asOf,rows:snapshot.derivatives||[],facilities,finance,controls});
+ issues.push(...ccr.issues);
+ if((snapshot.derivatives||[]).length)rules('Scope','scopeEvidence','OTC default-risk and CVA workings can be calculated in scope. Trading-book interest-rate/derivative FX charges and other applicable treasury treatments are not covered by this pilot; aggregate RWA and approval are blocked.');
+
  const gi=[1,2,3].map(i=>number(finance['income'+i])+number(finance['expense'+i])+number(finance['provision'+i])-number(finance['excluded'+i]));
  const positive=gi.filter(x=>x>0);
  if(!positive.length)rules('Finance','income1','No positive gross-income years. Obtain approved treatment; no BIA result is produced.');
@@ -145,5 +151,5 @@ export function calculate(snapshot){
   b+=profit-dividends-loss*growth;
   projections.push({year,growth,profit,dividends,stressLoss:loss*growth,rwa,baseCapital:a,stressedCapital:b,baseRatio:a/rwa*100,stressedRatio:b/rwa*100,standaloneResidual:addOn*growth,netResidualInStress:0,stressedHeadroomAt9:b-rwa*.09,baseConservation:capitalConservation(rwa,a),stressConservation:capitalConservation(rwa,b)});
  }
- return {version,rulebook,issues,summaries,workings,creditRwa,market,finance:{cet1,gi,positive,opCharge,opRwa,totalRwa,minimumCapital:totalRwa===null?null:totalRwa*.09,ratio:totalRwa>0?100*cet1/totalRwa:null},risk,addOn,reverse,projections,conservation:capitalConservation(totalRwa,cet1),complete:issues.length===0};
+ return {version,rulebook,issues,summaries,workings,creditRwa,market,ccr,finance:{cet1,gi,positive,opCharge,opRwa,totalRwa,minimumCapital:totalRwa===null?null:totalRwa*.09,ratio:totalRwa>0?100*cet1/totalRwa:null},risk,addOn,reverse,projections,conservation:capitalConservation(totalRwa,cet1),complete:issues.length===0};
 }

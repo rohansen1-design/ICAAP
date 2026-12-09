@@ -89,3 +89,34 @@ test('treasury reconciliation and unconfirmed perimeter block full RWA',()=>{
   assert.equal(r.complete,false);assert.equal(r.finance.totalRwa,null);near(r.creditRwa,705.88);
  }
 });
+import {derivativeDemo} from './demo.mjs';
+const otc=()=>structuredClone(derivativeDemo);
+test('CEM and CVA distinguish incurred loss reduction from portfolio CVA exposure',()=>{
+ const r=calculate(otc()),w=r.ccr.working[0],c=r.ccr.counterparties[0];
+ near(w.rc,2);near(w.pfe,.5);near(w.eadBefore,2.5);near(w.eadDefault,2.4);near(r.ccr.defaultRwa,.72);
+ near(c.eadBefore,2.5);near(r.ccr.cvaCharge,2.33*.007*2.5*(1-Math.exp(-.05*(1096/365)))/.05);
+ near(r.ccr.cvaRwa,r.ccr.cvaCharge/.09);assert.equal(r.finance.totalRwa,null);assert.equal(r.complete,false);
+});
+test('negative MTM removes RC but leaves gross PFE',()=>{
+ const d=otc();d.derivatives[0].mtm='-2';d.controls.derivativeMtm='-2';
+ const w=calculate(d).ccr.working[0];near(w.rc,0);near(w.pfe,.5);
+});
+test('2026 CEM residual maturity boundaries use inclusive one- and five-year bands',()=>{
+ for(const [date,factor] of [['2027-10-07',.0025],['2027-10-08',.005],['2031-10-07',.005],['2031-10-08',.015]]){
+  const d=otc();d.derivatives[0].maturity=date;near(calculate(d).ccr.working[0].factor,factor);
+ }
+});
+test('inconsistent controls, missing CVA evidence and ambiguous netting block CCR and CVA',()=>{
+ for(const edit of [d=>d.controls.derivativeNotional='99',d=>d.derivatives[0].adjustmentEvidence='',d=>d.derivatives[0].simpleGrossConfirmed='',d=>d.facilities[2].ratingStatus='UNRATED']){
+  const d=otc();edit(d);const r=calculate(d);
+  assert.ok(r.ccr.issues.length);assert.equal(r.ccr.defaultRwa,null);assert.equal(r.ccr.cvaCharge,null);
+ }
+});
+test('two names use portfolio CVA aggregation; repeated name is withheld',()=>{
+ const d=otc();d.facilities.push({...d.facilities[2],id:'CORP-02',borrower:'Second synthetic corporate',rating:'BBB',drawn:'0',undrawn:'0',commitment:'none'});
+ d.derivatives.push({...d.derivatives[0],id:'OTC-FX-02',borrower:'Second synthetic corporate',product:'FX_FORWARD',currency:'USD',mtm:'-1'});d.controls.derivativeNotional='200';d.controls.derivativeMtm='1';
+ const r=calculate(d);near(r.ccr.working[1].pfe,5);
+ const [a,b]=r.ccr.counterparties.map(x=>x.weighted);
+ near(r.ccr.cvaCharge,2.33*Math.hypot(.5*(a+b),Math.sqrt(.75)*a,Math.sqrt(.75)*b));
+ d.derivatives[1].borrower=d.derivatives[0].borrower;assert.equal(calculate(d).ccr.cvaCharge,null);
+});
