@@ -1,4 +1,4 @@
-id,borrower,class,status,drawn,undrawn,commitment,commitmentEvidence,ratingStatus,rating,ratingEvidence,wasRated,systemExposure,bankExposure,aggregateBasisConfirmed,sanctionDate,sanctionAmount,propertyValue,mortgageQualified,guaranteeId
-"NBFC-01","Synthetic NBFC","NBFC","PERFORMING","500","0","none","","UNRATED","","","YES","650","500","YES","","","","","G-01"
-"HOME-01","Synthetic household","HOUSING","PERFORMING","0.8","0","none","","","","","","","","","2022-03-01","0.9","1","YES",""
-"CORP-01","Synthetic corporate","CORPORATE","PERFORMING","50","10","short","Synthetic ordinary commitment with original maturity within one year; not cash credit/overdraft.","RATED","AA","Synthetic accredited agency rating, applicable long-term claim","","","","","","","","",""
+id,borrower,class,status,drawn,undrawn,commitment,commitmentEvidence,ratingStatus,rating,ratingEvidence,wasRated,systemExposure,bankExposure,aggregateBasisConfirmed,sanctionDate,sanctionAmount,propertyValue,mortgageQualified,classEvidence,reitOverseasBranch,reitCapitalMarket,guaranteeId
+"NBFC-01","Synthetic NBFC","NBFC","PERFORMING","500","0","none","","UNRATED","","","YES","650","500","YES","","","","","","","","G-01"
+"HOME-01","Synthetic household","HOUSING","PERFORMING","0.8","0","none","","","","","","","","","2022-03-01","0.9","1","YES","","","",""
+"CORP-01","Synthetic corporate","CORPORATE","PERFORMING","50","10","short","Synthetic ordinary commitment with original maturity within one year; not cash credit/overdraft.","RATED","AA","Synthetic accredited agency rating, applicable long-term claim","","","","","","","","","","","",""

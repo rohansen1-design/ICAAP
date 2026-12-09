@@ -1,0 +1,31 @@
+# RBI capital adequacy engine coverage
+Reference edition: RBI/DOR/2025-26/151 as supplied, updated October 7, 2026. This is a module-level completion register and is not a paragraph-by-paragraph certification. Status refers to the raw-exposure pilot.
+
+| Rule area | Pilot status | Data and acceptance work needed for complete coverage |
+|---|---|---|
+| Ch I applicability and effective dates | One domestic pilot date only | Identify entity type, geography, supervisor, reporting date and scope. Version each provision by effective date including permitted transitions. Fail safe when no verified rule applies. |
+| Ch II scope and Board governance | Tracked as gaps | Entity perimeter/ownership, legal segmentation, consolidation/elimination transactions and approved policy evidence; test solo and group results. |
+| Ch III regulatory capital A–H | Simple CET1 inputs and capital ratios | Instrument register and terms, finance/GL, eligibility mapping, deductions, separate AT1/T2, loss-absorption conditions, limits, amortisation, minority interests, foreign branches and overseas operations. Reconcile tiers and deductions to regulatory returns and source notes. |
+| Ch IV A credit risk | Selected performing domestic classes; selected CCFs; REIT variants | Complete all other exposure categories, all CCFs, default and provision thresholds, corporate rating priority, PSE/bank/foreign/MDB cases, regulatory retail/CRE variants, investments and securitisation. Join uncapped borrower, connected-party, rating migration and aggregate records. Test threshold ties and conflicting amounts. |
+| Ch IV A counterparty credit risk | Open | Trade cash flows/terms, valuations, margin, collateral, netting legal set, settlement, CCP/default-fund exposures and CVA. Recompute by netting set within the applicable rule regime and reconcile with treasury control totals. |
+| Ch IV B external credit assessments | Partly uses long-term rating evidence | Accreditation/validity, currency/tenor, long and short-term applicability, multiple ratings, qualifying external assessments and history. |
+| Ch IV C CRM | Selected matched government guarantees | Security and guarantee registers with ties to facilities/netting sets, haircut schedules, adjusted EAD, maturity and FX mismatch, repo/netting, ECGC/other covered schemes, direct/indirect cover and collateral sharing. Test attribution and prevent double counting. |
+| Ch IV D market risk | Open | Trading and FX positions, prices, maturities, yields, derivatives and sensitivities. Implement interest-rate specific and general risk, equity, FX, trading CDS, derivatives/options, illiquidity, aggregation. Reconcile instrument and desk P&L positions before accepting charges. |
+| Ch IV E operational risk | BIA pilot for specified positive-year inputs | Map raw finance lines and exclusions, handle bank-specific permissions and unresolved non-positive income, benchmark against schedule and approved return. |
+| Ch V A–D SREP and ICAAP | Residual CRM sensitivity and simplified capital plan | Bank approves risk materiality, policies, scenario severity and baseline; implement approved models across material risks incl. concentration, IRRBB, liquidity/contingency, credit underestimation and other relevant risks. Generate ¶238 report with traceable conclusions, capital and use evidence, and formal approvals. |
+| Ch V E and Annex III disclosure | Open for raw engine | Generate Pillar 3 disclosures from the same approved run and reconcile all applicable tables against reports; distinguish mandatory narrative and governance fields from calculated values. |
+| Ch VI buffers | Base CCB and indicative conservation bands | Date-specific D-SIB/G-SIB and CCCB rates/weights, bank-specific supervisory requirements, disclosure and full distribution decision controls. Test boundary cases and binding capital constraint. |
+| Ch VII leverage | Open | Exposure measure by on-balance assets, derivatives, SFTs and OBS by regime. Validate numerator and denominator, threshold, disclosures, and branch overlays. |
+| Ch VIII and Annex I–II | Open | Record repeals, savings, capital issuance reports and evidence. Route implementation/Board requirements to workflow instead of numeric calculator. |
+| Annex IV A–N stress testing | Aggregate forward and static reverse pilots | Full programme and exposures; run supported single and multi-factor shocks, include Basel/Indian regulatory shock specifications only where applicable, rate curves, market/FX, liquidity, facility/collateral-specific effects and cross-risk interactions. Test floor breaches, infeasible actions, granular RWA remeasurement and independently calibrated scenarios. |
+
+## Separately issued or dated rules
+Do not use announcement date as a proxy for regulatory effective date. Regulatory owner must verify applicability, transition and replacement effects per reporting date. The October 7 snapshot does not ingest the following documents automatically:
+
+- [Standardised credit risk, 2026 directions, effective April 1, 2027](https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13399).
+- [CVA framework, 2026 directions, effective April 1, 2027](https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13729).
+- [October 23, 2026 amendment to leverage framework](https://rbi.org.in/Scripts/NotificationUser.aspx?Id=13743&Mode=0), including date-specific links to the new credit risk CCF regime.
+- Also verify relevant credit facilities, concentration, FX, and disclosure cross-references and subsequent amendments at implementation. A lack of alert is not a certification of current regulation.
+
+## Acceptance gate for a complete engine
+Every applicable clause should have its source version, effective period, scope, raw data schema, input question, calculator or governed workflow, worked example and acceptance test. Validate trade/facility-level calculations against an independently calculated reference portfolio and consolidate/reconcile three tiers, RWA, leverage, disclosures and stressed values. Missing data or an unsupported treatment must block final approval in the affected scope. Bank judgment must be explicitly attributed. Ensure historical run replay using pinned rules and models; test independent Maker/Approver identity, recovery and audit retention before deployment.

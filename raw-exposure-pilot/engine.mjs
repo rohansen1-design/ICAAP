@@ -1,7 +1,8 @@
-export const version='2.0-pilot.1';
+import {capitalConservation} from './capital-buffer.mjs';
+export const version='2.0-pilot.2';
 export const rulebook='RBI/DOR/2025-26/151, supplied edition updated 2026-10-07';
 export const fields={
- facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','guaranteeId'],
+ facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','classEvidence','reitOverseasBranch','reitCapitalMarket','guaranteeId'],
  guarantees:['id','facilityId','provider','amount','eligible','sameCurrency','matchedMaturity','proportional','evidence'],
  finance:['paidUp','eligibleReserves','deductions','income1','income2','income3','expense1','expense2','expense3','provision1','provision2','provision3','excluded1','excluded2','excluded3','treasuryScope','otherCapitalScope','scopeEvidence'],
  plan:['approval','defaultRate','baseLgd','guaranteeRecovery','weakRecovery','rwaGrowth','profit','distribution','years']
@@ -58,6 +59,16 @@ export function calculate(snapshot){
    }else ask('ratingStatus','Is the claim rated, genuinely unrated, or is the rating missing from the extract? Resolve a missing rating before calculating.');
   }else if(cls==='CIC'){rw=100;ref='¶47, CIC treatment';}
   else if(cls==='CENTRAL_GOVT'){rw=0;ref='¶31';}
+  else if(['CRE','CRE_RH','REIT'].includes(cls)){
+   ref=cls==='REIT'?'¶61A–61B; Concentration Risk Management cross-reference ¶95A':'¶60–61';
+   if(!present(f.classEvidence))ask('classEvidence','Supply approved classification evidence under the applicable RBI definition. A property lien alone does not establish CRE class.');
+   if(cls==='REIT'){
+    if(!yesNo(f.reitOverseasBranch))ask('reitOverseasBranch','Confirm whether the lending was undertaken by an overseas branch of an Indian bank.');
+    else if(yes(f.reitOverseasBranch))rw=150;
+    else if(!yesNo(f.reitCapitalMarket))ask('reitCapitalMarket','Confirm capital market classification against the applicable Concentration Risk Management directions.');
+    else rw=yes(f.reitCapitalMarket)?125:100;
+   }else rw=cls==='CRE_RH'?75:100;
+  }
   else if(cls==='HOUSING'){
    if(!validDate(f.sanctionDate)||f.sanctionDate>asOf)ask('sanctionDate','Provide original sanction date on or before the assessment date.');
    if(!yes(f.mortgageQualified))ask('mortgageQualified','Confirm performing, qualifying individual residential mortgage, including occupancy/rental and exclusion of third dwelling onward.');
@@ -127,7 +138,7 @@ export function calculate(snapshot){
   const rwa=creditRwa*growth+opRwa;
   a+=profit-dividends;
   b+=profit-dividends-loss*growth;
-  projections.push({year,growth,profit,dividends,stressLoss:loss*growth,rwa,baseCapital:a,stressedCapital:b,baseRatio:a/rwa*100,stressedRatio:b/rwa*100,standaloneResidual:addOn*growth,netResidualInStress:0,stressedHeadroomAt9:b-rwa*.09});
+  projections.push({year,growth,profit,dividends,stressLoss:loss*growth,rwa,baseCapital:a,stressedCapital:b,baseRatio:a/rwa*100,stressedRatio:b/rwa*100,standaloneResidual:addOn*growth,netResidualInStress:0,stressedHeadroomAt9:b-rwa*.09,baseConservation:capitalConservation(rwa,a),stressConservation:capitalConservation(rwa,b)});
  }
- return {version,rulebook,issues,summaries,workings,creditRwa,finance:{cet1,gi,positive,opCharge,opRwa,totalRwa,minimumCapital:totalRwa===null?null:totalRwa*.09,ratio:totalRwa>0?100*cet1/totalRwa:null},risk,addOn,reverse,projections,complete:issues.length===0};
+ return {version,rulebook,issues,summaries,workings,creditRwa,finance:{cet1,gi,positive,opCharge,opRwa,totalRwa,minimumCapital:totalRwa===null?null:totalRwa*.09,ratio:totalRwa>0?100*cet1/totalRwa:null},risk,addOn,reverse,projections,conservation:capitalConservation(totalRwa,cet1),complete:issues.length===0};
 }

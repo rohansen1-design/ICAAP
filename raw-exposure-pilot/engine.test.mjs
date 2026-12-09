@@ -51,3 +51,21 @@ test('BIA excludes zero and negative years',()=>{
  const d=copy();d.finance.income2='-8';d.finance.income3='-100';const r=calculate(d);
  assert.deepEqual(r.finance.gi,[40,0,-90]);near(r.finance.opCharge,6);
 });
+import {capitalConservation} from './capital-buffer.mjs';
+test('CCB first allocates CET1 to Tier 1 and total minima',()=>{
+ const r=capitalConservation(100,9);
+ near(r.freeCet1,0);near(r.bufferShortfall,2.5);assert.equal(r.conservationRate,100);
+ const q=capitalConservation(100,9,1.5,2);
+ near(q.freeCet1,3.5);assert.equal(q.conservationRate,0);
+});
+test('CCB exact boundaries and below-minimum result',()=>{
+ for(const [cet1,conserve] of [[9.625,100],[10.25,80],[10.875,60],[11.5,40],[11.50001,0],[8.99,null]])assert.equal(capitalConservation(100,cet1).conservationRate,conserve);
+});
+test('CRE, CRE-RH and REIT classifications with evidence and boundary inputs',()=>{
+ for(const [cls,market,overseas,rw] of [['CRE','','',100],['CRE_RH','','',75],['REIT','NO','NO',100],['REIT','YES','NO',125],['REIT','','YES',150]]){
+  const d=copy();Object.assign(d.facilities[2],{class:cls,classEvidence:'Synthetic approval',reitCapitalMarket:market,reitOverseasBranch:overseas});
+  const r=calculate(d);assert.deepEqual(r.issues,[]);assert.equal(r.workings[2].rw,rw);
+ }
+ const d=copy();Object.assign(d.facilities[2],{class:'REIT',classEvidence:'Synthetic approval',reitOverseasBranch:'NO'});
+ assert.equal(calculate(d).creditRwa,null);
+});

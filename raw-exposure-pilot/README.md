@@ -1,6 +1,6 @@
-# ICAAP Studio 2.0 Pilot 1
+# ICAAP Studio 2.0 Pilot 2
 ## Start on Windows
-Extract this ZIP into a **new** folder. Use an IT-approved transfer route. With Node.js 22+ already installed, double-click START-WINDOWS.cmd or run **node start.mjs** from that folder. Open http://127.0.0.1:8791/. No dependencies are downloaded and no hosted sign-in is needed. The local server binds only to 127.0.0.1. On macOS/Linux use the same node command. Keep the terminal open while working.
+Extract this ZIP into a **new** folder. Use an IT-approved transfer route. With Node.js 22+ already installed, double-click START-WINDOWS.cmd or run **node start.mjs** from that folder. Open http://127.0.0.1:8792/. No dependencies are downloaded and no hosted sign-in is needed. The local server binds only to 127.0.0.1. On macOS/Linux use the same node command. Keep the terminal open while working.
 
 ## Walkthrough
 1. Load synthetic case. Or upload CSV exports in Source data, map headers, and import. Use sample CSVs in the samples folder or download blank headers in the UI. Import a complete file for each group since an import replaces that group in the working draft.
@@ -24,3 +24,6 @@ The engine shows ¶31–32, ¶47, ¶55–57, ¶84, guarantee substitution and ¶
 This first increment does not calculate full treasury market risk, SA-CCR/CVA, complex collateral CRM, capital instrument eligibility or all Pillar 2 risks and Annex IV stress tests. It does not ingest raw treasury trades in this release. Expand the rules and data mappings and reconcile with independently calculated bank reference portfolios before production.
 
 Audit data is saved in browser local storage for port 8791 and the exported audit package includes imported source text and mappings, values, rule and model version, results, reasons and simulated review records. A hash chain checks consistency but does not make local storage immutable. Clearing browser data clears local history. Keep exported evidence securely. Use a dedicated production database, verified backup and restore and bank authentication before live use. This pilot does not migrate or connect to the existing v1.1 database.
+
+## Pilot 2 changes
+The pilot also calculates CRE and CRE-RH and limited REIT treatments under ¶60–61B. Enter classification evidence, overseas-branch status for REITs and, where applicable, the capital-market classification decision. The pilot calculates the base capital conservation buffer and indicative Table 46 conservation rate after allocating CET1 to all three minima. It does not enforce a distribution decision or compute D-SIB/CCCB, buffers on G-SIB branches or other bank-specific overlays. Use the new port 8792 and separate browser key, leaving earlier demo records intact. See REGULATORY-COVERAGE.md for the scope of the complete engine and acceptance gates.
