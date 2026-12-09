@@ -1,0 +1,13 @@
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const files=new Map([['/','index.html'],['/style.css','style.css'],['/ui.mjs','ui.mjs'],['/engine.mjs','engine.mjs'],['/demo.mjs','demo.mjs']]);
+const types={html:'text/html',css:'text/css',mjs:'text/javascript'};
+createServer(async(req,res)=>{
+ const path=(req.url||'/').split('?')[0],file=files.get(path);
+ if((req.method!=='GET'&&req.method!=='HEAD')||!file){res.writeHead(404).end();return;}
+ try{
+  const data=await readFile(new URL(file,import.meta.url));
+  res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});
+  res.end(req.method==='HEAD'?undefined:data);
+ }catch{res.writeHead(500).end();}
+}).listen(8791,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8791/'));

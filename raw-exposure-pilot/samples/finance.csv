@@ -1,0 +1,2 @@
+paidUp,eligibleReserves,deductions,income1,income2,income3,expense1,expense2,expense3,provision1,provision2,provision3,excluded1,excluded2,excluded3,treasuryScope,otherCapitalScope,scopeEvidence
+"100","100","5","32","34","35","8","9","10","2","2","2","2","3","2","NONE","NONE","Synthetic lending-only perimeter; CET1 only."

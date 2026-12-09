@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calculate} from './engine.mjs';
+import {demo} from './demo.mjs';
+const copy=()=>structuredClone(demo);
+const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} ≠ ${expected}`);
+test('demo reconciles and computes independently known capital and stress values',()=>{
+ const r=calculate(copy());assert.deepEqual(r.issues,[]);
+ near(r.workings[0].before,750);near(r.workings[0].after,690);
+ near(r.workings[1].ltv,80);near(r.workings[1].after,.28);
+ near(r.workings[2].ead,52);near(r.workings[2].after,15.6);
+ near(r.creditRwa,705.88);near(r.finance.cet1,195);near(r.finance.opCharge,6.35);
+ near(r.finance.opRwa,6.35/.09);near(r.finance.totalRwa,(705.88+6.35/.09));
+ near(r.risk[0].baseLoss,16.72);near(r.risk[0].weakLoss,17.68);near(r.addOn,.96);
+ near(r.projections[0].netResidualInStress,0);near(r.projections[0].stressedCapital,195+13.5-19.5808*1.04);
+ near(r.reverse.lossCapacity,195-.09*(705.88+6.35/.09));
+});
+test('asks rating history even when the high aggregate determines weight',()=>{
+ const d=copy();d.facilities[0].wasRated='';const r=calculate(d);
+ assert.ok(r.issues.some(q=>q.field==='wasRated'));assert.equal(r.creditRwa,null);
+});
+test('inconsistent exposure totals cannot produce approved RWA',()=>{
+ const d=copy();d.facilities[0].systemExposure='350';const r=calculate(d);
+ assert.ok(r.issues.some(q=>q.id==='NBFC-01'&&q.field==='systemExposure'));assert.equal(r.creditRwa,null);
+});
+test('rating-history thresholds are strict and unknown history blocks ambiguous weight',()=>{
+ for(const [a,h,rw] of [[100,'YES',100],[100,'UNKNOWN',100],[150,'YES',150],[150,'NO',100],[200,'YES',150],[200,'UNKNOWN',undefined],[200.01,'UNKNOWN',150]]){
+  const d=copy();Object.assign(d.facilities[0],{drawn:'90',bankExposure:'90',systemExposure:String(a),wasRated:h});d.controls.drawn='140.8';
+  const r=calculate(d);assert.equal(r.workings[0].rw,rw);assert.equal(r.workings[0].blocked,rw===undefined);
+ }
+});
+test('80% housing LTV is retained while unavailable preferential treatment is blocked',()=>{
+ const d=copy();d.facilities[1].sanctionDate='2024-03-01';const r=calculate(d);
+ near(r.workings[1].ltv,80);assert.equal(r.workings[1].blocked,true);assert.equal(r.creditRwa,null);
+});
+test('ineligible or mismatched CRM is not recognised',()=>{
+ const d=copy();d.guarantees[0].eligible='NO';near(calculate(d).workings[0].after,750);
+ d.guarantees[0].eligible='YES';d.guarantees[0].sameCurrency='NO';const r=calculate(d);
+ assert.equal(r.workings[0].blocked,true);assert.equal(r.creditRwa,null);
+});
+test('missing plan does not suppress reconciled Pillar 1; unsupported treasury suppresses aggregate',()=>{
+ let d=copy();d.plan={};let r=calculate(d);near(r.finance.totalRwa,(705.88+6.35/.09));assert.equal(r.complete,false);assert.equal(r.projections.length,0);
+ d=copy();d.finance.treasuryScope='ACTIVE';r=calculate(d);near(r.creditRwa,705.88);assert.equal(r.finance.totalRwa,null);
+});
+test('missing amounts, blank ratings and reconciliation breaks are unresolved',()=>{
+ for(const mutate of [d=>d.facilities[0].undrawn='',d=>d.facilities[0].ratingStatus='',d=>d.controls.drawn='1']){
+  const d=copy();mutate(d);const r=calculate(d);assert.ok(r.issues.length);assert.equal(r.creditRwa,null);
+ }
+});
+test('BIA excludes zero and negative years',()=>{
+ const d=copy();d.finance.income2='-8';d.finance.income3='-100';const r=calculate(d);
+ assert.deepEqual(r.finance.gi,[40,0,-90]);near(r.finance.opCharge,6);
+});
