@@ -99,3 +99,61 @@ test('withholds FX when structural evidence, election or quarter-end data is mis
   assert.ok(calc.questions.some(question=>question.field===field));
  }
 });
+
+function optionDemo() {
+ const input=demo();
+ Object.assign(input.controls,{optionMethod:'SIMPLIFIED_PURCHASED',purchasedOnly:'YES',
+  optionCount:1,optionInventoryEvidence:'Treasury option register and method election'});
+ input.options=[{id:'O1',currency:'USD',quoteCurrency:'INR',direction:'CALL',side:'PURCHASED',
+  style:'VANILLA',quantity:1800000,strike:950,maturity:'2027-10-01',evidence:'Confirmation',
+  hedgeStatus:'UNHEDGED',marketValueInrCrore:5,valuationDate:input.asOf,valuationEvidence:'Valuation report'}];
+ return input;
+}
+
+test('purchased unhedged calls and puts use the lesser of option value and the 9% underlying charge',()=>{
+ const input=optionDemo();
+ let r=calculateFx2027(input);
+ assert.equal(r.result.optionsCharge,5);
+ assert.equal(r.result.nop,335);
+ Object.assign(input.options[0],{direction:'PUT',strike:800,marketValueInrCrore:20});
+ r=calculateFx2027(input);
+ assert.equal(r.optionWorkings[0].receivedCurrency,'INR');
+ assert.equal(r.optionWorkings[0].underlying,144);
+ assert.ok(Math.abs(r.result.optionsCharge-12.96)<1e-9);
+});
+
+test('matched purchased call removes only its cash liability and applies spot or forward intrinsic',()=>{
+ const input=optionDemo();
+ input.positions[5].type='LIABILITY';
+ Object.assign(input.options[0],{hedgeId:input.positions[5].id,hedgeEvidence:'Ticket pair'});
+ let r=calculateFx2027(input);
+ assert.equal(r.result.perCurrency.USD,0);
+ assert.equal(r.workings[5].carvedOut,true);
+ assert.equal(r.optionWorkings[0].intrinsic,9);
+ assert.ok(Math.abs(r.result.optionsCharge-7.2)<1e-9);
+ input.options[0].maturity='2027-10-02';
+ assert.equal(calculateFx2027(input).result,null);
+ Object.assign(input.options[0],{forwardRate:1050,forwardDate:input.asOf,forwardEvidence:'Forward quote'});
+ r=calculateFx2027(input);
+ assert.equal(r.optionWorkings[0].intrinsic,18);
+ assert.equal(r.result.optionsCharge,0);
+ delete input.options[0].forwardRate;
+ input.options[0].forwardUnavailable='YES';
+ r=calculateFx2027(input);
+ assert.equal(r.optionWorkings[0].basis,'ZERO_INTRINSIC');
+ assert.ok(Math.abs(r.result.optionsCharge-16.2)<1e-9);
+});
+
+test('withholds FX charge for written options, missing valuation or unreconciled inventory',()=>{
+ for(const [change,field] of [
+  [x=>x.options[0].side='WRITTEN','optionTerms'],
+  [x=>delete x.options[0].valuationEvidence,'optionValuation'],
+  [x=>x.options=[],'optionInventory']
+ ]) {
+  const input=optionDemo();
+  change(input);
+  const r=calculateFx2027(input);
+  assert.equal(r.result,null);
+  assert.ok(r.questions.some(q=>q.field===field));
+ }
+});

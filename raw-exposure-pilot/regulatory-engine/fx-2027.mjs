@@ -1,7 +1,8 @@
+import {simplifiedFxOptions} from './fx-options-2027.mjs';
 import {reportingRegime} from './rule-applicability.mjs';
 
 export const fxRule = Object.freeze({
- id:'RBI/DOR/2026-27/472', effective:'2027-04-01', clauses:'Paragraphs 32–38 and 64–84',
+ id:'RBI/DOR/2026-27/472', effective:'2027-04-01', clauses:'Paragraphs 32–38 and 64–88',
  source:'https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13705'
 });
 
@@ -65,14 +66,14 @@ function structuralAdjustments({structural,eligible,asOf,scope,ask}) {
  return adjustments;
 }
 
-export function calculateFx2027({asOf,scope,controls={},positions=[],benchmarks=[],structural}) {
+export function calculateFx2027({asOf,scope,controls={},positions=[],benchmarks=[],structural,options=[]}) {
  const questions = [];
  const ask = (field, question, row = null) => questions.push({field,question,row});
  if (reportingRegime(asOf).id !== 'APRIL_2027') ask('asOf','Use a valid reporting date on or after 1 April 2027.');
  if (!['SOLO','CONSOLIDATED'].includes(scope)) ask('scope','Select the regulatory reporting perimeter.');
  if (!text(controls.cutoffEvidence)) ask('cutoffEvidence','Supply the approved end-of-day policy and dated source extract references for this perimeter.');
  if (controls.unsupported !== 'NONE' || !text(controls.scopeEvidence)) {
-  ask('scopeEvidence','Confirm from the reconciled inventory whether options, capital deductions, consolidation proxies or optional future cash flows are present. These require additional treatment.');
+  ask('scopeEvidence','Confirm from the reconciled inventory whether unsupported options, capital deductions, consolidation proxies or optional future cash flows are present. These require additional treatment.');
  }
  const quotes = new Map();
  for (const quote of benchmarks) {
@@ -83,6 +84,7 @@ export function calculateFx2027({asOf,scope,controls={},positions=[],benchmarks=
   }
   quotes.set(currency,quote);
  }
+ const optionBook = simplifiedFxOptions({asOf,options,controls,positions,quotes,ask});
  const seen = new Set();
  const totals = new Map();
  const eligible = new Map();
@@ -113,7 +115,8 @@ export function calculateFx2027({asOf,scope,controls={},positions=[],benchmarks=
    continue;
   }
   const nominal = Number(quantity) * (negative.has(type) ? -1 : 1);
-  const included = currency !== 'INR' && (type !== 'GUARANTEE' || (certainCall === 'YES' && likelyIrrecoverable === 'YES'));
+  const carvedOut = optionBook.carved.has(id);
+  const included = !carvedOut && currency !== 'INR' && (type !== 'GUARANTEE' || (certainCall === 'YES' && likelyIrrecoverable === 'YES'));
   const inrCrore = included ? nominal * Number(quote.rate) / 1e7 : 0;
   if (!Number.isFinite(inrCrore)) {
    ask('quantity','Supply a nominal amount and spot rate within the supported numeric range.',id);
@@ -123,7 +126,7 @@ export function calculateFx2027({asOf,scope,controls={},positions=[],benchmarks=
   if (isStructural && row.structuralStatus === 'NON_DEALING') {
    eligible.set(currency,(eligible.get(currency) ?? 0)+inrCrore);
   }
-  workings.push({id,currency,type,unit,nominal,spotRate:Number(quote.rate),inrCrore,included,evidence,benchmark:quote.evidence,...(isStructural && {entityId:row.entityId,
+  workings.push({id,currency,type,unit,nominal,spotRate:Number(quote.rate),inrCrore,included,carvedOut,evidence,benchmark:quote.evidence,...(isStructural && {entityId:row.entityId,
    operation:row.operation,positionQuarter:row.positionQuarter,structuralStatus:row.structuralStatus})});
  }
  if (!number(controls.rowCount) || Number(controls.rowCount) !== positions.length || !text(controls.reconciliationEvidence)) {
@@ -136,8 +139,10 @@ export function calculateFx2027({asOf,scope,controls={},positions=[],benchmarks=
  const shorts = currencies.reduce((sum,[,value])=>sum+Math.max(-value,0),0);
  const gold = Math.abs(totals.get('XAU') ?? 0);
  const nop = Math.max(longs,shorts)+gold;
- if (!Number.isFinite(nop)) ask('positions','Resolve an overflow in the aggregate translated positions.');
- const result = questions.length ? null : {longs,shorts,gold,nop,capitalCharge:nop*0.09,
+ const optionsCharge = optionBook.workings.reduce((sum,row)=>sum+row.capitalCharge,0);
+ const capitalCharge = nop*0.09+optionsCharge;
+ if (!Number.isFinite(capitalCharge)) ask('positions','Resolve an overflow in the aggregate translated positions.');
+ const result = questions.length ? null : {longs,shorts,gold,nop,nopCharge:nop*0.09,optionsCharge,capitalCharge,
   perCurrency:Object.fromEntries([...totals].filter(([currency])=>currency!=='INR'))};
- return {rule:fxRule,asOf,scope,questions,workings,structuralAdjustments:adjustments,result};
+ return {rule:fxRule,asOf,scope,questions,workings,structuralAdjustments:adjustments,optionWorkings:optionBook.workings,result};
 }
