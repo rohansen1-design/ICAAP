@@ -76,6 +76,7 @@ test('named sessions, review authorisation, revision conflicts and restart persi
   const last=approved.data.submissions.at(-1);
   assert.equal(replayApril(last).credit.creditRwa,641.24);
   assert.equal(replayApril(last).fx.result.capitalCharge,.72);
+  assert.ok(Math.abs(replayApril(last).ccr.rwa-4.927254625645502)<1e-8);
   assert.equal(approved.data.audit.at(-1).actor,approver);
   last.payload.data.facilities[0].drawn++;
   assert.throws(()=>replayApril(last),/integrity/);

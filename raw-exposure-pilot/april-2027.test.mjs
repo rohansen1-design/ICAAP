@@ -35,7 +35,7 @@ test('reconciles FX capital to market RWA and withholds complete Pillar 1 RWA',(
  const input=aprilDemo();
  let run=calculateApril(input);
  assert.equal(run.bridge.rows[1].rwa,9);
- assert.equal(run.bridge.coveredSubtotal,703.49);
+ assert.ok(run.bridge.coveredSubtotal>703.49);
  assert.equal(run.bridge.totalRwa,null);
  delete input.facilities[1].ratingHistory;
  run=calculateApril(input);
@@ -66,4 +66,30 @@ test('operational risk reconciles the three-year indicator and withholds for a m
  assert.equal(missing.operational.result,null);
  assert.equal(missing.bridge.coveredSubtotal,null);
  assert.equal(missing.credit.creditRwa,641.24);
+});
+
+test('reconciles CCR add-ons for a jointly netted FX forward and IRS, with and without margin',()=>{
+ const data=aprilDemo();
+ const run=calculateApril(data);
+ const addOn=4+.5*(1-Math.exp(-.05))/.05;
+ assert.ok(Math.abs(run.ccr.rwa-2.1*(1+addOn*.3))<1e-9);
+ assert.ok(Math.abs(run.bridge.coveredSubtotal-703.49-run.ccr.rwa)<1e-9);
+ data.ccrSets[0].marginMode='UNMARGINED_NO_COLLATERAL';
+ assert.ok(Math.abs(calculateApril(data).ccr.rwa-2.1*(3+addOn))<1e-9);
+});
+
+test('withholds CCR for missing valuation, legal opinion or margin and preserves FX output',()=>{
+ for(const [remove,field] of [
+  [x=>delete x.ccrTrades[0].valuationEvidence,'valuationEvidence'],
+  [x=>delete x.ccrSets[0].nettingEvidence,'nettingEvidence'],
+  [x=>delete x.ccrSets[0].marginEvidence,'marginEvidence']
+ ]) {
+  const data=aprilDemo();
+  remove(data);
+  const run=calculateApril(data);
+  assert.equal(run.ccr.rwa,null);
+  assert.equal(run.bridge.coveredSubtotal,null);
+  assert.equal(run.fx.result.capitalCharge,.72);
+  assert.ok(run.ccr.questions.some(q=>q.field===field));
+ }
 });

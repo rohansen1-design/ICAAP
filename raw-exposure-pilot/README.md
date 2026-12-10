@@ -271,3 +271,9 @@ The April 2027 workbench shows the FX RWA conversion and a covered credit-plus-F
 ### Operational risk finance inputs
 
 The April workbench adds Excel-compatible CSVs for three years of mapped finance source data and operational-risk scope controls. The engine calculates the Business Indicator and operational-risk RWA for the supported standalone bucket 1 case. The finance fields are mapped according to amended Table 8 and must link to independent statement reconciliations. Group allocation, corporate actions, and buckets 2 and 3 require separate coverage. Snapshot review version 3 includes the operational-risk workings and the earlier snapshot layouts remain replayable.
+
+### April 2027 counterparty credit risk
+
+The April workbench accepts open-trade, netting and margin, and reconciliation CSVs. It supports eligible vanilla bilateral FX forwards and fixed–floating swaps, with at most one trade per asset class per set, and an evidenced unrated corporate or NBFC treatment. Positive variation margin and net independent collateral are received amounts from the bank's perspective. Use dated treasury valuations and document INR notional translation, netting enforceability, margin terms and MPOR. The supported daily cash case uses the standard ten-business-day minimum and requires evidence that no elevated floor applies. The synthetic two-trade set produces approximately ₹4.927255 crore CCR RWA. Earlier April approvals retain their original replay formats.
+
+CEM, clearing, other collateral and margin conventions, multi-trade hedging sets, broader counterparty weights, and incurred CVA adjustments remain outside this increment. CVA capital and total Pillar 1 RWA remain pending.

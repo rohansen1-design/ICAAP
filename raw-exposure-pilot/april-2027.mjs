@@ -1,9 +1,11 @@
+import {calculateCcr,ccrFields} from './regulatory-engine/ccr-2027.mjs';
 import {calculateOperationalRisk,financeFields} from './regulatory-engine/op-risk-2027.mjs';
 import {calculateCredit2027} from './regulatory-engine/credit-2027.mjs';
 import {calculateFx2027} from './regulatory-engine/fx-2027.mjs';
 import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
 export const inputs = {
+ ...ccrFields,
  facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
@@ -14,11 +16,25 @@ export const inputs = {
  opControls:'standaloneBucket1 noScopeAdjustments evidence',
  options:'id currency quoteCurrency direction side style quantity strike maturity evidence hedgeStatus marketValueInrCrore valuationDate valuationEvidence hedgeId hedgeEvidence forwardRate forwardDate forwardEvidence forwardUnavailable'
 };
-export const single = new Set(['creditControls','fxControls','opControls']);
+export const single = new Set(['creditControls','fxControls','opControls','ccrControls']);
 
 export function aprilDemo() {
  const {controls,...credit}=creditPortfolio();
- return {...credit,creditControls:controls,fxControls:{rowCount:1,cutoffEvidence:'Treasury cutoff',
+ const asOf=credit.asOf,scope=credit.scope;
+ const ccrControls={asOf,scope,tradeCount:2,netMtm:3,methodEvidence:'Synthetic SA-CCR election',
+  reconciliationEvidence:'Synthetic open trade count and valuation control'};
+ const ccrSets=[{id:'SET-1',borrowerId:'NBFC-A',riskFacilityId:'NBFC-1',riskEvidence:'Synthetic counterparty weight review',
+  nettingStatus:'ENFORCEABLE',nettingEvidence:'Synthetic close-out opinion',marginMode:'DAILY_BILATERAL_CASH_INR',
+  marginDate:asOf,marginEvidence:'Synthetic dated margin statement and CSA',variationMargin:2,netIndependentCollateral:0,
+  threshold:0,minimumTransfer:.1,estimatedMpor:10,standardFloorEvidence:'Synthetic floor review',
+  zeroIncurredCvaEvidence:'Synthetic accounting reconciliation'}];
+ const ccrTrades=[
+  {id:'FWD-1',setId:'SET-1',product:'FX_FORWARD',asOf,maturity:'2028-03-31',notional:100,mtm:2,
+   valuationEvidence:'Synthetic forward valuation',termsEvidence:'Synthetic forward confirmation and translated foreign leg'},
+  {id:'IRS-1',setId:'SET-1',product:'FIXED_FLOAT_IR_SWAP',asOf,start:asOf,maturity:'2028-03-31',
+   notional:100,mtm:1,valuationEvidence:'Synthetic swap valuation',termsEvidence:'Synthetic swap confirmation'}
+ ];
+ return {...credit,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:1,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'}],
   opControls:{standaloneBucket1:'YES',noScopeAdjustments:'YES',evidence:'Synthetic scope and group review'},
@@ -50,7 +66,7 @@ export function calculateAprilV2(data) {
    'Equity market risk','Operational risk']}};
 }
 
-export function calculateApril(data) {
+export function calculateAprilV3(data) {
  const {credit,fx,bridge}=calculateAprilV2(data);
  const operational=calculateOperationalRisk(data);
  bridge.pending=bridge.pending.filter(item=>item!=='Operational risk');
@@ -58,6 +74,15 @@ export function calculateApril(data) {
   capitalCharge:operational.result?.capitalCharge??null,multiplier:12.5,rule:operational.rule.source});
  bridge.coveredSubtotal=bridge.coveredSubtotal===null||!operational.result?null:bridge.coveredSubtotal+operational.result.rwa;
  return {credit,fx,operational,bridge};
+}
+
+export function calculateApril(data) {
+ const {credit,fx,operational,bridge}=calculateAprilV3(data);
+ const ccr=calculateCcr(data,credit);
+ bridge.pending=bridge.pending.filter(item=>item!=='Counterparty credit risk');
+ bridge.rows.push({id:'ccr',label:'Covered counterparty credit RWA',rwa:ccr.rwa,rule:ccr.rule.source});
+ bridge.coveredSubtotal=bridge.coveredSubtotal===null||ccr.rwa===null?null:bridge.coveredSubtotal+ccr.rwa;
+ return {credit,fx,operational,ccr,bridge};
 }
 
 export function csvTemplate(group,data) {
