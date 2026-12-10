@@ -289,3 +289,7 @@ The workbench accepts listed cash equity and reconciliation CSVs. It shows gross
 ### April 2027 trading-book interest-rate risk
 
 The workbench accepts INR HFT central and state government bullet bonds with evidenced regular annual or semiannual payments. It uses ACT/365 fixed for the supported synthetic duration calculation, computes cash flows and modified duration, and shows the RBI band and zone workings. Source evidence must confirm that the bond schedule and valuation conventions fit the supported calculation. This stage calculates the base charge. Derivative market-risk legs, other issuers, broader bond conventions and final market-risk aggregation require further coverage. Prior review layouts remain supported on replay.
+
+### April derivative interest-rate risk
+
+Upload one dated derivative terms and evidence record per reconciled treasury trade. For HFT forwards give the receive and pay currencies and INR-equivalent fair values of the notional underlyings. For a live single-currency plain swap, also supply fixed side, regular coupon terms and next floating reset. The engine keeps currency ladders separate, keeps unsettled legs at final maturity for the forward, and uses the next reset for the swap floating leg. The calculation uses the supported ACT/365 fixed cash-flow convention and does not apply optional pre-ladder derivative matching. Combined market-risk RWA remains pending formula verification and broader scope coverage. Review version 8 preserves the derivative workings and replays prior layouts.

@@ -56,7 +56,16 @@ export function aprilDemo() {
   yieldPct:0,dirtyValue:10,termsEvidence:'Synthetic bullet terms',valuationEvidence:'Synthetic closing mark',book:'HFT'}];
  const irMarketControls={asOf,scope,rowCount:1,grossDirtyValue:10,scopeEvidence:'Synthetic sovereign trading book',
   reconciliationEvidence:'Synthetic trading-book control'};
- return {...credit,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:1,cutoffEvidence:'Treasury cutoff',
+ const irDerivativeTerms=[
+  {tradeId:'FWD-1',asOf,scope,book:'HFT',bookEvidence:'Synthetic trading inventory',receiveCurrency:'USD',
+   payCurrency:'INR',receiveFairValue:100,payFairValue:98,receiveYieldPct:0,payYieldPct:0,
+   valuationEvidence:'Synthetic principal PV and translation',termsEvidence:'Synthetic forward confirmation'},
+  {tradeId:'IRS-1',asOf,scope,book:'HFT',bookEvidence:'Synthetic trading inventory',receiveCurrency:'INR',
+   payCurrency:'INR',receiveFairValue:100,payFairValue:100,receiveYieldPct:0,payYieldPct:0,fixedSide:'PAY',
+   fixedCouponPct:5,paymentsPerYear:1,nextReset:'2027-07-01',valuationEvidence:'Synthetic notional-leg PV',
+   termsEvidence:'Synthetic vanilla swap confirmation'}
+ ];
+ return {...credit,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:1,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'}],
   opControls:{standaloneBucket1:'YES',noScopeAdjustments:'YES',evidence:'Synthetic scope and group review'},
@@ -123,8 +132,18 @@ export function calculateAprilV6(data) {
  return {...previous,equity};
 }
 
-export function calculateApril(data) {
+export function calculateAprilV7(data) {
  return {...calculateAprilV6(data),irMarket:calculateIrMarket(data)};
+}
+
+export function calculateApril(data) {
+ const previous=calculateAprilV6(data);
+ const irMarket=calculateIrMarket(data,true);
+ if(previous.ccr.rwa===null){
+  irMarket.questions.push({field:'irInventory',row:null,question:'Resolve the linked treasury trade reconciliation and evidence first.'});
+  irMarket.specificCharge=irMarket.generalCharge=null;
+ }
+ return {...previous,irMarket};
 }
 
 export function csvTemplate(group,data) {

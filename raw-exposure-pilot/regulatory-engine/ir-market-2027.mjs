@@ -2,6 +2,7 @@ import {reportingRegime} from './rule-applicability.mjs';
 
 export const irMarketFields={
  irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book',
+ irDerivativeTerms:'tradeId asOf scope book bookEvidence receiveCurrency payCurrency receiveFairValue payFairValue receiveYieldPct payYieldPct fixedSide fixedCouponPct paymentsPerYear nextReset valuationEvidence termsEvidence',
  irMarketControls:'asOf scope rowCount grossDirtyValue scopeEvidence reconciliationEvidence'
 };
 const rule={source:'https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13705',
@@ -45,7 +46,7 @@ function cashflowDuration(row,asOf){
  return {price,duration,cashflows};
 }
 
-export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketControls={}}){
+export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketControls={},ccrTrades=[],irDerivativeTerms=[]},includeDerivatives=false){
  const questions=[],positions=[],ids=new Set(),instruments=new Map();
  const ask=(field,question,row=null)=>questions.push({field,question,row});
  const gross=irMarketPositions.reduce((sum,row)=>sum+Number(row.dirtyValue),0);
@@ -88,8 +89,23 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
   instruments.get(row.instrument).sensitivity+=sensitivity*(row.side==='LONG'?1:-1);
   positions.push({id:row.id,instrument:row.instrument,...working,band,shock:ladder[band][2],sensitivity,evidence:row});
  }
+ const currencyEntries=new Map([['INR',[...instruments.values()]]]);
+ const derivativeLegs=includeDerivatives?buildDerivativeLegs({asOf,scope,ccrTrades,irDerivativeTerms,ask}):[];
+ for(const leg of derivativeLegs){
+  if(!currencyEntries.has(leg.currency))currencyEntries.set(leg.currency,[]);
+  currencyEntries.get(leg.currency).push(leg);
+ }
+ const ladders=[...currencyEntries].map(([currency,entries])=>({currency,...durationLadder(entries)}));
+ const {bands,zones,cross,outright}=ladders[0];
+ const generalCharge=ladders.reduce((sum,result)=>sum+result.generalCharge,0);
+ if(!Number.isFinite(generalCharge))ask('irMarketControls','Resolve numeric overflow in the duration ladder.');
+ return {rule,questions,positions,bands,zones,cross,outright,specificCharge:questions.length?null:0,
+  generalCharge:questions.length?null:generalCharge,...(includeDerivatives?{derivativeLegs,ladders}: {})};
+}
+
+function durationLadder(entries){
  const bands=ladder.map(([upper,zone,shock])=>({upper:Number.isFinite(upper)?upper:null,zone,shock,long:0,short:0}));
- for(const {band,sensitivity} of instruments.values()){
+ for(const {band,sensitivity} of entries){
   bands[band].long+=Math.max(0,sensitivity);bands[band].short+=Math.max(0,-sensitivity);
  }
  const zones=[1,2,3].map(zone=>({zone,long:0,short:0,vertical:0}));
@@ -107,7 +123,56 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
  }
  const outright=zones.reduce((sum,zone)=>sum+zone.long+zone.short,0);
  const generalCharge=zones.reduce((sum,zone)=>sum+zone.vertical+zone.horizontal,outright)+cross.reduce((sum,x)=>sum+x.charge,0);
- if(!Number.isFinite(generalCharge))ask('irMarketControls','Resolve numeric overflow in the duration ladder.');
- return {rule,questions,positions,bands,zones,cross,outright,specificCharge:questions.length?null:0,
-  generalCharge:questions.length?null:generalCharge};
+ return {bands,zones,cross,outright,generalCharge};
+}
+
+function buildDerivativeLegs({asOf,scope,ccrTrades,irDerivativeTerms,ask}){
+ const legs=[];
+ for(const row of irDerivativeTerms){
+  if(ccrTrades.filter(trade=>trade.id===row.tradeId).length!==1){
+   ask('irDerivativeTerms','Link this evidence to one unique trade in the reconciled treasury inventory.',row.tradeId);
+  }
+ }
+ for(const trade of ccrTrades){
+  const rows=irDerivativeTerms.filter(row=>row.tradeId===trade.id);
+  const [row]=rows;
+  if(rows.length!==1||row.asOf!==asOf||row.scope!==scope||!['HFT','BANKING'].includes(row.book)||!present(row.bookEvidence)){
+   ask('irDerivativeBook','Supply a unique dated trading- or banking-book determination for this trade.',trade.id);
+   continue;
+  }
+  if(row.book==='BANKING')continue;
+  const fx=trade.product==='FX_FORWARD';
+  const swap=trade.product==='FIXED_FLOAT_IR_SWAP';
+  const frequency=Number(row.paymentsPerYear);
+  const currencies=[row.receiveCurrency,row.payCurrency];
+  if(!(fx||swap)||!validDate(asOf)||!validDate(trade.maturity)||trade.maturity<=asOf||
+     (Date.parse(trade.maturity)-Date.parse(asOf))/86400000>36500||trade.asOf!==asOf||
+     !currencies.every(x=>/^[A-Z]{3}$/.test(x))||!present(row.termsEvidence)||
+     (fx?currencies[0]===currencies[1]:currencies[0]!==currencies[1])||
+     (swap&&(!validDate(trade.start)||trade.start>asOf||!validDate(row.nextReset)||row.nextReset<asOf||
+      row.nextReset>trade.maturity||!['RECEIVE','PAY'].includes(row.fixedSide)||
+      !money(row.fixedCouponPct)||![1,2].includes(frequency)))){
+   ask('irDerivativeTerms','Provide the confirmed currency legs, maturity and, for a live regular swap, fixed coupon, fixed side and next reset.',trade.id);
+   continue;
+  }
+  if(!present(row.valuationEvidence)||![row.receiveFairValue,row.payFairValue].every(x=>money(x)&&Number(x)>0)||
+     ![row.receiveYieldPct,row.payYieldPct].every(x=>numeric(x)&&Number(x)>-100)){
+   ask('irDerivativeValuation','Provide dated INR-equivalent fair values of both notional underlyings and their yields, with valuation evidence.',trade.id);
+   continue;
+  }
+  for(const [key,direction] of [['receive',1],['pay',-1]]){
+   const fixed=swap&&row.fixedSide===key.toUpperCase();
+   const maturity=fx||fixed?trade.maturity:row.nextReset;
+   const working=maturity===asOf?{duration:0,cashflows:[]}:
+    cashflowDuration({maturity,faceValue:1,couponPct:fixed?row.fixedCouponPct:0,
+     paymentsPerYear:fixed?frequency:1,yieldPct:row[key+'YieldPct']},asOf);
+   const band=ladder.findIndex(([end])=>working.duration<=end);
+   const fairValue=Number(row[key+'FairValue']);
+   const sensitivity=band<0?NaN:direction*fairValue*working.duration*ladder[band][2];
+   if(!Number.isFinite(sensitivity)){ask('irDerivativeValuation','Resolve the invalid derivative-leg sensitivity.',trade.id);continue;}
+   legs.push({tradeId:trade.id,side:key,currency:row[key+'Currency'],maturity,fairValue,
+    ...working,band,shock:ladder[band][2],sensitivity,evidence:row});
+  }
+ }
+ return legs;
 }

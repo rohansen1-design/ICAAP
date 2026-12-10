@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {replayApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aprilDemo,calculateApril,calculateAprilModules,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {aprilDemo,calculateApril,calculateAprilModules,calculateAprilV7,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -137,17 +137,17 @@ test('computes separate specific and general equity capital by national market',
 
 test('calculates sovereign bond duration and ladder charges and withholds missing marks',()=>{
  const input=aprilDemo();
- let run=calculateApril(input);
+ let run=calculateAprilV7(input);
  assert.equal(run.irMarket.specificCharge,0);
  assert.equal(run.irMarket.generalCharge,.1);
  const original=input.irMarketPositions[0];
  input.irMarketPositions.push({...original,id:'GSEC-2',instrument:'Different short bond',side:'SHORT'});
  Object.assign(input.irMarketControls,{rowCount:2,grossDirtyValue:20});
- run=calculateApril(input);
+ run=calculateAprilV7(input);
  assert.ok(Math.abs(run.irMarket.generalCharge-.005)<1e-10);
  assert.equal(run.irMarket.outright,0);
  delete input.irMarketPositions[1].valuationEvidence;
- run=calculateApril(input);
+ run=calculateAprilV7(input);
  assert.equal(run.irMarket.generalCharge,null);
  assert.ok(run.irMarket.questions.some(q=>q.field==='irValuation'&&q.row==='GSEC-2'));
 });
@@ -157,8 +157,25 @@ test('charges horizontal disallowance on adjacent-zone sovereign positions',()=>
  input.irMarketPositions.push({...input.irMarketPositions[0],id:'GSEC-2',instrument:'Two-year short',
   side:'SHORT',maturity:'2029-03-31'});
  Object.assign(input.irMarketControls,{rowCount:2,grossDirtyValue:20});
- const {irMarket}=calculateApril(input);
+ const {irMarket}=calculateAprilV7(input);
  assert.ok(Math.abs(irMarket.cross[0].charge-.04)<1e-10);
  assert.ok(Math.abs(irMarket.outright-.06)<1e-10);
  assert.ok(Math.abs(irMarket.generalCharge-.10)<1e-10);
+});
+
+test('derivative legs feed the correct duration ladder without cross-currency offsets',()=>{
+ const input=aprilDemo();
+ const {irMarket}=calculateApril(input);
+ assert.deepEqual(irMarket.questions,[]);
+ const forward=irMarket.derivativeLegs.filter(leg=>leg.tradeId==='FWD-1');
+ assert.deepEqual(forward.map(leg=>[leg.currency,leg.sensitivity]),[['USD',1],['INR',-.98]]);
+ assert.equal(irMarket.ladders.find(row=>row.currency==='USD').generalCharge,1);
+ const swap=irMarket.derivativeLegs.filter(leg=>leg.tradeId==='IRS-1');
+ assert.deepEqual(swap.map(leg=>leg.maturity),['2027-07-01','2028-03-31']);
+ assert.ok(irMarket.generalCharge>1);
+ delete input.irDerivativeTerms[0].valuationEvidence;
+ const gated=calculateApril(input);
+ assert.equal(gated.irMarket.generalCharge,null);
+ assert.ok(gated.irMarket.questions.some(q=>q.row==='FWD-1'&&q.field==='irDerivativeValuation'));
+ assert.ok(gated.ccr.rwa>0);
 });
