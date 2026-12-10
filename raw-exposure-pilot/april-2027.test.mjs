@@ -507,3 +507,27 @@ test('MSME rated, qualifying retail, other unrated and system-wide threshold cas
  assert.equal(missing.credit.creditRwa,null);
  assert.ok(missing.credit.questions.some(q=>q.field==='systemExposure'));
 });
+
+test('specialised lending applies issue rating, object finance, project phase and high-quality decisions',()=>{
+ const data=aprilDemo();
+ const f=data.facilities[0];
+ Object.assign(f,{classification:'SPECIALISED_LENDING',specialisedType:'PROJECT_FINANCE',
+  specialisedEvidence:'Synthetic non-real-estate infrastructure project',projectPhase:'PRE_OPERATIONAL',phaseEvidence:'Synthetic certificate'});
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,100);
+ Object.assign(f,{ratingStatus:'UNRATED',ratingSubstitution:'NONE_APPLICABLE',ratingHistory:'NEVER_RATED',historyEvidence:'ECRA search'});
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,130);
+ Object.assign(f,{projectPhase:'OPERATIONAL',commercialOperationsDate:'2026-04-01',cashFlowCoversObligations:'YES',
+  interestRepaymentStarted:'YES',principalRepaymentStarted:'NO',operationalEvidence:'Finance statement and repayment history'});
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,130);
+ f.principalRepaymentStarted='YES';
+ assert.equal(calculateApril(data).credit.creditRwa,null);
+ Object.assign(f,{infrastructure:'YES',eligibleDebtServiceResilience:'YES',noMaterialCovenantBreach:'YES',
+  creditorProtectiveCovenants:'YES',contingencyFunding:'YES',eligibleRevenueModel:'YES',eligibleConcessionGrantor:'YES',
+  fullTermRights:'YES',escrow:'YES',pariPassuCharge:'YES',earlyTerminationProtection:'YES',highQualityEvidence:'Approved legal and credit review'});
+ data.facilities=readUpload('facilities',csvTemplate('facilities',data));
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,80);
+ data.facilities[0].escrow='NO';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,100);
+ data.facilities[0].specialisedType='OBJECT_FINANCE';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,100);
+});

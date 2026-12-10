@@ -1,3 +1,4 @@
+import {specialisedFields} from './regulatory-engine/specialised-lending-2027.mjs';
 import {retailFields} from './regulatory-engine/retail-2027.mjs';
 import {financialCrmFields} from './regulatory-engine/financial-crm-2027.mjs';
 import {ratingRegisterFields} from './regulatory-engine/rating-register-2027.mjs';
@@ -26,7 +27,7 @@ export const inputs = {
  ...cvaFields,
  ...equityFields,
  ...irMarketFields,
- facilities:'id borrowerId source classification msmeTreatment msmeEvidence msmePolicyEvidence msmeGroupTurnover msmeTurnoverEvidence retailProduct retailEvidence beneficiaryId sovereignType directClaim sovereignEvidence bankEligibility bankEvidence bankMaturityEvidence bankRatingReview originationDate currency status domesticScope drawn undrawn ratingRoute registerEvidence substitutionEvidence facilityMaturity ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId financialCollateralId collateralExposure crmAllocationStatus crmAllocationEvidence crmRatingReview commitmentType commitmentEvidence collateralId',
+ facilities:specialisedFields+' id borrowerId source classification msmeTreatment msmeEvidence msmePolicyEvidence msmeGroupTurnover msmeTurnoverEvidence retailProduct retailEvidence beneficiaryId sovereignType directClaim sovereignEvidence bankEligibility bankEvidence bankMaturityEvidence bankRatingReview originationDate currency status domesticScope drawn undrawn ratingRoute registerEvidence substitutionEvidence facilityMaturity ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId financialCollateralId collateralExposure crmAllocationStatus crmAllocationEvidence crmRatingReview commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
  positions:'id tradeId currency type quantity unit evidence certainCall likelyIrrecoverable entityId operation positionQuarter structuralStatus',
@@ -278,7 +279,7 @@ export function guaranteedNbfcDemo() {
 
 export function calculateAprilV13(data,useRegister=false) {
  const previous=calculateAprilV12(data,useRegister);
- const credit=applyGuarantees(data,previous.credit,['SPLIT_CRM','SOVEREIGN','BANK','RETAIL','MSME'].includes(useRegister));
+ const credit=applyGuarantees(data,previous.credit,['SPLIT_CRM','SOVEREIGN','BANK','RETAIL','MSME','SPECIALISED'].includes(useRegister));
  const rows=previous.bridge.rows.map(row=>row.id==='credit'?{...row,rwa:credit.creditRwa}:row);
  const coveredSubtotal=previous.bridge.coveredSubtotal===null||credit.creditRwa===null?null:
   previous.bridge.coveredSubtotal+(credit.creditRwa-previous.credit.creditRwa);
@@ -330,8 +331,12 @@ export function calculateAprilV19(data) {
  return calculateAprilV13(data,'RETAIL');
 }
 
-export function calculateApril(data) {
+export function calculateAprilV20(data) {
  return calculateAprilV13(data,'MSME');
+}
+
+export function calculateApril(data) {
+ return calculateAprilV13(data,'SPECIALISED');
 }
 
 export function leverageDisclosureCsv(disclosure) {
