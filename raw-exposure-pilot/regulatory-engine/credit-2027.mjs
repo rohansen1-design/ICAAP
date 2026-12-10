@@ -87,8 +87,9 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   if(!facilities.some(row=>row.id===entry.facilityId&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)))
    ask('ratingRegister','Link the rating record to a supported facility using the rating register.',entry.facilityId);
  }
- const useSplitCrm=useRegister==='SPLIT_CRM';
- const useFinancialCrm=useRegister==='CRM'||useSplitCrm;
+ const useSplitCrm=['SPLIT_CRM','SOVEREIGN'].includes(useRegister);
+ const useSovereigns=useRegister==='SOVEREIGN';
+ const useFinancialCrm=useRegister==='CRM'||useSplitCrm||useSovereigns;
  if(useFinancialCrm)for(const record of financialCollateral){
   if(!present(record.id)||financialCollateral.filter(x=>x.id===record.id).length!==1||
      facilities.filter(x=>x.financialCollateralId===record.id&&x.id===record.facilityId).length!==1||
@@ -100,7 +101,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   const question=(field,message)=>ask(field,message,row.id);
   if (!present(row.id)||ids.has(row.id)||!present(row.borrowerId)||!present(row.source)||
       row.currency!=='INR'||row.status!=='PERFORMING'||row.domesticScope!=='VERIFIED'||
-      !['CORPORATE','NBFC','NBFC_CIC','HOUSING'].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
+      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
    question('facility','Provide a unique, evidenced domestic INR performing exposure in a supported class.');
    continue;
   }
@@ -110,7 +111,14 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    question('commitment','Provide contractual evidence of the commitment and its cancellation terms.');
    continue;
   }
-  const mapped=useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+  const sovereign=row.classification==='DOMESTIC_SOVEREIGN';
+  if(sovereign&&(!['CENTRAL_GOVT','STATE_GOVT','RBI','DICGC'].includes(row.sovereignType)||
+     !present(row.sovereignEvidence)||row.directClaim!=='YES'||row.guaranteeId||row.collateralId||
+     row.financialCollateralId||Number(row.undrawn)!==0)){
+   question('sovereignClaim','Provide evidence of a funded direct performing claim on the Central Government, a State Government, RBI or DICGC.');
+   continue;
+  }
+  const mapped=sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
   if (!mapped) continue;
   const transitional=asOf<'2030-04-01';

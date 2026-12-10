@@ -421,3 +421,17 @@ test('allocates collateral and guarantee to distinct portions and reconciles eac
   assert.ok(gated.credit.questions.some(q=>q.field==='crmAllocation'&&q.id==='CORP-1'));
  }
 });
+
+test('applies zero credit weight to eligible direct domestic sovereign claims while retaining leverage exposure',()=>{
+ const input=aprilDemo();
+ Object.assign(input.facilities[0],{classification:'DOMESTIC_SOVEREIGN',sovereignType:'STATE_GOVT',
+  directClaim:'YES',sovereignEvidence:'Synthetic direct state government loan agreement'});
+ const run=calculateApril(input);
+ assert.equal(run.credit.workings[0].riskWeight,0);
+ assert.equal(run.credit.creditRwa,541.24);
+ assert.ok(Math.abs(run.leverage.result.onBalance-666.8)<1e-9);
+ input.facilities[0].directClaim='NO';
+ const blocked=calculateApril(input);
+ assert.equal(blocked.credit.creditRwa,null);
+ assert.ok(blocked.credit.questions.some(q=>q.field==='sovereignClaim'));
+});

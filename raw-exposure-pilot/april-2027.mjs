@@ -24,7 +24,7 @@ export const inputs = {
  ...cvaFields,
  ...equityFields,
  ...irMarketFields,
- facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingRoute registerEvidence substitutionEvidence facilityMaturity ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId financialCollateralId collateralExposure crmAllocationStatus crmAllocationEvidence crmRatingReview commitmentType commitmentEvidence collateralId',
+ facilities:'id borrowerId source classification sovereignType directClaim sovereignEvidence currency status domesticScope drawn undrawn ratingRoute registerEvidence substitutionEvidence facilityMaturity ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId financialCollateralId collateralExposure crmAllocationStatus crmAllocationEvidence crmRatingReview commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
  positions:'id tradeId currency type quantity unit evidence certainCall likelyIrrecoverable entityId operation positionQuarter structuralStatus',
@@ -276,7 +276,7 @@ export function guaranteedNbfcDemo() {
 
 export function calculateAprilV13(data,useRegister=false) {
  const previous=calculateAprilV12(data,useRegister);
- const credit=applyGuarantees(data,previous.credit,useRegister==='SPLIT_CRM');
+ const credit=applyGuarantees(data,previous.credit,['SPLIT_CRM','SOVEREIGN'].includes(useRegister));
  const rows=previous.bridge.rows.map(row=>row.id==='credit'?{...row,rwa:credit.creditRwa}:row);
  const coveredSubtotal=previous.bridge.coveredSubtotal===null||credit.creditRwa===null?null:
   previous.bridge.coveredSubtotal+(credit.creditRwa-previous.credit.creditRwa);
@@ -312,8 +312,12 @@ export function mixedCrmDemo() {
  return data;
 }
 
-export function calculateApril(data) {
+export function calculateAprilV16(data) {
  return calculateAprilV13(data,'SPLIT_CRM');
+}
+
+export function calculateApril(data) {
+ return calculateAprilV13(data,'SOVEREIGN');
 }
 
 export function leverageDisclosureCsv(disclosure) {
