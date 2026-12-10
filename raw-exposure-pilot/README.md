@@ -293,3 +293,7 @@ The workbench accepts INR HFT central and state government bullet bonds with evi
 ### April derivative interest-rate risk
 
 Upload one dated derivative terms and evidence record per reconciled treasury trade. For HFT forwards give the receive and pay currencies and INR-equivalent fair values of the notional underlyings. For a live single-currency plain swap, also supply fixed side, regular coupon terms and next floating reset. The engine keeps currency ladders separate, keeps unsettled legs at final maturity for the forward, and uses the next reset for the swap floating leg. The calculation uses the supported ACT/365 fixed cash-flow convention and does not apply optional pre-ladder derivative matching. Combined market-risk RWA remains pending formula verification and broader scope coverage. Review version 8 preserves the derivative workings and replays prior layouts.
+
+### April market-risk reconciliation
+
+RBI paragraphs 39–40 use scalars of 1.30 for IR, 3.50 for equity and 1.20 for FX, followed by a 12.5 RWA multiplier. The linked forward nominal legs are reconciled in the FX position file by trade ID against the derivative terms file. The synthetic portfolio includes the forward and offsetting USD funding so its FX base charge is still ₹0.72 crore. The earlier unscaled FX line is replaced in the current reconciliation. Review version 9 freezes the scaled reconciliation and previous layouts replay using their original rules. The combined result covers the supported synthetic scope, and complete Pillar 1 RWA remains withheld.

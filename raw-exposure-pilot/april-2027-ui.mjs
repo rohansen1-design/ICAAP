@@ -19,7 +19,7 @@ function render() {
  result=calculateApril(data);
  get('questions').replaceChildren();
  const list=document.createElement('ul');
- for (const module of ['credit','fx','operational','ccr','cva','equity','irMarket']) {
+ for (const module of ['credit','fx','operational','ccr','cva','equity','irMarket','market']) {
   for (const item of result[module].questions) {
    const li=document.createElement('li');
    li.textContent=[module.toUpperCase(),item.id??item.row??item.field,item.question].join(' · ');
@@ -30,6 +30,7 @@ function render() {
  get('results').replaceChildren();
  for (const [name,value,workings] of [
   ['Credit RWA',result.credit.creditRwa,result.credit.workings],
+  ['Covered market-risk RWA',result.market.rwa,result.market],
   ['Interest-rate base capital charge',result.irMarket.generalCharge,result.irMarket],
   ['Equity base capital charge',result.equity.baseCharge,result.equity.workings],
   ['CVA RWA',result.cva.result?.rwa,{sets:result.cva.sets,counterparties:result.cva.counterparties,portfolio:result.cva.result}],
@@ -53,7 +54,7 @@ function render() {
  for(const row of [...result.bridge.rows,{label:'Covered subtotal',rwa:result.bridge.coveredSubtotal}]){
   const line=document.createElement('li');
   const value=row.rwa===null?'Withheld':'₹'+row.rwa.toLocaleString('en-IN',{maximumFractionDigits:6})+' crore';
-  line.textContent=row.label+' · '+value+(row.multiplier?' · Capital charge × '+row.multiplier:'');
+  line.textContent=row.label+' · '+value+(row.scalar?' · Base charge × '+row.scalar+' × '+row.multiplier:row.multiplier?' · Capital charge × '+row.multiplier:'');
   bridge.append(line);
  }
  const pending=document.createElement('p');

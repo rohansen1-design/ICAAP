@@ -15,7 +15,7 @@ export const inputs = {
  facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
- positions:'id currency type quantity unit evidence certainCall likelyIrrecoverable entityId operation positionQuarter structuralStatus',
+ positions:'id tradeId currency type quantity unit evidence certainCall likelyIrrecoverable entityId operation positionQuarter structuralStatus',
  benchmarks:'currency unit rate date evidence',
  fxControls:'rowCount cutoffEvidence unsupported scopeEvidence reconciliationEvidence optionMethod purchasedOnly optionCount optionInventoryEvidence',
  finance:financeFields,
@@ -58,16 +58,19 @@ export function aprilDemo() {
   reconciliationEvidence:'Synthetic trading-book control'};
  const irDerivativeTerms=[
   {tradeId:'FWD-1',asOf,scope,book:'HFT',bookEvidence:'Synthetic trading inventory',receiveCurrency:'USD',
-   payCurrency:'INR',receiveFairValue:100,payFairValue:98,receiveYieldPct:0,payYieldPct:0,
+   payCurrency:'INR',receiveNominal:12500000,payNominal:980000000,receiveFairValue:100,payFairValue:98,receiveYieldPct:0,payYieldPct:0,
    valuationEvidence:'Synthetic principal PV and translation',termsEvidence:'Synthetic forward confirmation'},
   {tradeId:'IRS-1',asOf,scope,book:'HFT',bookEvidence:'Synthetic trading inventory',receiveCurrency:'INR',
    payCurrency:'INR',receiveFairValue:100,payFairValue:100,receiveYieldPct:0,payYieldPct:0,fixedSide:'PAY',
    fixedCouponPct:5,paymentsPerYear:1,nextReset:'2027-07-01',valuationEvidence:'Synthetic notional-leg PV',
    termsEvidence:'Synthetic vanilla swap confirmation'}
  ];
- return {...credit,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:1,cutoffEvidence:'Treasury cutoff',
+ return {...credit,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
-  positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'}],
+  positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'},
+   {id:'FX-2',currency:'USD',type:'LIABILITY',quantity:12500000,unit:'USD',evidence:'Synthetic USD funding position'},
+   {id:'FX-3',tradeId:'FWD-1',currency:'USD',type:'RECEIVE',quantity:12500000,unit:'USD',evidence:'Synthetic forward receive principal'},
+   {id:'FX-4',tradeId:'FWD-1',currency:'INR',type:'PAY',quantity:980000000,unit:'INR',evidence:'Synthetic forward pay principal'}],
   opControls:{standaloneBucket1:'YES',noScopeAdjustments:'YES',evidence:'Synthetic scope and group review'},
   finance:[2027,2026,2025].map(year=>({yearEnd:year+'-03-31',scope:'SOLO',interestIncome:50,interestExpense:20,
    interestAssets:1000,dividendIncome:1,feeIncome:5,feeExpense:3,otherIncome:2,otherExpense:4,
@@ -136,7 +139,7 @@ export function calculateAprilV7(data) {
  return {...calculateAprilV6(data),irMarket:calculateIrMarket(data)};
 }
 
-export function calculateApril(data) {
+export function calculateAprilV8(data) {
  const previous=calculateAprilV6(data);
  const irMarket=calculateIrMarket(data,true);
  if(previous.ccr.rwa===null){
@@ -144,6 +147,49 @@ export function calculateApril(data) {
   irMarket.specificCharge=irMarket.generalCharge=null;
  }
  return {...previous,irMarket};
+}
+
+const marketRule='https://www.rbi.org.in/scripts/images/FMRD160926_C1.jpg';
+
+export function calculateApril(data) {
+ const previous=calculateAprilV8(data);
+ const {fx,equity,irMarket}=previous;
+ const questions=[];
+ for(const trade of (data.ccrTrades??[]).filter(row=>row.product==='FX_FORWARD')){
+  const terms=(data.irDerivativeTerms??[]).filter(row=>row.tradeId===trade.id);
+  const linked=(data.positions??[]).filter(row=>row.tradeId===trade.id);
+  const matched=terms.length===1&&linked.length===2&&['receive','pay'].every(side=>{
+   const term=terms[0];
+   const nominal=Number(term[side+'Nominal']);
+   return Number.isFinite(nominal)&&nominal>0&&linked.some(position=>
+    position.type===side.toUpperCase()&&position.currency===term[side+'Currency']&&
+    position.unit===position.currency&&Number(position.quantity)===nominal);
+  });
+  if(!matched)questions.push({field:'marketForward',row:trade.id,question:'Reconcile both FX forward principal legs to the nominal FX position extract and trade confirmation.'});
+ }
+ const irCharge=irMarket.generalCharge===null||irMarket.specificCharge===null?null:
+  irMarket.generalCharge+irMarket.specificCharge;
+ const rows=[
+  {id:'ir',label:'Interest-rate market RWA',baseCharge:irCharge,scalar:1.3},
+  {id:'equity',label:'Equity market RWA',baseCharge:equity.baseCharge,scalar:3.5},
+  {id:'fx',label:'FX market RWA',baseCharge:questions.length?null:fx.result?.capitalCharge??null,scalar:1.2}
+ ].map(row=>{
+  const capitalCharge=row.baseCharge===null?null:row.baseCharge*row.scalar;
+  const rwa=capitalCharge===null?null:capitalCharge*12.5;
+  if(rwa!==null&&!Number.isFinite(rwa))questions.push({field:'marketAmount',row:row.id,question:'Resolve the numeric range of the market-risk charge.'});
+  return {...row,capitalCharge:Number.isFinite(capitalCharge)?capitalCharge:null,
+   rwa:Number.isFinite(rwa)?rwa:null,multiplier:12.5,clause:'39–40',rule:marketRule};
+ });
+ const sum=rows.reduce((total,row)=>total+row.rwa,0);
+ const marketRwa=questions.length||rows.some(row=>row.rwa===null)||!Number.isFinite(sum)?null:sum;
+ const market={questions,rows,rwa:marketRwa,capitalCharge:marketRwa===null?null:marketRwa/12.5,rule:marketRule};
+ const nonmarket=previous.bridge.rows.filter(row=>row.id!=='fx');
+ const subtotal=nonmarket.reduce((total,row)=>total+row.rwa,marketRwa);
+ const bridge={...previous.bridge,rows:[...nonmarket,...rows],
+  coveredSubtotal:marketRwa===null||nonmarket.some(row=>row.rwa===null)||!Number.isFinite(subtotal)?null:subtotal,
+  pending:['Broader credit and CRM treatments','Broader market-risk instrument and option coverage',
+   'Broader CCR and CVA treatments','Broader operational-risk treatments']};
+ return {...previous,bridge,market};
 }
 
 export function csvTemplate(group,data) {

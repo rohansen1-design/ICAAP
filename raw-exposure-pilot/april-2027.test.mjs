@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {replayApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aprilDemo,calculateApril,calculateAprilModules,calculateAprilV7,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {aprilDemo,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -33,12 +33,12 @@ test('rejects malformed rows and malformed or duplicate headers',()=>{
 
 test('reconciles FX capital to market RWA and withholds complete Pillar 1 RWA',()=>{
  const input=aprilDemo();
- let run=calculateApril(input);
+ let run=calculateAprilV8(input);
  assert.equal(run.bridge.rows[1].rwa,9);
  assert.ok(run.bridge.coveredSubtotal>703.49);
  assert.equal(run.bridge.totalRwa,null);
  delete input.facilities[1].ratingHistory;
- run=calculateApril(input);
+ run=calculateAprilV8(input);
  assert.equal(run.bridge.rows[1].rwa,9);
  assert.equal(run.bridge.coveredSubtotal,null);
  assert.equal(run.bridge.totalRwa,null);
@@ -70,12 +70,12 @@ test('operational risk reconciles the three-year indicator and withholds for a m
 
 test('reconciles CCR add-ons for a jointly netted FX forward and IRS, with and without margin',()=>{
  const data=aprilDemo();
- const run=calculateApril(data);
+ const run=calculateAprilV8(data);
  const addOn=4+.5*(1-Math.exp(-.05))/.05;
  assert.ok(Math.abs(run.ccr.rwa-2.1*(1+addOn*.3))<1e-9);
  assert.ok(Math.abs(run.bridge.coveredSubtotal-703.49-run.ccr.rwa-run.cva.result.rwa)<1e-9);
  data.ccrSets[0].marginMode='UNMARGINED_NO_COLLATERAL';
- assert.ok(Math.abs(calculateApril(data).ccr.rwa-2.1*(3+addOn))<1e-9);
+ assert.ok(Math.abs(calculateAprilV8(data).ccr.rwa-2.1*(3+addOn))<1e-9);
 });
 
 test('withholds CCR for missing valuation, legal opinion or margin and preserves FX output',()=>{
@@ -120,7 +120,7 @@ test('computes separate specific and general equity capital by national market',
  const position=input.equityPositions[0];
  input.equityPositions.push({...position,id:'US-1',market:'US',side:'SHORT',value:10});
  Object.assign(input.equityControls,{rowCount:2,grossValue:20});
- const run=calculateApril(input);
+ const run=calculateAprilV8(input);
  assert.ok(Math.abs(run.equity.baseCharge-3.6)<1e-10);
  assert.deepEqual(run.equity.workings.map(m=>m.market),['IN','US']);
  for(const market of run.equity.workings){
@@ -130,7 +130,7 @@ test('computes separate specific and general equity capital by national market',
  assert.equal(run.bridge.coveredSubtotal,710.6486586030849);
  assert.equal(run.bridge.totalRwa,null);
  delete input.equityPositions[1].valuationEvidence;
- const incomplete=calculateApril(input);
+ const incomplete=calculateAprilV8(input);
  assert.equal(incomplete.equity.baseCharge,null);
  assert.ok(incomplete.equity.questions.some(q=>q.row==='US-1'&&q.field==='equityValuation'));
 });
@@ -178,4 +178,21 @@ test('derivative legs feed the correct duration ladder without cross-currency of
  assert.equal(gated.irMarket.generalCharge,null);
  assert.ok(gated.irMarket.questions.some(q=>q.row==='FWD-1'&&q.field==='irDerivativeValuation'));
  assert.ok(gated.ccr.rwa>0);
+});
+
+test('market RWA applies the three RBI scalars once and reconciles linked forward principals',()=>{
+ const input=aprilDemo();
+ const run=calculateApril(input);
+ assert.deepEqual(run.market.rows.map(row=>row.scalar),[1.3,3.5,1.2]);
+ assert.ok(Math.abs(run.market.rows[2].rwa-10.8)<1e-10);
+ const expected=(2.7354109589041093*1.3+1.8*3.5+.72*1.2)*12.5;
+ assert.ok(Math.abs(run.market.rwa-expected)<1e-10);
+ assert.ok(Math.abs(run.bridge.coveredSubtotal-(710.6486586030849-9+expected))<1e-10);
+ assert.equal(run.bridge.rows.filter(row=>row.id==='fx').length,1);
+ assert.equal(run.bridge.totalRwa,null);
+ input.positions.find(row=>row.id==='FX-3').quantity=1;
+ const missing=calculateApril(input);
+ assert.equal(missing.market.rwa,null);
+ assert.equal(missing.bridge.coveredSubtotal,null);
+ assert.ok(missing.market.questions.some(q=>q.row==='FWD-1'));
 });
