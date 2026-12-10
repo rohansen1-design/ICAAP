@@ -21,6 +21,40 @@ function registerMapping(input,odr){
  return {baseRiskWeight,riskWeight:Number(odr)>threshold?higher:baseRiskWeight,odrPct:Number(odr)};
 }
 
+const bankWeights={AAA:[20,20],AA:[20,20],A:[30,20],BBB:[50,20],BB:[100,50],
+ B:[100,50],C:[150,150],D:[150,150],UNRATED:[100,50]};
+const validBankDate=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+
+function domesticBankWeight(row,asOf,ask){
+ if(row.bankEligibility!=='DOMESTIC_BANK_SENIOR_FUNDED'||!present(row.bankEvidence)||
+    Number(row.undrawn)!==0||row.guaranteeId||row.collateralId||row.financialCollateralId){
+  return ask('bankEligibility','Provide evidence of an INR senior funded claim on a domestically incorporated bank without other protection.');
+ }
+ const {originationDate,facilityMaturity}=row;
+ if(![originationDate,facilityMaturity,asOf].every(validBankDate)||originationDate>asOf||facilityMaturity<=asOf||
+    !present(row.bankMaturityEvidence)){
+  return ask('bankMaturity','Provide original transaction date and contractual maturity with evidence.');
+ }
+ const limit=months=>{
+  const date=new Date(originationDate),day=date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth()+months);
+  date.setUTCDate(Math.min(day,new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()));
+  return date.toISOString().slice(0,10);
+ };
+ const short=facilityMaturity<=limit(3);
+ if(!short&&facilityMaturity<=limit(12)){
+  return ask('bankMaturity','Claims above three months and up to one year require a separate short-term treatment review.');
+ }
+ const rating=row.ratingStatus==='UNRATED'?'UNRATED':String(row.rating??'').replace(/[+-]$/,'');
+ if(!Object.hasOwn(bankWeights,rating)||!present(row.ratingEvidence)||row.bankRatingReview!=='VERIFIED'||
+    (rating!=='UNRATED'&&row.ratingStatus!=='SINGLE_LONG_TERM')){
+  return ask('bankRating','Supply the evidenced applicable single bank credit rating or confirm the unrated treatment and check for alternative ratings.');
+ }
+ return {riskWeight:bankWeights[rating][short?1:0],clause:'11(1)–(2), Table 4',bankRating:rating,
+  originalMaturityTreatment:short?'UP_TO_THREE_MONTHS':'OVER_ONE_YEAR'};
+}
+
 function weight(row, ask) {
  if (row.classification==='HOUSING') {
   const {originationValue,currentRealisableValue,purchasePrice,loanOrdinal,propertyEvidence}=row;
@@ -87,8 +121,8 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   if(!facilities.some(row=>row.id===entry.facilityId&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)))
    ask('ratingRegister','Link the rating record to a supported facility using the rating register.',entry.facilityId);
  }
- const useSplitCrm=['SPLIT_CRM','SOVEREIGN'].includes(useRegister);
- const useSovereigns=useRegister==='SOVEREIGN';
+ const useSplitCrm=['SPLIT_CRM','SOVEREIGN','BANK'].includes(useRegister);
+ const useSovereigns=['SOVEREIGN','BANK'].includes(useRegister);
  const useFinancialCrm=useRegister==='CRM'||useSplitCrm||useSovereigns;
  if(useFinancialCrm)for(const record of financialCollateral){
   if(!present(record.id)||financialCollateral.filter(x=>x.id===record.id).length!==1||
@@ -101,7 +135,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   const question=(field,message)=>ask(field,message,row.id);
   if (!present(row.id)||ids.has(row.id)||!present(row.borrowerId)||!present(row.source)||
       row.currency!=='INR'||row.status!=='PERFORMING'||row.domesticScope!=='VERIFIED'||
-      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
+      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[]),...(useRegister==='BANK'?['DOMESTIC_BANK']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
    question('facility','Provide a unique, evidenced domestic INR performing exposure in a supported class.');
    continue;
   }
@@ -118,7 +152,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    question('sovereignClaim','Provide evidence of a funded direct performing claim on the Central Government, a State Government, RBI or DICGC.');
    continue;
   }
-  const mapped=sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+  const mapped=sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
   if (!mapped) continue;
   const transitional=asOf<'2030-04-01';

@@ -435,3 +435,21 @@ test('applies zero credit weight to eligible direct domestic sovereign claims wh
  assert.equal(blocked.credit.creditRwa,null);
  assert.ok(blocked.credit.questions.some(q=>q.field==='sovereignClaim'));
 });
+
+test('bank Table 4 uses original maturity and withholds unsupported short-term cases',()=>{
+ const data=aprilDemo();
+ Object.assign(data.facilities[0],{classification:'DOMESTIC_BANK',bankEligibility:'DOMESTIC_BANK_SENIOR_FUNDED',
+  bankEvidence:'Synthetic obligor and claim evidence',bankMaturityEvidence:'Synthetic contract',
+  bankRatingReview:'VERIFIED',originationDate:'2027-03-31',facilityMaturity:'2027-06-30'});
+ data.facilities=readUpload('facilities',csvTemplate('facilities',data));
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,20);
+ data.facilities[0].originationDate='2026-01-01';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,50);
+ data.facilities[0].originationDate='2027-01-01';
+ assert.equal(calculateApril(data).credit.creditRwa,null);
+ data.facilities[0].originationDate='2027-03-31';
+ data.facilities[0].ratingStatus='UNRATED';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,50);
+ delete data.facilities[0].ratingEvidence;
+ assert.equal(calculateApril(data).credit.creditRwa,null);
+});

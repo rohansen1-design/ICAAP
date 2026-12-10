@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
-import {calculateApril,calculateAprilModules,calculateAprilV2,calculateAprilV3,calculateAprilV4,calculateAprilV5,calculateAprilV6,calculateAprilV7,calculateAprilV8,calculateAprilV9,calculateAprilV10,calculateAprilV11,calculateAprilV12,calculateAprilV13,calculateAprilV14,calculateAprilV15,calculateAprilV16,inputs,single} from './april-2027.mjs';
+import {calculateApril,calculateAprilModules,calculateAprilV2,calculateAprilV3,calculateAprilV4,calculateAprilV5,calculateAprilV6,calculateAprilV7,calculateAprilV8,calculateAprilV9,calculateAprilV10,calculateAprilV11,calculateAprilV12,calculateAprilV13,calculateAprilV14,calculateAprilV15,calculateAprilV16,calculateAprilV17,inputs,single} from './april-2027.mjs';
 
-const version='april-2027-review.17';
+const version='april-2027-review.18';
+const sovereignVersion='april-2027-review.17';
 const splitVersion='april-2027-review.16';
 const financialCrmVersion='april-2027-review.15';
 const ratingVersion='april-2027-review.14';
@@ -39,8 +40,8 @@ function validate(data) {
 export function replayApril(submission) {
  if(!submission||submission.hash!==digest(submission.payload))reject(409,'Snapshot integrity check failed.');
  const {data,result,engineVersion}=submission.payload;
- if(![version,splitVersion,financialCrmVersion,ratingVersion,guaranteeVersion,disclosureVersion,leverageVersion,capitalVersion,marketVersion,irDerivativeVersion,irCashVersion,equityVersion,cvaVersion,ccrVersion,operationalVersion,bridgeVersion,legacyVersion].includes(engineVersion))reject(409,'Use the engine version recorded with this snapshot.');
- const recalculate=engineVersion===legacyVersion?calculateAprilModules:engineVersion===bridgeVersion?calculateAprilV2:engineVersion===operationalVersion?calculateAprilV3:engineVersion===ccrVersion?calculateAprilV4:engineVersion===cvaVersion?calculateAprilV5:engineVersion===equityVersion?calculateAprilV6:engineVersion===irCashVersion?calculateAprilV7:engineVersion===irDerivativeVersion?calculateAprilV8:engineVersion===marketVersion?calculateAprilV9:engineVersion===capitalVersion?calculateAprilV10:engineVersion===leverageVersion?calculateAprilV11:engineVersion===disclosureVersion?calculateAprilV12:engineVersion===guaranteeVersion?calculateAprilV13:engineVersion===ratingVersion?calculateAprilV14:engineVersion===financialCrmVersion?calculateAprilV15:engineVersion===splitVersion?calculateAprilV16:calculateApril;
+ if(![version,sovereignVersion,splitVersion,financialCrmVersion,ratingVersion,guaranteeVersion,disclosureVersion,leverageVersion,capitalVersion,marketVersion,irDerivativeVersion,irCashVersion,equityVersion,cvaVersion,ccrVersion,operationalVersion,bridgeVersion,legacyVersion].includes(engineVersion))reject(409,'Use the engine version recorded with this snapshot.');
+ const recalculate=engineVersion===legacyVersion?calculateAprilModules:engineVersion===bridgeVersion?calculateAprilV2:engineVersion===operationalVersion?calculateAprilV3:engineVersion===ccrVersion?calculateAprilV4:engineVersion===cvaVersion?calculateAprilV5:engineVersion===equityVersion?calculateAprilV6:engineVersion===irCashVersion?calculateAprilV7:engineVersion===irDerivativeVersion?calculateAprilV8:engineVersion===marketVersion?calculateAprilV9:engineVersion===capitalVersion?calculateAprilV10:engineVersion===leverageVersion?calculateAprilV11:engineVersion===disclosureVersion?calculateAprilV12:engineVersion===guaranteeVersion?calculateAprilV13:engineVersion===ratingVersion?calculateAprilV14:engineVersion===financialCrmVersion?calculateAprilV15:engineVersion===splitVersion?calculateAprilV16:engineVersion===sovereignVersion?calculateAprilV17:calculateApril;
  if(digest(recalculate(data))!==digest(result))reject(409,'Recalculated outputs differ from the snapshot.');
  return result;
 }
