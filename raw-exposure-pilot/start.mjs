@@ -23,6 +23,13 @@ files.set('/regulatory-engine/capital-liquidity.mjs','regulatory-engine/capital-
 files.set('/regulatory-engine/margin-lookback.mjs','regulatory-engine/margin-lookback.mjs');
 files.set('/regulatory-engine/margin-replay.mjs','regulatory-engine/margin-replay.mjs');
 files.set('/regulatory-engine/rule-applicability.mjs','regulatory-engine/rule-applicability.mjs');
+files.set('/april-2027.html','april-2027.html');
+files.set('/april-2027-ui.mjs','april-2027-ui.mjs');
+files.set('/april-2027.mjs','april-2027.mjs');
+files.set('/credit-2027-samples/portfolio.mjs','credit-2027-samples/portfolio.mjs');
+files.set('/regulatory-engine/credit-2027.mjs','regulatory-engine/credit-2027.mjs');
+files.set('/regulatory-engine/fx-2027.mjs','regulatory-engine/fx-2027.mjs');
+files.set('/regulatory-engine/fx-options-2027.mjs','regulatory-engine/fx-options-2027.mjs');
 const origin='http://127.0.0.1:8822';
 const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v32/',import.meta.url)),origin);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};

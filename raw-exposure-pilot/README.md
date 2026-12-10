@@ -256,3 +256,8 @@ The base treasury module currently admits zero thresholds and zero minimum trans
 Open the integrated demonstration and generate the Section D report. In the FX and CVA regulatory review, the pilot shows its capital charge, RWA, a comparison at 12.5 times the same charge, and the difference in ₹ crore. The comparison does not flow into capital, leverage, stress or disclosure. On the FX and CVA validation evidence screen, enter `PARA_199_PILOT` for FX or `LEGACY_9_PCT_PILOT` for legacy CVA alongside a reference to the corresponding review evidence. Leave unresolved items open. Pilot approval preserves the evidence and figures for replay. Regulatory interpretation is a separate review.
 
 This version calculates on 7 October 2026 only. The revised RBI FX, CVA and leverage provisions effective 1 April 2027 require a separate implementation. Keep the previous pilot to replay prior review snapshots.
+
+
+### April 2027 credit and FX workbench
+
+Run the local server and choose **Open the April 2027 credit and FX workbench** on the home page. The synthetic example starts with credit RWA of ₹641.24 crore and FX capital charge of ₹0.72 crore. To test missing evidence, download the CBS CSV, clear the NBFC rating history, then upload the edited CSV. The Maker question names the facility and the credit total is withheld. Replace the CSV with the resolved data and recalculate. Use **Start blank** for empty templates. Download the draft calculation and evidence to retain inputs, workings and the session activity log. The workbench uses browser memory and CSV files. April 2027 role-based approval, durable audit storage and the full capital and disclosure pack are still pending. Structural FX calculation inputs are presently supported by the engine interface.
