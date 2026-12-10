@@ -74,3 +74,36 @@ export function finishedPropertyWeight(row,ask,counterpartyWeight){
  return {riskWeight:band[1],clause:commercial?'16(7)(iv)(d), Table 15':
   propertyDependent?'16(7)(iv)(b), Table 13':'16(7)(iv)(a), Table 12',propertyWorking:{...working,ltvCeiling:band[0]}};
 }
+
+export const otherPropertyFields='otherPropertyType existingOwnership otherPropertyBorrowerType';
+export function otherPropertyWeight(row,ask,counterpartyWeight){
+ if(!present(row.propertyId)||!['UNFINISHED','SEMI_FINISHED','EXISTING_LAND','NON_QUALIFYING_PROPERTY',
+    'BUSINESS_CONSTRUCTION_ON_EXISTING_LAND'].includes(row.otherPropertyType)||
+    row.existingOwnership!=='VERIFIED'||!present(row.propertyEvidence)||
+    !['GENERAL_DOMESTIC_CORPORATE','MSME','INDIVIDUAL'].includes(row.otherPropertyBorrowerType)||
+    Number(row.undrawn)!==0||row.guaranteeId||row.collateralId||row.financialCollateralId){
+  return ask('otherProperty','Provide evidence of one existing borrower-owned property, its condition or construction purpose, and the funded claim and borrower classification.');
+ }
+ const {periodicDebtService,propertyCashFlows}=row;
+ if(!amount(periodicDebtService)||Number(periodicDebtService)<=0||!amount(propertyCashFlows)||!present(row.repaymentEvidence))
+  return ask('propertyRepayment','Provide evidenced periodic debt service and attributable property cash flows on a consistent basis.');
+ const propertyDependent=Number(propertyCashFlows)>.5*Number(periodicDebtService);
+ const propertyWorking={propertyDependent,propertyCashFlowShare:Number(propertyCashFlows)/Number(periodicDebtService),
+  propertyType:row.otherPropertyType,borrowerType:row.otherPropertyBorrowerType};
+ if(propertyDependent){
+  if(row.otherPropertyType==='BUSINESS_CONSTRUCTION_ON_EXISTING_LAND')
+   return ask('otherProperty','Resolve the property-dependent repayment source against the existing-land business construction classification.');
+  return {riskWeight:150,clause:'16(7)(iv)(f), Table 17',propertyWorking};
+ }
+ if(!present(row.economicActivityEvidence))
+  return ask('propertyRepayment','Document the economic activity or other supported repayment source for the loan.');
+ if(row.otherPropertyBorrowerType==='INDIVIDUAL')
+  return ask('otherPropertyRetail','Resolve retail eligibility under paragraph 14(3) before applying Table 16 to this individual.');
+ if(row.otherPropertyBorrowerType==='MSME'&&
+    (row.ratingStatus!=='SINGLE_LONG_TERM'||!present(row.msmeEvidence)||!present(row.msmePolicyEvidence)))
+  return ask('otherPropertyMsme','Provide the supported rated MSME evidence or resolve the applicable unrated MSME treatment.');
+ const counterparty=counterpartyWeight(row,ask);
+ if(!counterparty)return undefined;
+ return {riskWeight:row.otherPropertyBorrowerType==='MSME'?Math.min(85,counterparty.riskWeight):counterparty.riskWeight,
+  clause:'16(7)(iv)(e), (g), Table 16',propertyWorking:{...propertyWorking,counterparty}};
+}

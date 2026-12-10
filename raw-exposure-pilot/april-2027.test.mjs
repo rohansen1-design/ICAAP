@@ -580,3 +580,22 @@ test('finished property selects the repayment and LTV tables and gates missing r
  assert.equal(missing.credit.creditRwa,null);
  assert.ok(missing.credit.questions.some(q=>q.field==='propertyRepayment'));
 });
+
+test('other property uses the counterparty treatment, the rated MSME cap or the property-dependent weight',()=>{
+ const data=aprilDemo();
+ Object.assign(data.facilities[0],{classification:'OTHER_PROPERTY',propertyId:'RE-U',otherPropertyType:'UNFINISHED',
+  existingOwnership:'VERIFIED',propertyEvidence:'Synthetic title and progress appraisal',
+  otherPropertyBorrowerType:'GENERAL_DOMESTIC_CORPORATE',periodicDebtService:10,propertyCashFlows:5,
+  repaymentEvidence:'Synthetic repayment review',economicActivityEvidence:'Synthetic business cash flow'});
+ data.facilities=readUpload('facilities',csvTemplate('facilities',data));
+ const row=data.facilities[0];
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,100);
+ Object.assign(row,{otherPropertyBorrowerType:'MSME',msmeEvidence:'Synthetic MSME register',msmePolicyEvidence:'Synthetic scope review'});
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,85);
+ row.propertyCashFlows=5.01;
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,150);
+ delete row.repaymentEvidence;
+ const missing=calculateApril(data);
+ assert.equal(missing.credit.creditRwa,null);
+ assert.ok(missing.credit.questions.some(q=>q.field==='propertyRepayment'));
+});
