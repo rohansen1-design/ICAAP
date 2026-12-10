@@ -1,3 +1,4 @@
+import {planGroupDefault} from './group-default-shock.mjs';
 import {capitalConservation} from '../capital-buffer.mjs';
 import {evaluateNpa} from './npa.mjs';
 
@@ -16,7 +17,7 @@ const near=(a,b)=>Math.abs(a-b)<1e-7;
 
 export function calculateSingleNameShock(input,opening){
  const c=input.singleNameControls,rows=input.singleNameBorrowers??[],losses=input.singleNameLosses??[];
- if(!c&&!rows.length&&!losses.length)return {active:false,ready:false,questions:[],scenarios:[]};
+ if(!c&&!rows.length&&!losses.length&&!input.groupDefaultControls&&!input.groupMembers?.length&&!input.groupExposureControls?.length)return {active:false,ready:false,questions:[],scenarios:[]};
  const questions=[];
  const issue=(section,row,field,message)=>questions.push({section,row,field,message,effect:'Annex IV individual borrower default'});
  const ask=(field,message)=>issue('singleNameControls',null,field,message);
@@ -26,7 +27,7 @@ export function calculateSingleNameShock(input,opening){
   ask('approval','Complete opening credit RWA and eligible capital and supply the Shock 7 approval and controls.');
   return withheld();
  }
- const severities=String(c.severities??'').split(',').map(upper);
+ const severities=c.severities==='NONE'?[]:String(c.severities??'').split(',').map(upper);
  if(severities.some(k=>!Object.hasOwn(counts,k))||new Set(severities).size!==severities.length)
   ask('severities','Select BASELINE, MEDIUM and/or SEVERE once each.');
  if(!has(c.scopeEvidence)||!has(c.approval))
@@ -70,9 +71,11 @@ export function calculateSingleNameShock(input,opening){
    issue('singleNameLosses',i,'lossPct','Use a unique facility ID, a loss from 0 to 100%, and approved recovery or loss evidence.');
   else lossById.set(row.facilityId,n(row.lossPct)/100);
  }
+ const grouped=planGroupDefault(input,ranked,issue);
+ if(!severities.length&&!grouped.active)ask('severities','Select Shock 7 or configure Shock 8.');
  if(questions.length)return withheld();
  const grossGeneral=sum(e.working.filter(x=>x.kind==='GENERAL_PROVISION'),x=>x.gross);
- const scenarios=severities.map(key=>{
+ const individual=severities.map(key=>{
   const count=counts[key],selected=ranked.slice(0,count);
   if(selected.length!==count){ask('borrowerCount',key+' requires '+count+' eligible borrowers.');return null;}
   const cutoff=selected.at(-1).exposure;
@@ -82,6 +85,10 @@ export function calculateSingleNameShock(input,opening){
    ask('scopeEvidence',key+' cutoff tie requires distinct approved priorities for '+tied.map(x=>x.borrower).join(', ')+'.');
    return null;
   }
+  return {key,selected};
+ });
+ if(questions.length)return withheld();
+ const scenarios=[...individual,...grouped.plans].map(({key,selected,groupId,groupExposure})=>{
   const facilityWork=[];
   for(const g of selected){
    if(g.treasury>0||g.undrawn>0||g.facilities.some(w=>upper(w.inputs.class)!=='CORPORATE'||w.inputs.currency!=='INR'||w.inputs.guaranteeId||w.cashCover>0||!lossById.has(w.id))){
@@ -103,10 +110,10 @@ export function calculateSingleNameShock(input,opening){
   const tier2=e.tier2Debt+Math.min(grossGeneral,.0125*creditRwa);
   const conservation=capitalConservation(rwa,cet1,e.at1,tier2);
   if(e.at1>0&&conservation.ratios.cet1<=6.125)ask('approval',key+' requires a validated AT1 loss-absorption assessment.');
-  return {key,borrowers:selected.map(({borrower,exposure})=>({borrower,exposure})),loss,delta,creditRwa,rwa,cet1,tier2,
+  return {key,groupId:groupId??null,groupExposure:groupExposure??null,borrowers:selected.map(({borrower,exposure})=>({borrower,exposure})),loss,delta,creditRwa,rwa,cet1,tier2,
    capitalRatio:conservation.ratios.total,facilityWork};
  });
- return questions.length?withheld():{active:true,ready:true,questions,scenarios,
+ return questions.length?withheld():{active:true,ready:true,questions,scenarios,groupRanking:grouped.ranking,
   ranking:ranked.map(({borrower,loan,undrawn,treasury,exposure,priority})=>({borrower,loan,undrawn,treasury,exposure,priority})),
-  method:'Annex IV ¶63(8). Rank opening performing borrowers by gross funded balances, gross undrawn commitments and gross derivative credit exposure. Model pre-tax default losses and provisions on supported funded unsecured loans only. Hold other provisions and debt maturities fixed and reapply the Tier 2 provision cap.'};
+  method:'Annex IV ¶63(8)–(9). Rank opening performing borrowers by gross funded balances, gross undrawn commitments and gross derivative credit exposure. Model pre-tax default losses and provisions on supported funded unsecured loans only. Hold other provisions and debt maturities fixed and reapply the Tier 2 provision cap.'};
 }

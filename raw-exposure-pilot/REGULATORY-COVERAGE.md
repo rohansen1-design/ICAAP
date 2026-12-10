@@ -77,3 +77,6 @@ Paragraph 63(7) is implemented for supported externally rated performing borrowe
 
 ## Pilot 23 Annex IV Shock 7
 Paragraph 63(8) is implemented for default of the largest individual borrowers in a controlled credit sensitivity. Named opening ranking balances and priority are independently reconciled. Selected supported financed assets flow through a loss, specific provision and default credit RWA bridge, with the Tier 2 provision cap recalculated. Defaults involving guarantees, collateral, uncancelled commitments or treasury exposure require other treatment and are withheld. Group and sector concentration tests remain open.
+
+## Pilot 24 Annex IV Shock 8
+Paragraph 63(9) is mapped to reconciled opening group exposures, ranked members and scoped standalone losses on funded unsecured INR corporate claims. Group and member ties require evidence of approved priority where selection changes. Shock 7 and Shock 8 run independently. The largest-industry and sector default requirements in Shock 9 remain open.

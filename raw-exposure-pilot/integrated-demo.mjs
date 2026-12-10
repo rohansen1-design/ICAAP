@@ -288,3 +288,29 @@ export function singleNameShockCase(){
   approval:'Synthetic single-name defaults with approved pre-tax facility losses, no management actions and fixed debt maturities'};
  return d;
 }
+
+export function groupDefaultCase(){
+ const d=singleNameShockCase();
+ const added=[['LARGEST-E',90],['LARGEST-F',50],['LARGEST-G',30]];
+ for(const [borrower,gross] of added){
+  const id=borrower.slice(-1)+'1';
+  d.facilities.push({id,borrower,class:'CORPORATE',status:'PERFORMING',currency:'INR',drawn:String(gross),undrawn:'0',commitment:'none',
+   ratingStatus:'RATED',rating:'BBB',ratingEvidence:'Synthetic eligible rated corporate'});
+  d.singleNameBorrowers.push({borrower,openingExposureControl:String(gross),tiePriority:String(d.singleNameBorrowers.length+1),evidence:'Synthetic independent ranking control'});
+  d.singleNameLosses.push({facilityId:id,lossPct:'40',evidence:'Synthetic approved pre-tax facility loss'});
+ }
+ d.controls.drawn=String(Number(d.controls.drawn)+170);
+ d.balance.glAssets=String(Number(d.balance.glAssets)+170);
+ d.capitalInstruments.find(x=>x.kind==='COMMON_EQUITY').gross='200';
+ d.capitalControls.commonEquity='200';
+ d.singleNameControls={...d.singleNameControls,severities:'NONE',borrowerCount:'11',exposureControl:String(Number(d.singleNameControls.exposureControl)+170)};
+ const selected=['LARGEST-A','LARGEST-B','LARGEST-C','LARGEST-E','LARGEST-F','LARGEST-G'];
+ d.groupMembers=d.singleNameBorrowers.map(({borrower})=>({borrower,groupId:selected.includes(borrower)?'GROUP-X':
+  ['LARGEST-D','Synthetic corporate'].includes(borrower)?'GROUP-Y':'UNGROUPED',evidence:'Synthetic connected-member register and documented scope'}));
+ d.groupExposureControls=[
+  {groupId:'GROUP-X',memberCount:'6',openingExposure:'470',tiePriority:'1',evidence:'Synthetic independent group control'},
+  {groupId:'GROUP-Y',memberCount:'2',openingExposure:'154.18284039513581',tiePriority:'2',evidence:'Synthetic independent group control'}
+ ];
+ d.groupDefaultControls={severities:'BASELINE,MEDIUM,SEVERE',groupCount:'2',approval:'Synthetic authorised group ranking, company-member tie priorities and pre-tax defaults'};
+ return d;
+}
