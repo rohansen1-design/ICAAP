@@ -1,3 +1,4 @@
+import {leverageDisclosure} from './regulatory-engine/leverage-disclosure-2027.mjs';
 import {calculateLeverage,leverageFields} from './regulatory-engine/leverage-2027.mjs';
 import {assessEligibleCapital,capitalFields} from './regulatory-engine/eligible-capital.mjs';
 import {calculateIrMarket,irMarketFields} from './regulatory-engine/ir-market-2027.mjs';
@@ -11,6 +12,7 @@ import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
 export const inputs = {
  ...leverageFields,
+ disclosureControls:'asOf scope regime policyEvidence statementEvidence adjustmentNarrative',
  ...Object.fromEntries(Object.entries(capitalFields).map(([key,fields])=>[key,fields.join(' ')])),
  ...ccrFields,
  ...cvaFields,
@@ -26,7 +28,7 @@ export const inputs = {
  opControls:'standaloneBucket1 noScopeAdjustments evidence',
  options:'id currency quoteCurrency direction side style quantity strike maturity evidence hedgeStatus marketValueInrCrore valuationDate valuationEvidence hedgeId hedgeEvidence forwardRate forwardDate forwardEvidence forwardUnavailable'
 };
-export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls','irMarketControls','capitalControls','leverageControls']);
+export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls','irMarketControls','capitalControls','leverageControls','disclosureControls']);
 
 export function aprilDemo() {
  const {controls,...credit}=creditPortfolio();
@@ -88,7 +90,9 @@ export function aprilDemo() {
   derivativeAssets:3,assetDeduction:4,evidence:'Synthetic balance sheet bridge',noSftEvidence:'Synthetic zero SFT register',
   obsScopeEvidence:'Synthetic commitment control and zero other OBS',derivativePolicyEvidence:'Synthetic gross unadjusted fair values'};
  const leverageMargins=[{setId:'SET-1',asOf,treatment:'NO_VM_OFFSET',evidence:'Synthetic no VM relief and no posted margin adjustment'}];
- return {...credit,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
+ const disclosureControls={asOf,scope,regime:'DOMESTIC_NON_DSIB_NO_OVERLAYS',policyEvidence:'Synthetic scope and minimum review',
+  statementEvidence:'Synthetic published accounting assets',adjustmentNarrative:'Derivative fair values are replaced by leverage exposure. Deducted goodwill and converted commitments explain the remaining movements.'};
+ return {...credit,disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'},
    {id:'FX-2',currency:'USD',type:'LIABILITY',quantity:12500000,unit:'USD',evidence:'Synthetic USD funding position'},
@@ -225,9 +229,44 @@ export function calculateAprilV10(data) {
  return {...previous,capital};
 }
 
-export function calculateApril(data) {
+export function calculateAprilV11(data) {
  const previous=calculateAprilV10(data);
  return {...previous,leverage:calculateLeverage(data,previous)};
+}
+
+export function aprilQuarterEndDemo() {
+ const data=aprilDemo();
+ const from=data.asOf;
+ const to='2027-06-30';
+ for(const value of Object.values(data)){
+  for(const row of Array.isArray(value)?value:[value]){
+   if(!row||typeof row!=='object')continue;
+   for(const key of ['asOf','date','marginDate','valuationDate','forwardDate']){
+    if(row[key]===from)row[key]=to;
+   }
+  }
+ }
+ data.asOf=to;
+ return data;
+}
+
+export function calculateApril(data) {
+ const previous=calculateAprilV11(data);
+ return {...previous,leverageDisclosure:leverageDisclosure(data,previous.leverage)};
+}
+
+export function leverageDisclosureCsv(disclosure) {
+ if(!disclosure.currentReady)return null;
+ const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
+ const rows=[
+  ['Draft current-period leverage disclosure',disclosure.asOf,disclosure.scope,disclosure.method,disclosure.basis],
+  ['Amounts in INR crore except ratio rows, which are percentages'],
+  ['LR1 row','Measure','Current'],
+  ...disclosure.lr1.map(x=>[x.row,x.label,x.value]),
+  ['LR2 row','Measure','Current','Prior'],
+  ...disclosure.lr2.map(x=>[x.row,x.label,x.current,x.prior])
+ ];
+ return rows.map(row=>row.map(quote).join(',')).join('\r\n')+'\r\n';
 }
 
 export function csvTemplate(group,data) {

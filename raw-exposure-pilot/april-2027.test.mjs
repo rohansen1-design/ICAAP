@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {replayApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aprilDemo,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {aprilDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -242,4 +242,26 @@ test('leverage reconciles capital, gross assets, unscaled derivative add-ons and
  assert.equal(incomplete.leverage.result,null);
  assert.ok(incomplete.leverage.questions.some(q=>q.row==='SET-1'));
  assert.equal(incomplete.capital.tier1,131);
+});
+
+test('quarter-end LR1 and LR2 agree to the exposure denominator with alpha applied in both derivative rows',()=>{
+ const data=aprilQuarterEndDemo();
+ const run=calculateApril(data);
+ const {leverageDisclosure:pack,leverage}=run;
+ assert.deepEqual(pack.questions,[]);
+ const lr1=Object.fromEntries(pack.lr1.map(row=>[row.row,row.value]));
+ const lr2=Object.fromEntries(pack.lr2.map(row=>[row.row,row.current]));
+ assert.equal(lr1['13'],leverage.result.exposure);
+ assert.equal(lr2['24'],lr1['13']);
+ assert.ok(Math.abs(lr2['8']+lr2['9']-lr2['13'])<1e-9);
+ assert.equal(lr2['20'],-12);
+ assert.equal(lr2['25'],leverage.result.quarterEndRatioPct);
+ assert.ok(pack.lr2.every(row=>row.prior===null));
+ assert.match(leverageDisclosureCsv(pack),/Current","Prior/);
+ delete data.disclosureControls.statementEvidence;
+ const missing=calculateApril(data);
+ assert.equal(missing.leverageDisclosure.currentReady,false);
+ assert.equal(leverageDisclosureCsv(missing.leverageDisclosure),null);
+ assert.ok(missing.leverage.result.exposure>0);
+ assert.equal(calculateApril(aprilDemo()).leverageDisclosure.currentReady,false);
 });

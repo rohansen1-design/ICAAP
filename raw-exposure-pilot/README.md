@@ -305,3 +305,7 @@ Upload the instrument and reserve, regulatory deductions, and independent financ
 ### April 2027 leverage exposure
 
 Upload the leverage accounting and scope controls and leverage margin decisions. The supported domestic solo case reconciles drawn CBS loans, other accounting assets and gross positive derivative marks to accounting assets, subtracts the evidenced Tier 1 asset deduction and removes derivative assets before adding the regulatory exposure. It uses derivative add-ons with multiplier one and no cash variation margin relief, and uses unphased CCFs for supported commitments. It requires evidence of no SFT or other unsupported exposure. The April 1 synthetic snapshot shows an indicative ratio. Quarter-end snapshots can report the quarter-end ratio for the supported scope. Full leverage disclosures and additional exposure treatments remain pending. Review version 11 stores the leverage workings and supports earlier replay layouts.
+
+### Quarter-end leverage disclosures
+
+Load the quarter-end disclosure case in the April workbench and download the draft LR1 and LR2 CSV from Results. The supported current-period domestic solo, non-D-SIB case ties both templates to the same denominator and includes the SA-CCR alpha adjustment in LR2 rows 8 and 9. The export requires quarter-end, published-assets and policy evidence. The comparative column and narrative and consolidated disclosure remain outstanding. Review layout 12 freezes the disclosure workings and retains prior replay layouts.

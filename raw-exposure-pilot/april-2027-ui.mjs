@@ -1,6 +1,6 @@
-import {aprilDemo,calculateApril,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
+import {aprilDemo,aprilQuarterEndDemo,calculateApril,leverageDisclosureCsv,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
 
-const labels={leverageControls:'Leverage accounting and scope controls',leverageMargins:'Leverage margin treatment',capitalInstruments:'Capital instruments and reserves',capitalAdjustments:'Capital deductions',capitalControls:'Independent capital controls',irDerivativeTerms:'Trading-book derivative legs and evidence',irMarketPositions:'Government bond positions',irMarketControls:'Interest-rate trading book controls',equityPositions:'Trading-book equities',equityControls:'Equity reconciliation controls',cvaControls:'CVA method and perimeter',cvaCounterparties:'CVA issuer and sector evidence',cvaMaturity:'CVA maturity evidence',ccrTrades:'Open OTC trades',ccrSets:'Netting, valuation and margin evidence',ccrControls:'CCR controls',finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
+const labels={disclosureControls:'Leverage disclosure controls',leverageControls:'Leverage accounting and scope controls',leverageMargins:'Leverage margin treatment',capitalInstruments:'Capital instruments and reserves',capitalAdjustments:'Capital deductions',capitalControls:'Independent capital controls',irDerivativeTerms:'Trading-book derivative legs and evidence',irMarketPositions:'Government bond positions',irMarketControls:'Interest-rate trading book controls',equityPositions:'Trading-book equities',equityControls:'Equity reconciliation controls',cvaControls:'CVA method and perimeter',cvaCounterparties:'CVA issuer and sector evidence',cvaMaturity:'CVA maturity evidence',ccrTrades:'Open OTC trades',ccrSets:'Netting, valuation and margin evidence',ccrControls:'CCR controls',finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
  positions:'Treasury positions',benchmarks:'Spot benchmarks',fxControls:'FX reconciliation controls',options:'Purchased FX options'};
 const get=id=>document.getElementById(id);
 const status=message=>{get('status').textContent=message;};
@@ -19,7 +19,7 @@ function render() {
  result=calculateApril(data);
  get('questions').replaceChildren();
  const list=document.createElement('ul');
- for (const module of ['credit','fx','operational','ccr','cva','equity','irMarket','market','capital','leverage']) {
+ for (const module of ['credit','fx','operational','ccr','cva','equity','irMarket','market','capital','leverage','leverageDisclosure']) {
   for (const item of result[module].questions) {
    const li=document.createElement('li');
    li.textContent=[module.toUpperCase(),item.id??item.row??item.field,item.question].join(' · ');
@@ -57,6 +57,12 @@ function render() {
    +' · '+leverage.indicativeRatioPct.toFixed(2)+'%';
   get('results').append(ratio);
  }
+ const disclosure=result.leverageDisclosure;
+ const disclosureButton=document.createElement('button');
+ disclosureButton.textContent='Download current-period LR1 and LR2 draft';
+ disclosureButton.disabled=!disclosure.currentReady;
+ disclosureButton.onclick=()=>download('LR1_LR2_draft.csv',leverageDisclosureCsv(disclosure),'text/csv;charset=utf-8');
+ get('results').append(disclosureButton);
  const title=document.createElement('h3');
  title.textContent='RWA reconciliation';
  const bridge=document.createElement('ul');
@@ -114,6 +120,7 @@ for(const [id,field] of [['date','asOf'],['scope','scope']]) {
   render();
  };
 }
+get('quarter-demo').onclick=()=>load(aprilQuarterEndDemo(),'Loaded quarter-end disclosure case');
 get('demo').onclick=()=>load(aprilDemo(),'Loaded synthetic case');
 get('clear').onclick=()=>load({asOf:'2027-04-01',scope:'SOLO',...Object.fromEntries(
  Object.keys(inputs).map(key=>[key,single.has(key)?{}:[]]))},'Started blank case');
