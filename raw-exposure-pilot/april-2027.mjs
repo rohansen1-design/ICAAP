@@ -1,3 +1,4 @@
+import {assessEligibleCapital,capitalFields} from './regulatory-engine/eligible-capital.mjs';
 import {calculateIrMarket,irMarketFields} from './regulatory-engine/ir-market-2027.mjs';
 import {calculateEquity,equityFields} from './regulatory-engine/equity-2027.mjs';
 import {calculateCva,cvaFields} from './regulatory-engine/cva-2027.mjs';
@@ -8,6 +9,7 @@ import {calculateFx2027} from './regulatory-engine/fx-2027.mjs';
 import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
 export const inputs = {
+ ...Object.fromEntries(Object.entries(capitalFields).map(([key,fields])=>[key,fields.join(' ')])),
  ...ccrFields,
  ...cvaFields,
  ...equityFields,
@@ -22,7 +24,7 @@ export const inputs = {
  opControls:'standaloneBucket1 noScopeAdjustments evidence',
  options:'id currency quoteCurrency direction side style quantity strike maturity evidence hedgeStatus marketValueInrCrore valuationDate valuationEvidence hedgeId hedgeEvidence forwardRate forwardDate forwardEvidence forwardUnavailable'
 };
-export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls','irMarketControls']);
+export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls','irMarketControls','capitalControls']);
 
 export function aprilDemo() {
  const {controls,...credit}=creditPortfolio();
@@ -65,7 +67,22 @@ export function aprilDemo() {
    fixedCouponPct:5,paymentsPerYear:1,nextReset:'2027-07-01',valuationEvidence:'Synthetic notional-leg PV',
    termsEvidence:'Synthetic vanilla swap confirmation'}
  ];
- return {...credit,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
+ const debtEligibility={paidUp:'YES',rupee:'YES',subordinated:'YES',unsecured:'YES',noFunding:'YES',
+  lossAbsorption:'YES',noRedemptionIncentive:'YES',eligibleTerms:'YES'};
+ const capitalInstruments=[
+  {id:'EQ-CAP',kind:'COMMON_EQUITY',gross:100,eligibleTerms:'YES',evidence:'Synthetic share register and GL'},
+  {id:'RES-CAP',kind:'RESERVES',gross:25,eligibleTerms:'YES',evidence:'Synthetic statutory reserves GL'},
+  {...debtEligibility,id:'AT1-CAP',kind:'AT1_DEBT',gross:10,issueDate:'2024-04-01',perpetual:'YES',
+   discretionaryPayments:'YES',evidence:'Synthetic AT1 issue and legal review'},
+  {...debtEligibility,id:'T2-CAP',kind:'TIER2_DEBT',gross:20,issueDate:'2023-04-01',maturityDate:'2030-04-01',
+   evidence:'Synthetic Tier 2 issue and legal review'}
+ ];
+ const capitalAdjustments=[{id:'GW-CAP',kind:'GOODWILL',gross:5,dtl:1,dtlExtinguished:'YES',
+  notAlreadyReflected:'YES',evidence:'Synthetic goodwill and associated DTL schedule'}];
+ const capitalControls={asOf,scope:'DOMESTIC_SOLO',scopeEvidence:'Synthetic domestic solo review',
+  commonEquity:100,reserves:25,at1Debt:10,tier2Debt:20,generalProvisions:0,grossGoodwill:5,
+  grossIntangible:0,lossDta:0,eligibleDtl:1,controlEvidence:'Synthetic independent GL and debt register'};
+ return {...credit,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'},
    {id:'FX-2',currency:'USD',type:'LIABILITY',quantity:12500000,unit:'USD',evidence:'Synthetic USD funding position'},
@@ -151,7 +168,7 @@ export function calculateAprilV8(data) {
 
 const marketRule='https://www.rbi.org.in/scripts/images/FMRD160926_C1.jpg';
 
-export function calculateApril(data) {
+export function calculateAprilV9(data) {
  const previous=calculateAprilV8(data);
  const {fx,equity,irMarket}=previous;
  const questions=[];
@@ -190,6 +207,16 @@ export function calculateApril(data) {
   pending:['Broader credit and CRM treatments','Broader market-risk instrument and option coverage',
    'Broader CCR and CVA treatments','Broader operational-risk treatments']};
  return {...previous,bridge,market};
+}
+
+export function calculateApril(data) {
+ const previous=calculateAprilV9(data);
+ const assessment=assessEligibleCapital({...data,capitalControls:data.capitalControls??{}},
+  {totalRwa:null,creditRwa:null,numeratorOnly:true});
+ const capital={...assessment,rule:'https://www.rbi.org.in/scripts/BS_ViewMasDirections.aspx?id=13159',
+  questions:assessment.questions.map(item=>({...item,row:data[item.section]?.[item.row]?.id??item.row,question:item.message})),
+  capitalRatio:null,leverageRatio:null};
+ return {...previous,capital};
 }
 
 export function csvTemplate(group,data) {

@@ -1,3 +1,4 @@
+import {reportingRegime} from './rule-applicability.mjs';
 import {capitalConservation} from '../capital-buffer.mjs';
 
 export const capitalFields={
@@ -33,7 +34,7 @@ export function tier2Recognition(asOf,maturity){
  return 0;
 }
 
-export function assessEligibleCapital(input,{totalRwa,creditRwa}){
+export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=false}){
  const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalControls:c={}}=input;
  const active=input.capitalEngineScope==='SOLO_CAPITAL'||input.capitalControls!==undefined||instruments.length>0||adjustments.length>0;
  if(!active)return {active:false,ready:false,questions:[],working:[]};
@@ -41,10 +42,15 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa}){
  const ask=(section,row,field,message)=>questions.push({section,row,field,message,effect:'Regulatory capital assessment'});
  const asOf=input.asOf;
  const control=(field,message)=>ask('capitalControls',null,field,message);
- if(asOf!=='2026-10-07'||c.asOf!==asOf)control('asOf','Use same-date controls for the 7 October 2026 rule pack.');
+ if(numeratorOnly){
+  if(reportingRegime(asOf).id!=='APRIL_2027'||c.asOf!==asOf)control('asOf','Provide same-date April 2027 capital controls.');
+  if(input.scope!=='SOLO')control('scopeEvidence','The supported capital numerator requires the domestic solo perimeter.');
+  if(money(c.generalProvisions)&&n(c.generalProvisions)>0)
+   control('generalProvisions','Recognition requires the final eligible credit RWA cap basis. The numerator is withheld for a nonzero claim.');
+ }else if(asOf!=='2026-10-07'||c.asOf!==asOf)control('asOf','Use same-date controls for the 7 October 2026 rule pack.');
  if(c.scope!=='DOMESTIC_SOLO'||!has(c.scopeEvidence))control('scopeEvidence','Confirm domestic solo scope and document that no unsupported instruments, deductions or prudential adjustments are omitted.');
- if(c.bufferScope!=='DOMESTIC_CCB_ONLY')control('bufferScope','Confirm CCB-only applicability. D-SIB, countercyclical and supervisory overlays require a separate determination.');
- if(!Number.isFinite(totalRwa)||totalRwa<=0||!Number.isFinite(creditRwa)||creditRwa<0||creditRwa>totalRwa||!has(c.creditRwaEvidence))
+ if(!numeratorOnly&&c.bufferScope!=='DOMESTIC_CCB_ONLY')control('bufferScope','Confirm CCB-only applicability. D-SIB, countercyclical and supervisory overlays require a separate determination.');
+ if(!numeratorOnly&&(!Number.isFinite(totalRwa)||totalRwa<=0||!Number.isFinite(creditRwa)||creditRwa<0||creditRwa>totalRwa||!has(c.creditRwaEvidence)))
   control('creditRwaEvidence','Reconcile total RWA and the applicable standardised credit RWA basis from the integrated engine. Document the provision cap perimeter.');
  if(!has(c.controlEvidence))control('controlEvidence','Supply the independently signed finance GL and instrument register control.');
  const sums=Object.fromEntries([...Object.values(treatment).map(([k])=>k),'eligibleDtl'].map(k=>[k,0]));
@@ -96,10 +102,11 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa}){
  const deducted=assets.reduce((a,kind)=>a+amount(kind),0);
  const cet1=amount('COMMON_EQUITY')+amount('RESERVES')-deducted;
  const at1=amount('AT1_DEBT'),tier2Debt=amount('TIER2_DEBT');
- const provisionCap=.0125*creditRwa,provisions=Math.min(amount('GENERAL_PROVISION'),provisionCap);
+ const provisionCap=numeratorOnly?null:.0125*creditRwa;
+ const provisions=numeratorOnly?0:Math.min(amount('GENERAL_PROVISION'),provisionCap);
  const tier2=tier2Debt+provisions,tier1=cet1+at1,total=tier1+tier2;
  return {active:true,ready:true,questions,working,cet1,at1,tier1,tier2Debt,tier2,total,deducted,provisions,provisionCap,
-  totalRwa,creditRwa,conservation:capitalConservation(totalRwa,cet1,at1,tier2)};
+  totalRwa,creditRwa,conservation:numeratorOnly?null:capitalConservation(totalRwa,cet1,at1,tier2)};
 }
 
 export function projectEligibleCapital(input,capital,point,openingCet1,loanCreditRwa){

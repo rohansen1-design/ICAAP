@@ -196,3 +196,30 @@ test('market RWA applies the three RBI scalars once and reconciles linked forwar
  assert.equal(missing.bridge.coveredSubtotal,null);
  assert.ok(missing.market.questions.some(q=>q.row==='FWD-1'));
 });
+
+test('eligible capital reconciles instruments, deductions and Tier 2 run-off independently of RWA',()=>{
+ const data=aprilDemo();
+ const run=calculateApril(data);
+ assert.equal(run.capital.ready,true);
+ assert.equal(run.capital.cet1,121);
+ assert.equal(run.capital.tier1,131);
+ assert.equal(run.capital.tier2,12);
+ assert.equal(run.capital.total,143);
+ assert.equal(run.capital.capitalRatio,null);
+ assert.equal(run.capital.leverageRatio,null);
+ assert.equal(run.bridge.totalRwa,null);
+ delete data.capitalAdjustments[0].dtlExtinguished;
+ const gated=calculateApril(data);
+ assert.equal(gated.capital.ready,false);
+ assert.ok(gated.capital.questions.some(q=>q.row==='GW-CAP'&&q.field==='dtl'));
+ assert.equal(gated.bridge.coveredSubtotal,run.bridge.coveredSubtotal);
+});
+
+test('withholds capital numerator if general provisions require an unresolved final credit RWA cap',()=>{
+ const data=aprilDemo();
+ data.capitalControls.generalProvisions=1;
+ data.capitalInstruments.push({id:'PROV',kind:'GENERAL_PROVISION',gross:1,eligibleTerms:'YES',evidence:'Synthetic provision GL'});
+ const {capital}=calculateApril(data);
+ assert.equal(capital.ready,false);
+ assert.ok(capital.questions.some(q=>q.field==='generalProvisions'&&q.question.includes('cap basis')));
+});

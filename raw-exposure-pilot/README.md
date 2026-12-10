@@ -297,3 +297,7 @@ Upload one dated derivative terms and evidence record per reconciled treasury tr
 ### April market-risk reconciliation
 
 RBI paragraphs 39–40 use scalars of 1.30 for IR, 3.50 for equity and 1.20 for FX, followed by a 12.5 RWA multiplier. The linked forward nominal legs are reconciled in the FX position file by trade ID against the derivative terms file. The synthetic portfolio includes the forward and offsetting USD funding so its FX base charge is still ₹0.72 crore. The earlier unscaled FX line is replaced in the current reconciliation. Review version 9 freezes the scaled reconciliation and previous layouts replay using their original rules. The combined result covers the supported synthetic scope, and complete Pillar 1 RWA remains withheld.
+
+### April eligible capital numerator
+
+Upload the instrument and reserve, regulatory deductions, and independent finance controls CSVs for the same domestic solo date. The supported calculation reconciles gross source balances, applies the eligible DTL deduction treatment and Tier 2 instrument run-off, and shows CET1, Tier 1, Tier 2 and total capital. Nonzero general provisions require the final standardised credit RWA basis and are gated. Capital and leverage ratios remain withheld pending their respective denominators. Review version 10 records the numerator and retains prior replay versions.
