@@ -1,0 +1,9 @@
+borrower,openingExposureControl,tiePriority,evidence
+"LARGEST-A","110","1","Synthetic independent gross borrower exposure control"
+"LARGEST-B","100","2","Synthetic independent gross borrower exposure control"
+"LARGEST-C","90","3","Synthetic independent gross borrower exposure control"
+"LARGEST-D","90","4","Synthetic independent gross borrower exposure control"
+"Synthetic NBFC","40","5","Synthetic independent gross borrower exposure control"
+"Synthetic household","0.8","6","Synthetic independent gross borrower exposure control"
+"Synthetic corporate","64.18284039513581","7","Synthetic independent gross borrower exposure control"
+"Synthetic second corporate","11.577705059019465","8","Synthetic independent gross borrower exposure control"

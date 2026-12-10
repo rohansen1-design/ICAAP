@@ -1,0 +1,4 @@
+id,currency,side,amountMillions,inrRate,asOf,rateEvidence
+"FX-USD-1","USD","ASSET","2","84","2026-10-07","Synthetic benchmark close"
+"FX-USD-2","USD","LIABILITY","1","84","2026-10-07","Synthetic benchmark close"
+"FX-EUR-1","EUR","LIABILITY","1","90","2026-10-07","Synthetic benchmark close"

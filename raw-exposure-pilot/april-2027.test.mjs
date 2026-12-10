@@ -1,0 +1,69 @@
+import {createHash} from 'node:crypto';
+import {replayApril} from './april-2027-review.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {aprilDemo,calculateApril,calculateAprilModules,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+
+test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
+ const original=aprilDemo();
+ original.facilities[0].source='CBS, source "A"\nsecond line';
+ const input={...original};
+ for(const group of Object.keys(inputs)) input[group]=readUpload(group,'\uFEFF'+csvTemplate(group,original));
+ assert.equal(input.facilities[0].source,original.facilities[0].source);
+ const {credit,fx}=calculateApril(input);
+ assert.equal(credit.creditRwa,641.24);
+ assert.equal(fx.result.capitalCharge,.72);
+});
+
+test('missing evidence in an imported facility withholds only the credit total',()=>{
+ const input=aprilDemo();
+ delete input.facilities[1].ratingHistory;
+ input.facilities=readUpload('facilities',csvTemplate('facilities',input));
+ const {credit,fx}=calculateApril(input);
+ assert.equal(credit.creditRwa,null);
+ assert.ok(credit.questions.some(q=>q.id==='NBFC-1'&&q.field==='ratingHistory'));
+ assert.equal(fx.result.capitalCharge,.72);
+});
+
+test('rejects malformed rows and malformed or duplicate headers',()=>{
+ assert.throws(()=>readUpload('benchmarks','currency,currency,rate,date,evidence\nUSD,USD,80,2027-04-01,x'));
+ assert.throws(()=>readUpload('benchmarks','currency,unit,rate,date,evidence\nUSD,USD,80'));
+ assert.throws(()=>readUpload('benchmarks','currency,unit,rate,date,evidence\nUSD,USD,80,2027-04-01,"unterminated'));
+});
+
+test('reconciles FX capital to market RWA and withholds complete Pillar 1 RWA',()=>{
+ const input=aprilDemo();
+ let run=calculateApril(input);
+ assert.equal(run.bridge.rows[1].rwa,9);
+ assert.equal(run.bridge.coveredSubtotal,703.49);
+ assert.equal(run.bridge.totalRwa,null);
+ delete input.facilities[1].ratingHistory;
+ run=calculateApril(input);
+ assert.equal(run.bridge.rows[1].rwa,9);
+ assert.equal(run.bridge.coveredSubtotal,null);
+ assert.equal(run.bridge.totalRwa,null);
+});
+
+test('replays an existing review v1 snapshot using its original output format',()=>{
+ const data=aprilDemo();
+ const result=calculateAprilModules(data);
+ const payload={engineVersion:'april-2027-review.1',data,result,maker:'maker@example.test',
+  submittedAt:'2026-12-10T10:00:00.000Z'};
+ const hash=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+ assert.deepEqual(replayApril({payload,hash}),result);
+});
+
+test('operational risk reconciles the three-year indicator and withholds for a missing finance year',()=>{
+ const input=aprilDemo();
+ const {operational}=calculateApril(input);
+ assert.equal(operational.result.ildc,23.5);
+ assert.equal(operational.result.sc,9);
+ assert.equal(operational.result.fc,3);
+ assert.equal(operational.result.businessIndicator,35.5);
+ assert.equal(operational.result.rwa,53.25);
+ input.finance.pop();
+ const missing=calculateApril(input);
+ assert.equal(missing.operational.result,null);
+ assert.equal(missing.bridge.coveredSubtotal,null);
+ assert.equal(missing.credit.creditRwa,641.24);
+});

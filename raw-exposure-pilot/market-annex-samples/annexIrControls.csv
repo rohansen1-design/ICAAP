@@ -1,0 +1,2 @@
+shapes,parallelSeverities,curveConvention,approval
+"PARALLEL_UP,PARALLEL_DOWN,STEEPEN,INVERT","BASELINE,MEDIUM,SEVERE","LINEAR_FLAT_ENDS","Synthetic approved INR curve anchors, fixed other curves and RWA, position-level contractual proxy and banking book EVE and NII"

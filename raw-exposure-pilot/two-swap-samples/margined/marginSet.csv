@@ -1,0 +1,2 @@
+setId,asOf,posted,received,currency,settlementEvidence,statement,enforceableLien,dailyExchange,unsegregated,sameAgreement,threshold,minimumTransfer
+"SET-01","2026-10-07","0","0.8","INR","BANK-01 settled INR cash and CSA-01 daily exchange","MARGIN-SET-01 matched statement","YES","YES","YES","YES","0","0"

@@ -1,0 +1,7 @@
+segmentId,openingExposure,borrowerCount,tiePriority,evidence
+"SECTOR-A","140","2","1","Synthetic independent segment exposure control"
+"SECTOR-B","100","1","2","Synthetic independent segment exposure control"
+"SECTOR-C","90","1","3","Synthetic independent segment exposure control"
+"SECTOR-D","90","1","4","Synthetic independent segment exposure control"
+"SECTOR-E","90","1","5","Synthetic independent segment exposure control"
+"SECTOR-F","50","1","6","Synthetic independent segment exposure control"

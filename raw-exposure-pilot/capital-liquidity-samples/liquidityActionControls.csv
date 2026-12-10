@@ -1,0 +1,2 @@
+severity,approval,fundingTreatment
+"SEVERE","Synthetic approvals for separate sale and secured borrowing, modelled without incremental counterparty RWA on the borrowing liability","SECURED_LOAN_NO_INCREMENTAL_RWA"

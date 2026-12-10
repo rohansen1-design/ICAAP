@@ -1,0 +1,4 @@
+type,severity,endDate,approval
+"INSTITUTION","BASELINE","2026-10-14","Synthetic approved five-business-day institution run timing"
+"MARKET","MEDIUM","2026-11-07","Synthetic market event and liquidation timing"
+"COMBINED","SEVERE","2026-11-07","Synthetic independently designed combined stress timing"

@@ -1,0 +1,2 @@
+id,borrower,product,currency,maturity,notional,mtm,valuationDate,valuationEvidence,cvaLoss,adjustmentEvidence,simpleGrossConfirmed
+"OTC-IR-01","Synthetic corporate","IRS_FIXED_FLOAT","INR","2029-10-07","100","2","2026-10-07","Synthetic daily valuation control","0.1","Synthetic incurred CVA loss, no DVA","YES"

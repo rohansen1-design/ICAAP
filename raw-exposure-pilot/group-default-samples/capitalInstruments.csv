@@ -1,0 +1,6 @@
+id,kind,gross,issueDate,maturityDate,paidUp,rupee,perpetual,subordinated,unsecured,noFunding,lossAbsorption,noRedemptionIncentive,discretionaryPayments,eligibleTerms,evidence
+"RC-EQ","COMMON_EQUITY","200","","","YES","YES","","YES","YES","YES","YES","YES","","YES","Synthetic reviewed terms, eligibility and finance classification"
+"RC-RES","RESERVES","100","","","YES","YES","","YES","YES","YES","YES","YES","","YES","Synthetic reviewed terms, eligibility and finance classification"
+"RC-AT1","AT1_DEBT","12","2024-10-07","","YES","YES","YES","YES","YES","YES","YES","YES","YES","YES","Synthetic reviewed terms, eligibility and finance classification"
+"RC-T2","TIER2_DEBT","20","2022-10-07","2029-10-07","YES","YES","","YES","YES","YES","YES","YES","","YES","Synthetic reviewed terms, eligibility and finance classification"
+"RC-PROV","GENERAL_PROVISION","11","","","YES","YES","","YES","YES","YES","YES","YES","","YES","Synthetic reviewed terms, eligibility and finance classification"

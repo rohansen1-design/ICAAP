@@ -1,0 +1,4 @@
+id,currency,side,openingMillions,inrRate,asOf,rateEvidence,facilityId
+"FX-USD-1","USD","ASSET","1.5","84","2026-10-07","Synthetic benchmark close","CORP-01-USD"
+"FX-USD-2","USD","LIABILITY","1","84","2026-10-07","Synthetic benchmark close",""
+"FX-EUR-1","EUR","LIABILITY","1","90","2026-10-07","Synthetic benchmark close",""

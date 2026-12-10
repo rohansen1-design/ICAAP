@@ -1,0 +1,12 @@
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {runIntegrated,integrationVersion} from './integrated.mjs';
+const path=process.argv[2];
+if(!path)throw Error('Usage: node replay-integrated.mjs ICAAP_Integrated_Evidence.json');
+const envelope=JSON.parse(await readFile(path,'utf8'));
+if(createHash('sha256').update(envelope.payload).digest('hex')!==envelope.sha256)throw Error('Snapshot digest mismatch.');
+const record=JSON.parse(envelope.payload);
+if(record.result.version!==integrationVersion)throw Error('Replay requires the same pilot release.');
+const replay=runIntegrated(record.input);
+if(JSON.stringify(replay)!==JSON.stringify(record.result))throw Error('Replay differs from saved workings.');
+console.log('Evidence digest and all calculation outputs match. Readiness:',replay.readiness);

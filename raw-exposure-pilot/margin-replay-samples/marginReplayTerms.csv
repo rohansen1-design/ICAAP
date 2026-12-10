@@ -1,0 +1,3 @@
+setId,postingThreshold,receivingThreshold,mta,settlementDays,evidence
+"SET-01","0","0","0","1","Synthetic approved agreement extract and same-date margin statement"
+"SET-03","0","0","0","1","Synthetic approved agreement extract and same-date margin statement"

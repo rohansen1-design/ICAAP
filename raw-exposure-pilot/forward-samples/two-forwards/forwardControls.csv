@@ -1,0 +1,2 @@
+count,usdReceiveMillions,usdPayMillions,inrReceiveMillions,inrPayMillions,signedMtm,scopeEvidence
+"2","1.5","0.9","77","124","0.3589454541552726","Independent Treasury booking controls confirm two currency legs, single exchange of principal, gross perimeter, no omitted positions or CVA hedge. CEM notional convention is spot INR-equivalent USD principal."

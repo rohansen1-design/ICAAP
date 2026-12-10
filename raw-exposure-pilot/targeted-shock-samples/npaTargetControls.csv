@@ -1,0 +1,2 @@
+tests,severities,tieSelection,tieReason,approval
+"INDUSTRY,SECTOR","BASELINE,MEDIUM","IND-E","Synthetic committee priority: IND-E included after identical funded balances.","Synthetic scope: rank on gross funded balances. Increase opening net NPA ratio by 3 or 5 percentage points on the fixed gross funded denominator. Preserve opening provisions, use approved 30% substandard and 100% doubtful assumptions on migrations. Run the shocks separately."

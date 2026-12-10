@@ -1,0 +1,2 @@
+openingCash,currency,perimeterEvidence,cashEvidence,calendarEvidence,holidays,approval
+"20","INR","Synthetic INR liquidity inventory and complete cash-flow perimeter for this sensitivity","Synthetic independent available operational cash control, excludes securities","Synthetic Monday-Friday settlement calendar with no additional holidays in scope","","Synthetic standalone cash-flow stress; same-day flows net, no RBI emergency funding and no assumed management actions"

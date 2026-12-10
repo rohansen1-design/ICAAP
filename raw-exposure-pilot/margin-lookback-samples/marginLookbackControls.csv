@@ -1,0 +1,2 @@
+targetId,observationCount,windowStart,windowEnd,currency,horizonDays,approval,calendarEvidence
+"LIQ-MARGIN","1000","2022-12-07","2026-10-06","INR","1","Synthetic approved independent portfolio historical simulation and legal netting scope; cross-set inflows excluded","Synthetic complete weekday observation calendar independently counted"

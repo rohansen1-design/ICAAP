@@ -1,0 +1,2 @@
+approval,defaultRate,baseLgd,guaranteeRecovery,weakRecovery,rwaGrowth,profit,distribution,years,existingNpaApproval
+"Synthetic committee reference DEMO-01","4","45","40","10","4","15","10","3","Synthetic scenario freezes existing NPA provisions and applies incremental defaults to performing loans only."

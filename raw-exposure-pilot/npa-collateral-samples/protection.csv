@@ -1,0 +1,3 @@
+id,facilityId,amount,kind,currency,lienEnforceable,maturityMatched,evidence
+"DEPOSIT-01","CORP-01","10","OWN_BANK_CASH_DEPOSIT","INR","YES","YES","Synthetic legal opinion and facility-specific INR deposit lien"
+"NPA-DEPOSIT","NPA-01","6","OWN_BANK_CASH_DEPOSIT","INR","YES","YES","Synthetic exclusive own-bank cash lien"

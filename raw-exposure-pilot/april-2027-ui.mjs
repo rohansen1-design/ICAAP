@@ -1,0 +1,191 @@
+import {aprilDemo,calculateApril,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
+
+const labels={finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
+ positions:'Treasury positions',benchmarks:'Spot benchmarks',fxControls:'FX reconciliation controls',options:'Purchased FX options'};
+const get=id=>document.getElementById(id);
+const status=message=>{get('status').textContent=message;};
+let data, actions, result;
+
+function download(name,content,type) {
+ const url=URL.createObjectURL(new Blob([content],{type}));
+ const link=document.createElement('a');
+ link.href=url;
+ link.download=name;
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function render() {
+ result=calculateApril(data);
+ get('questions').replaceChildren();
+ const list=document.createElement('ul');
+ for (const module of ['credit','fx','operational']) {
+  for (const item of result[module].questions) {
+   const li=document.createElement('li');
+   li.textContent=[module.toUpperCase(),item.id??item.row??item.field,item.question].join(' · ');
+   list.append(li);
+  }
+ }
+ get('questions').append(list.children.length?list:'All required questions for these module outputs are resolved.');
+ get('results').replaceChildren();
+ for (const [name,value,workings] of [
+  ['Credit RWA',result.credit.creditRwa,result.credit.workings],
+  ['Operational risk RWA',result.operational.result?.rwa,result.operational.result??[]],
+  ['FX capital charge',result.fx.result?.capitalCharge,[...result.fx.workings,...result.fx.structuralAdjustments,...result.fx.optionWorkings]]
+ ]) {
+  const heading=document.createElement('h3');
+  heading.textContent=name+' · '+(value==null?'Withheld':'₹'+value.toLocaleString('en-IN',{maximumFractionDigits:6})+' crore');
+  const details=document.createElement('details');
+  const caption=document.createElement('summary');
+  caption.textContent='View workings';
+  const pre=document.createElement('pre');
+  pre.textContent=JSON.stringify(workings,null,2);
+  details.append(caption,pre);
+  get('results').append(heading,details);
+ }
+ const title=document.createElement('h3');
+ title.textContent='RWA reconciliation';
+ const bridge=document.createElement('ul');
+ for(const row of [...result.bridge.rows,{label:'Covered subtotal',rwa:result.bridge.coveredSubtotal}]){
+  const line=document.createElement('li');
+  const value=row.rwa===null?'Withheld':'₹'+row.rwa.toLocaleString('en-IN',{maximumFractionDigits:6})+' crore';
+  line.textContent=row.label+' · '+value+(row.multiplier?' · Capital charge × '+row.multiplier:'');
+  bridge.append(line);
+ }
+ const pending=document.createElement('p');
+ pending.textContent='Total regulatory RWA: withheld. Remaining coverage: '+result.bridge.pending.join(', ')+'.';
+ get('results').append(title,bridge,pending);
+}
+
+function load(next,message) {
+ data=next;
+ actions=[{at:new Date().toISOString(),action:message}];
+ get('date').value=data.asOf;
+ get('scope').value=data.scope;
+ for(const input of get('files').querySelectorAll('input')) input.value='';
+ render();
+ status(message);
+}
+
+for(const [group,label] of Object.entries(labels)) {
+ const panel=document.createElement('div');
+ const upload=document.createElement('label');
+ upload.textContent=label+' ';
+ const file=document.createElement('input');
+ file.type='file';
+ file.accept='.csv,text/csv';
+ upload.append(file);
+ const template=document.createElement('button');
+ template.textContent='Download '+label.toLowerCase()+' CSV';
+ template.onclick=()=>download(group+'.csv',csvTemplate(group,data),'text/csv;charset=utf-8');
+ file.onchange=async()=>{
+  const picked=file.files[0], active=data;
+  if(!picked)return;
+  try {
+   const rows=readUpload(group,await picked.text());
+   if(active!==data)return;
+   data[group]=rows;
+   actions.push({at:new Date().toISOString(),action:'Uploaded',group,file:picked.name});
+   render();
+   status(label+' loaded.');
+  } catch(error) {status(label+' retained. '+error.message);}
+ };
+ panel.append(upload,template);
+ get('files').append(panel);
+}
+for(const [id,field] of [['date','asOf'],['scope','scope']]) {
+ get(id).onchange=()=>{
+  data[field]=get(id).value;
+  actions.push({at:new Date().toISOString(),action:'Changed '+field,value:data[field]});
+  render();
+ };
+}
+get('demo').onclick=()=>load(aprilDemo(),'Loaded synthetic case');
+get('clear').onclick=()=>load({asOf:'2027-04-01',scope:'SOLO',...Object.fromEntries(
+ Object.keys(inputs).map(key=>[key,single.has(key)?{}:[]]))},'Started blank case');
+get('export').onclick=()=>download('ICAAP_April_2027_draft.json',JSON.stringify({data,result,actions},null,2),'application/json');
+load(aprilDemo(),'Loaded synthetic case');
+
+let signedIn, saved, reviewBusy=false;
+async function api(route,body) {
+ const response=await fetch('./pilot-api/'+route,body===undefined?{}:{
+  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+ });
+ const result=await response.json();
+ if(!response.ok)throw Error(result.error);
+ return result;
+}
+
+function renderReview() {
+ const panel=get('review');
+ panel.replaceChildren();
+ if(!signedIn) {
+  const link=document.createElement('a');
+  link.href='./pilot.html';
+  link.textContent='Sign in or redeem an invitation';
+  panel.append(link,' then return here to save or review a run.');
+  return;
+ }
+ const paragraph=document.createElement('p');
+ paragraph.textContent=signedIn.email+' · '+signedIn.role+' · '+saved.status+' · Revision '+saved.revision;
+ const note=document.createElement('textarea');
+ note.maxLength=4000;
+ const label=document.createElement('label');
+ label.textContent='Review note ';
+ label.append(note);
+ panel.append(paragraph,label);
+ function button(text,handler) {
+  const element=document.createElement('button');
+  element.textContent=text;
+  element.onclick=async()=>{
+   if(reviewBusy)return;
+   reviewBusy=true;
+   try {await handler();}
+   catch(error){status(error.message);}
+   finally {reviewBusy=false;}
+  };
+  panel.append(element);
+ }
+ async function update(action,extra={}) {
+  const response=await api('april/'+action,{revision:saved.revision,comment:note.value,...extra});
+  if(action==='export') {
+   download('ICAAP_April_2027_approved_modules.json',JSON.stringify(response,null,2),'application/json');
+   await refreshReview();
+  } else {
+   saved=response;
+   renderReview();
+  }
+  status(action==='decision'?'Decision recorded.':'Review action recorded.');
+ }
+ button('Refresh review',refreshReview);
+ if(signedIn.role==='Maker'&&['Draft','Returned'].includes(saved.status)) {
+  button('Save current inputs',()=>update('save',{data}));
+  if(saved.draft) {
+   button('Restore saved inputs',()=>load(structuredClone(saved.draft),'Restored saved revision'));
+   button('Submit saved revision',()=>update('submit'));
+  }
+ }
+ const submission=saved.submissions.at(-1);
+ if(submission) {
+  button('Load submitted workings',()=>load(structuredClone(submission.payload.data),'Loaded frozen submission for inspection'));
+  button('Verify submitted workings',()=>update('verify'));
+ }
+ if(signedIn.role==='Approver'&&saved.status==='Submitted') {
+  button('Approve',()=>update('decision',{decision:'Approve'}));
+  button('Return',()=>update('decision',{decision:'Return'}));
+ }
+ if(saved.status==='Approved')button('Download approved evidence',()=>update('export'));
+ const history=document.createElement('details');
+ const title=document.createElement('summary');
+ title.textContent='Review history';
+ const events=document.createElement('pre');
+ events.textContent=JSON.stringify(saved.audit,null,2);
+ history.append(title,events);
+ panel.append(history);
+}
+async function refreshReview() {
+ signedIn=(await api('session')).user;
+ saved=signedIn?await api('april/work'):null;
+ renderReview();
+}
+refreshReview().catch(error=>status(error.message));

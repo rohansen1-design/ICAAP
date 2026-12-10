@@ -1,0 +1,2 @@
+tradeId,direction,fixedCouponPct,resetCouponPct,fixedYieldPct,resetYieldPct,nextReset,termsEvidence
+"OTC-IR-01","RECEIVE_FLOAT","5","6","6","6","2027-01-07","DEAL-01 synthetic annual fixed payments and next floating reset; CURVE-01 flat INR yields"

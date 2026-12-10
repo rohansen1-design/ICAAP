@@ -1,0 +1,2 @@
+targetId,observationCount,windowStart,windowEnd,sumInrBps,sumUsdBps,sumFxPct,approval,controlEvidence
+"LIQ-MARGIN","1000","2022-12-07","2026-10-06","-64260","10000","-1000","Synthetic approved fixed-current-book delta valuation and next-day INR cash settlement","Independent synthetic market panel count, dates and signed factor totals"

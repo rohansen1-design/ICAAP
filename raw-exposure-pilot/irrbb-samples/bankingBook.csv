@@ -1,0 +1,5 @@
+id,currency,side,principal,maturityYears,rateType,couponPct,firstResetYears,evidence
+"BB-LOANS","INR","ASSET","544","3","FIXED","8","","Synthetic ALM ladder: INR loan principal reconciled to CBS"
+"BB-FUNDING","INR","LIABILITY","400","2","FLOAT","5",".5","Synthetic contractual term funding, six-month reset"
+"BB-USD-LOAN","USD","ASSET",".2","2","FLOAT","6",".25","Synthetic USD facility represented in local currency crore"
+"BB-USD-FUNDING","USD","LIABILITY",".1","1","FIXED","3","","Synthetic USD term funding"

@@ -1,0 +1,12 @@
+dimension,key,gross,netNpa,evidence
+"INDUSTRY","IND-A","170","17","Synthetic independent opening segment ledger"
+"INDUSTRY","IND-B","140","0","Synthetic independent opening segment ledger"
+"INDUSTRY","IND-C","130","0","Synthetic independent opening segment ledger"
+"INDUSTRY","IND-D","120","0","Synthetic independent opening segment ledger"
+"INDUSTRY","IND-E","100","0","Synthetic independent opening segment ledger"
+"INDUSTRY","IND-F","100","0","Synthetic independent opening segment ledger"
+"SECTOR","AGRICULTURE","170","17","Synthetic independent opening segment ledger"
+"SECTOR","POWER","140","0","Synthetic independent opening segment ledger"
+"SECTOR","REAL_ESTATE","130","0","Synthetic independent opening segment ledger"
+"SECTOR","TELECOM","120","0","Synthetic independent opening segment ledger"
+"SECTOR","ROADS","200","0","Synthetic independent opening segment ledger"

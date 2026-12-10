@@ -1,0 +1,5 @@
+id,quantity,inrPrice,issuerOwnershipPct,scope,specificFloorConfirmed,evidence
+"EQ-A","1000000","150","2","LISTED_INR_NONFINANCIAL_NONAFFILIATE_HFT_LONG","YES","Synthetic custody, exchange close and scope review"
+"EQ-B","500000","100","1","LISTED_INR_NONFINANCIAL_NONAFFILIATE_HFT_LONG","YES","Synthetic custody, exchange close and scope review"
+"EQ-SALE","5000000","100","2","LISTED_INR_NONFINANCIAL_NONAFFILIATE_HFT_LONG","YES","Synthetic separately controlled freely available security lot"
+"EQ-PLEDGE","4000000","100","2","LISTED_INR_NONFINANCIAL_NONAFFILIATE_HFT_LONG","YES","Synthetic separately controlled freely available security lot"

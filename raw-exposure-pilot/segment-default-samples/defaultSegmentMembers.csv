@@ -1,0 +1,12 @@
+borrower,segmentId,evidence
+"LARGEST-A","SECTOR-A","Synthetic approved borrower segment assignment or scope exclusion"
+"LARGEST-B","SECTOR-B","Synthetic approved borrower segment assignment or scope exclusion"
+"LARGEST-C","SECTOR-C","Synthetic approved borrower segment assignment or scope exclusion"
+"LARGEST-D","SECTOR-D","Synthetic approved borrower segment assignment or scope exclusion"
+"Synthetic NBFC","OUT_OF_SCOPE","Synthetic approved borrower segment assignment or scope exclusion"
+"Synthetic household","OUT_OF_SCOPE","Synthetic approved borrower segment assignment or scope exclusion"
+"Synthetic corporate","OUT_OF_SCOPE","Synthetic approved borrower segment assignment or scope exclusion"
+"Synthetic second corporate","OUT_OF_SCOPE","Synthetic approved borrower segment assignment or scope exclusion"
+"LARGEST-E","SECTOR-E","Synthetic approved borrower segment assignment or scope exclusion"
+"LARGEST-F","SECTOR-F","Synthetic approved borrower segment assignment or scope exclusion"
+"LARGEST-G","SECTOR-A","Synthetic approved borrower segment assignment or scope exclusion"

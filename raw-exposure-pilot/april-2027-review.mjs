@@ -1,0 +1,76 @@
+import {createHash} from 'node:crypto';
+import {calculateApril,calculateAprilModules,calculateAprilV2,inputs,single} from './april-2027.mjs';
+
+const version='april-2027-review.3';
+const bridgeVersion='april-2027-review.2';
+const legacyVersion='april-2027-review.1';
+const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export const newAprilReview=()=>({revision:0,status:'Draft',draft:null,drafts:[],submissions:[],audit:[]});
+const reject=(status,message)=>{throw Object.assign(Error(message),{status});};
+const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
+const open=review=>['Draft','Returned'].includes(review.status);
+
+function validate(data) {
+ if(!object(data)||typeof data.asOf!=='string'||!['SOLO','CONSOLIDATED'].includes(data.scope)) {
+  reject(422,'Provide the reporting date and portfolio perimeter.');
+ }
+ for(const key of Object.keys(inputs)) {
+  if(single.has(key)?!object(data[key]):!Array.isArray(data[key])||!data[key].every(object)) {
+   reject(422,'Provide a valid '+key+' input group.');
+  }
+ }
+ if(data.structural!=null&&!object(data.structural))reject(422,'Provide valid structural FX evidence.');
+}
+
+export function replayApril(submission) {
+ if(!submission||submission.hash!==digest(submission.payload))reject(409,'Snapshot integrity check failed.');
+ const {data,result,engineVersion}=submission.payload;
+ if(![version,bridgeVersion,legacyVersion].includes(engineVersion))reject(409,'Use the engine version recorded with this snapshot.');
+ const recalculate=engineVersion===legacyVersion?calculateAprilModules:engineVersion===bridgeVersion?calculateAprilV2:calculateApril;
+ if(digest(recalculate(data))!==digest(result))reject(409,'Recalculated outputs differ from the snapshot.');
+ return result;
+}
+
+export function viewApril(review,actor) {
+ return {...review,draft:actor.role==='Maker'?review.draft:null,drafts:undefined};
+}
+
+export function updateApril(review,action,actor,body) {
+ const required={save:'Maker',submit:'Maker',decision:'Approver'};
+ if(Object.hasOwn(required,action)&&actor.role!==required[action])reject(403,'This action requires '+required[action]+' access.');
+ if(body.revision!==review.revision)reject(409,'The workbench changed. Refresh before retrying.');
+ const now=new Date().toISOString();
+ const comment=typeof body.comment==='string'?body.comment.trim():'';
+ if(comment.length>4000)reject(422,'Use a note of up to 4,000 characters.');
+ let submission=review.submissions.at(-1);
+ if(action==='save') {
+  if(!open(review))reject(409,'The submitted revision is frozen.');
+  validate(body.data);
+  review.draft=body.data;
+  review.drafts.push({revision:review.revision+1,actor:actor.email,at:now,data:review.draft,comment});
+ }else if(action==='submit') {
+  if(!open(review)||!review.draft)reject(409,'Save a draft before submitting.');
+  if(!comment)reject(422,'Enter a submission note.');
+  const result=calculateApril(review.draft);
+  if(result.bridge.coveredSubtotal===null)reject(422,'Resolve the credit, FX and operational-risk questions before submitting.');
+  const payload={engineVersion:version,data:review.draft,result,maker:actor.email,submittedAt:now};
+  submission={payload,hash:digest(payload)};
+  review.submissions.push(submission);
+  review.status='Submitted';
+ }else if(action==='decision') {
+  if(review.status!=='Submitted'||!submission)reject(409,'There is no submitted revision awaiting review.');
+  if(submission.payload.maker===actor.email)reject(403,'A separate named Approver is required.');
+  if(!['Approve','Return'].includes(body.decision)||!comment)reject(422,'Choose Approve or Return and provide a reason.');
+  replayApril(submission);
+  review.status=body.decision==='Approve'?'Approved':'Returned';
+ }else if(action==='verify'||action==='export') {
+  if(!submission||action==='export'&&review.status!=='Approved')reject(409,'An eligible submitted snapshot is required.');
+  replayApril(submission);
+ }else {
+  reject(404,'Unknown April workbench action.');
+ }
+ review.revision++;
+ review.audit.push({action:action==='decision'?body.decision:action,actor:actor.email,at:now,
+  revision:review.revision,hash:action==='save'?null:submission?.hash,comment});
+ return action==='export'?review:viewApril(review,actor);
+}

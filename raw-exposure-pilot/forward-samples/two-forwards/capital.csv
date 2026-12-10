@@ -1,0 +1,4 @@
+id,category,amount,qualifies,evidence
+"EQ-01","COMMON_EQUITY","100","YES","Synthetic issued and paid-up ordinary shares; eligible terms and GL"
+"RES-01","ELIGIBLE_RESERVE","100","YES","Synthetic eligible retained reserves and GL"
+"GW-01","GOODWILL","5","YES","Synthetic goodwill fully deducted, no associated deferred tax liability"

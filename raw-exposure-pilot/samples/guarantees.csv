@@ -1,0 +1,2 @@
+id,facilityId,provider,amount,eligible,sameCurrency,matchedMaturity,proportional,evidence
+"G-01","NBFC-01","CENTRAL_GOVT","40","YES","YES","YES","YES","Synthetic legal review confirms ¶156 and ¶167–169 criteria."

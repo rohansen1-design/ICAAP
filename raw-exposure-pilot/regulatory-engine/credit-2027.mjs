@@ -1,0 +1,123 @@
+import {reportingRegime} from './rule-applicability.mjs';
+
+export const creditRule = {
+ id:'DOR.CRE.REC.5/21.06.201/2026-27', effective:'2027-04-01',
+ source:'https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13399'
+};
+
+const present = x => typeof x==='string' && x.trim()!=='';
+const money = x => (typeof x==='number'||present(x)) && Number.isFinite(Number(x)) && Number(x)>=0;
+const ratings = {AAA:[20,.05,30],AA:[20,.10,50],A:[50,.20,75],BBB:[75,.40,100],BB:[100,1,150],
+ B:[150,Infinity,150],C:[150,Infinity,150],D:[150,Infinity,150]};
+const bands = [[.5,20,30],[.6,25,35],[.8,30,45],[.9,40,60]];
+
+function weight(row, ask) {
+ if (row.classification==='HOUSING') {
+  const {originationValue,currentRealisableValue,purchasePrice,loanOrdinal,propertyEvidence}=row;
+  if (![originationValue,currentRealisableValue,purchasePrice].every(x=>money(x)&&Number(x)>0) ||
+      !Number.isInteger(loanOrdinal)||loanOrdinal<1||!present(propertyEvidence)||row.qualifyingPurchase!=='YES') {
+   return ask('housingEvidence','Provide the qualifying ready-built purchase, first sole lien, affordability and valuation evidence, and the banking-system loan ordinal including co-applicants.');
+  }
+  const propertyValue=Math.min(originationValue,currentRealisableValue,purchasePrice);
+  const loanAmount=Number(row.drawn)+Number(row.undrawn);
+  const ltv=loanAmount/propertyValue;
+  const band=bands.find(([limit])=>loanAmount<=limit*propertyValue);
+  if (!band) return ask('ltv','Resolve the housing exposure outside the supported LTV bands.');
+  return {riskWeight:band[loanOrdinal<=2?1:2]+(loanAmount>=3?5:0),
+   ltv,propertyValue,loanAmount,clause:'16(1), 16(2), 16(5), Tables 9–10'};
+ }
+ if (row.classification==='NBFC_CIC') return {riskWeight:100,clause:'12(3), note (d)'};
+ if (row.ratingStatus==='SINGLE_LONG_TERM') {
+  const rating=String(row.rating??'').replace(/[+-]$/,'');
+  const mapping=Object.hasOwn(ratings,rating)?ratings[rating]:null;
+  if (!mapping || !money(row.odrPct)||Number(row.odrPct)>100||!present(row.ratingEvidence)||
+      !present(row.odrEvidence)||row.ratingEligibility!=='VERIFIED') {
+   return ask('ratingEvidence','Provide the eligible solicited issue rating, evidence it is the only applicable rating, and the latest ECRA one-year ODR in percent.');
+  }
+  const [baseRiskWeight,threshold,higher]=mapping;
+  const odrPct=Number(row.odrPct);
+  return {riskWeight:odrPct>threshold?higher:baseRiskWeight,baseRiskWeight,odrPct,clause:'12(3), 27, Tables 20–21'};
+ }
+ if (row.ratingStatus!=='UNRATED') return ask('ratingStatus','Confirm whether the facility has one applicable domestic long-term issue rating or is unrated. Other rating cases require a separate rule.');
+ if (!['NEVER_RATED','WITHDRAWN'].includes(row.ratingHistory)||!present(row.historyEvidence)) {
+  return ask('ratingHistory','Was the facility previously rated and subsequently withdrawn? Supply the rating-history or withdrawal notice and reason.');
+ }
+ if (row.ratingHistory==='WITHDRAWN' && (!present(row.withdrawalReason)||row.withdrawalReview!=='CONFIRMED_UNRATED')) {
+  return ask('withdrawalReview','Provide the withdrawal reason and confirm whether any INC or other applicable rating still affects this exposure.');
+ }
+ if (row.ratingSubstitution!=='NONE_APPLICABLE'||!present(row.ratingEvidence)) {
+  return ask('ratingSubstitution','Check the issuer and other issue ratings, including adverse ratings, and document whether any applies.');
+ }
+ if (!money(row.systemExposure)||Number(row.systemExposure)<Number(row.drawn)||!present(row.systemEvidence)) {
+  return ask('systemExposure','Provide aggregate banking-system exposure to this borrower and its source evidence.');
+ }
+ return {riskWeight:Number(row.systemExposure)>500?150:100,systemExposure:Number(row.systemExposure),
+  ratingHistory:row.ratingHistory,clause:'12(3), notes (a)–(c), Chapter IV'};
+}
+
+export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],controls={}}) {
+ const questions=[], workings=[];
+ const ask=(field,question,id=null)=>{questions.push({field,question,id});};
+ if (reportingRegime(asOf).id!=='APRIL_2027') ask('asOf','Supply a valid April 2027 or later reporting date.');
+ if (!['SOLO','CONSOLIDATED'].includes(scope)||!facilities.length||!present(controls.evidence)||
+     controls.scope!==scope||controls.asOf!==asOf) ask('controls','Supply the nonempty dated source extract and independent controls for this perimeter.');
+ for (const field of ['drawn','undrawn']) {
+  const actual=facilities.reduce((sum,row)=>sum+Number(row[field]),0);
+  if (!money(controls[field])||Math.abs(actual-Number(controls[field]))>1e-7) {
+   ask(field,'Reconcile this extract amount to the independent source total.');
+  }
+ }
+ for (const cash of collateral) {
+  if (!present(cash.id)||collateral.filter(x=>x.id===cash.id).length!==1||
+      facilities.filter(x=>x.collateralId===cash.id).length!==1) {
+   ask('collateralLink','Link each cash deposit uniquely to one source exposure.',cash.id);
+  }
+ }
+ const ids=new Set();
+ for (const row of facilities) {
+  const question=(field,message)=>ask(field,message,row.id);
+  if (!present(row.id)||ids.has(row.id)||!present(row.borrowerId)||!present(row.source)||
+      row.currency!=='INR'||row.status!=='PERFORMING'||row.domesticScope!=='VERIFIED'||
+      !['CORPORATE','NBFC','NBFC_CIC','HOUSING'].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
+   question('facility','Provide a unique, evidenced domestic INR performing exposure in a supported class.');
+   continue;
+  }
+  ids.add(row.id);
+  if (Number(row.undrawn)>0 && (!['ORDINARY_UP_TO_ONE_YEAR','ORDINARY_OVER_ONE_YEAR','UNCONDITIONALLY_CANCELLABLE','CC_OD_LARGE_WORKING_CAPITAL'].includes(row.commitmentType)||
+      !present(row.commitmentEvidence))) {
+   question('commitment','Provide contractual evidence of the commitment and its cancellation terms.');
+   continue;
+  }
+  const mapped=weight(row,question);
+  if (!mapped) continue;
+  const transitional=asOf<'2030-04-01';
+  const factors={ORDINARY_UP_TO_ONE_YEAR:transitional?30:40,ORDINARY_OVER_ONE_YEAR:40,
+   UNCONDITIONALLY_CANCELLABLE:transitional?5:10,CC_OD_LARGE_WORKING_CAPITAL:20};
+  const ccf=Number(row.undrawn)>0?factors[row.commitmentType]:0;
+  const convertedUndrawn=Number(row.undrawn)*ccf/100;
+  const ead=Number(row.drawn)+convertedUndrawn;
+  let cashValue=0;
+  let cashEvidence=null;
+  if (present(row.collateralId)) {
+   const cash=collateral.find(x=>x.id===row.collateralId);
+   if (!cash||cash.type!=='OWN_CASH_DEPOSIT'||cash.currency!=='INR'||!money(cash.amount)||
+       cash.eligibility!=='VERIFIED_NO_MATURITY_MISMATCH'||!present(cash.evidence)||cash.asOf!==asOf) {
+    question('cashCollateral','Supply the dated own-bank INR deposit balance and evidence of enforceability, eligible allocation and no maturity mismatch.');
+    continue;
+   }
+   cashValue=Number(cash.amount);
+   cashEvidence=cash.evidence;
+  }
+  const netEad=Math.max(0,ead-cashValue);
+  const rwa=netEad*mapped.riskWeight/100;
+  if (![ead,rwa].every(Number.isFinite)) {
+   question('facility','Resolve numeric overflow in the exposure working.');
+   continue;
+  }
+  workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,...mapped,ccf,
+   ccfClause:'22, Table 19',convertedUndrawn,ead,cashValue,cashEvidence,crmClause:cashEvidence?'37(6)–(8)':null,netEad,rwa,evidence:{...row}});
+ }
+ const creditRwa=workings.reduce((sum,row)=>sum+row.rwa,0);
+ if (!Number.isFinite(creditRwa)) ask('controls','Resolve numeric overflow in total credit RWA.');
+ return {rule:creditRule,asOf,scope,questions,workings,creditRwa:questions.length?null:creditRwa};
+}

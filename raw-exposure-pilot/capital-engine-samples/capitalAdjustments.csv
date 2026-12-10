@@ -1,0 +1,4 @@
+id,kind,gross,dtl,dtlExtinguished,notAlreadyReflected,evidence
+"RC-GW","GOODWILL","5","0","","YES","Synthetic goodwill register"
+"RC-INT","INTANGIBLE","4","1","YES","YES","Synthetic intangible allocation and associated DTL memo"
+"RC-DTA","LOSS_DTA","2","0","","YES","Synthetic accumulated-loss DTA classification"
