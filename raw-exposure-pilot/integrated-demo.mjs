@@ -394,3 +394,27 @@ export function capitalLiquidityCase(){
  ];
  return d;
 }
+
+export function marginLookbackCase(){
+ const d=capitalLiquidityCase();
+ const dates=[];
+ for(let t=Date.parse(d.asOf)-86400000;dates.length<1000;t-=86400000){
+  const x=new Date(t);
+  if(![0,6].includes(x.getUTCDay()))dates.unshift(x.toISOString().slice(0,10));
+ }
+ d.marginLookbackHistory=dates.flatMap((date,i)=>{
+  const x=i<950?3:i<990?7:i<999?12:20;
+  return [{date,setId:'SET-01',netOutflow:String(x),source:'Synthetic current-book historical factor replay margin extract'},
+   {date,setId:'SET-03',netOutflow:'-2',source:'Synthetic coincident receipt on separate legally controlled set'}];
+ });
+ d.marginLookbackSets=[
+  {setId:'SET-01',signedTotal:'3258',evidence:'Independent synthetic signed total'},
+  {setId:'SET-03',signedTotal:'-2000',evidence:'Independent synthetic signed total'}
+ ];
+ d.marginLookbackControls={targetId:'LIQ-MARGIN',observationCount:'1000',windowStart:dates[0],windowEnd:dates.at(-1),currency:'INR',horizonDays:'1',
+  approval:'Synthetic approved independent portfolio historical simulation and legal netting scope; cross-set inflows excluded',
+  calendarEvidence:'Synthetic complete weekday observation calendar independently counted'};
+ const margin=d.liquidityPositions.find(x=>x.category==='MARGIN');
+ for(const k of ['marginBaseline','marginMedium','marginSevere'])delete margin[k];
+ return d;
+}

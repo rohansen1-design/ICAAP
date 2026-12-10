@@ -116,9 +116,13 @@ export function reportBody(pack){
  const mc=pack.marketConversion;
  const conversion='<h4>Market RWA conversion</h4>'+table(['Risk','Pilot RWA','Table 45 comparison','Basis'],
   [['Interest rate',mc.ir.rwa,mc.ir.rwa,mc.ir.reference],['FX',mc.fx.pilotRwa,mc.fx.table45Rwa,mc.fx.reference]]);
+ const ml=pack.marginLookback;
+ const margin=ml.active?'<h4>Derivative margin look-back</h4>'+
+ (ml.ready?'<p>'+escape(ml.method)+'</p>'+table(['Severity','Confidence %','Rank','Observation date','Cash outflow'],
+  ml.quantiles.map(x=>[x.name,x.confidencePct,x.rank,x.date,x.outflow])):'<p>Margin look-back withheld pending scope and historical data.</p>'):'';
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible+conversion,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr+equity+liquidity+actions];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible+conversion,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr+equity+margin+liquidity+actions];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+

@@ -95,3 +95,6 @@ The scoped INR liquidity ladder implements selected ¶65(2)–(6) timing, minimu
 
 ## Pilot 29 capital and liquidity management actions
 The synthetic combined scenario adds sequenced approved whole-lot sales and secured borrowing to the existing ¶65 cash ladder, including losses, accrual and derecognition of sold equity RWA. Interest-rate trading RWA now implements the ¶185 and ¶212 12.5 conversion. Paragraph 199 FX risk weight and its Table 45 comparison are disclosed as an outstanding interpretation. Non-pilot asset classes, incremental secured financing counterparty exposure and CVA methods remain open.
+
+## Pilot 30 derivative margin percentile stress
+The scoped ¶65(6) look-back module computes nearest-rank 95%, 99% and 99.9% margin outflows on aligned historically shocked netting-set cash flows for the current book. It reconciles distinct set-date observations and independently sourced signed controls, and drives the liquidity cash ladder and action bridge directly. Trade-level valuation, factor history construction and CSA call mechanics are supplied by the Treasury/CSA replay process.
