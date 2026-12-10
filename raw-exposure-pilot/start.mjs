@@ -17,8 +17,9 @@ files.set('/regulatory-engine/group-default-shock.mjs','regulatory-engine/group-
 files.set('/regulatory-engine/segment-default-shock.mjs','regulatory-engine/segment-default-shock.mjs');
 files.set('/regulatory-engine/fx-market-stress.mjs','regulatory-engine/fx-market-stress.mjs');
 files.set('/regulatory-engine/ir-market-stress.mjs','regulatory-engine/ir-market-stress.mjs');
-const origin='http://127.0.0.1:8816';
-const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v26/',import.meta.url)),origin);
+files.set('/regulatory-engine/equity-market.mjs','regulatory-engine/equity-market.mjs');
+const origin='http://127.0.0.1:8817';
+const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v27/',import.meta.url)),origin);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};
 createServer(async(req,res)=>{
  const path=(req.url||'/').split('?')[0],file=files.get(path);
@@ -29,4 +30,4 @@ createServer(async(req,res)=>{
   res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});
   res.end(req.method==='HEAD'?undefined:data);
  }catch{res.writeHead(500).end();}
-}).listen(8816,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8816/'));
+}).listen(8817,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8817/'));

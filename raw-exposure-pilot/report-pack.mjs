@@ -1,3 +1,4 @@
+import {equityShock} from './regulatory-engine/equity-market.mjs';
 import {calculateAnnexFx} from './regulatory-engine/fx-market-stress.mjs';
 import {calculateAnnexIr} from './regulatory-engine/ir-market-stress.mjs';
 import {calculateSingleNameShock} from './regulatory-engine/single-name-shock.mjs';
@@ -8,7 +9,7 @@ import {calculateIrrbb} from './irrbb.mjs';
 import {buildCoverage} from './coverage-register.mjs';
 import {runIntegrated} from './integrated.mjs';
 
-export const reportVersion='2.0-pilot.26';
+export const reportVersion='2.0-pilot.27';
 export const prompts={
  entity:'Legal entity, assessment scope and business profile',
  conclusion:'Management conclusion, capital target rationale and material uncertainties',
@@ -34,6 +35,7 @@ export function reportPack(input,narrative){
  const singleNameShock=calculateSingleNameShock(input,r);
  const annexFx=calculateAnnexFx(input,r);
  const annexIr=calculateAnnexIr(input,r,irrbb);
+ const equity=equityShock(input,r);
  const line=(id,label,value,source)=>mapped(id,label,value,source);
  const cash=i.cashAsset??0;
  const df18=(id,label,value,source)=>line('DF-18 '+id,label,l?value:null,source);
@@ -48,10 +50,12 @@ export function reportPack(input,narrative){
   line('DF-2 d','Operational capital charge',c?.opCharge,'Finance gross-income and BIA workings'),
   line('DF-2 e','Pilot total capital ratio (%)',c?.ratio,'Capital workings; pilot scope'),
   gap('DF-2 e scope','Consolidated group and significant subsidiary ratio applicability','Bank evidence required','Provide consolidation perimeter and subsidiary applicability.'),
-  gap('DF-2 b(ii), c(iii)','Securitisation and equity market risk','Scope or engine coverage required','Confirm applicability and calculate any applicable exposure.'),
+  gap('DF-2 b(ii)','Securitisation','Scope or engine coverage required','Confirm applicability and calculate any applicable exposure.'),
+  line('DF-2 c(iii)','Scoped trading equity capital charge',r.working.equity.active?r.working.equity.charge:null,'Trading equity inventory and Table 39'),
   line('DF-7 b(i)','Trading interest rate capital charge',c?.totalRwa>0?.09*(f.market?.rwa??i.market?.rwa??0):null,'Treasury duration ladder'),
   line('DF-7 b(iii)','Trading foreign exchange capital charge',c?r.fx.charge:null,'FX NOOP working'),
-  gap('DF-7 a, b(ii)','Trading book policy and equity position risk','Bank evidence or engine coverage required','Supply market risk policies and confirm equity position scope.'),
+  gap('DF-7 a','Trading book policy','Bank evidence required','Supply market risk policies and confirm the complete equity position scope.'),
+  line('DF-7 b(ii)','Scoped equity position risk charge',r.working.equity.active?r.working.equity.charge:null,'Trading equity inventory and Table 39'),
   gap('DF-8 a','Operational risk qualitative disclosure','Bank evidence required','Supply governance, policies, measurements and mitigation.'),
   ...(irrbb.active?[
    gap('DF-9 a','Banking-book rate risk qualitative disclosures','Bank evidence required','Provide policies, risk measurement cadence, behavioural treatment and production validation. Pilot assumptions appear in Section D.'),
@@ -108,10 +112,10 @@ export function reportPack(input,narrative){
   ['Aggregation and diversification','aggregation'],['Testing and adoption of the ICAAP','validation'],
   ['Use of the ICAAP within a bank','use']
  ].map(([title,key])=>({title,key,text:key?narrative[key]??'':''}));
- const calculationReady=r.readiness.disclosure&&(!irrbb.active||irrbb.ready)&&(!eligibleCapital.active||eligibleCapital.ready)&&(!npaShock.active||npaShock.ready)&&(!collateralShock.active||collateralShock.ready)&&(!ratingShock.active||ratingShock.ready)&&(!singleNameShock.active||singleNameShock.ready)&&(!annexFx.active||annexFx.ready)&&(!annexIr.active||annexIr.ready);
- return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,irrbb,eligibleCapital,npaShock,collateralShock,ratingShock,singleNameShock,annexFx,annexIr,
+ const calculationReady=r.readiness.disclosure&&(!irrbb.active||irrbb.ready)&&(!eligibleCapital.active||eligibleCapital.ready)&&(!npaShock.active||npaShock.ready)&&(!collateralShock.active||collateralShock.ready)&&(!ratingShock.active||ratingShock.ready)&&(!singleNameShock.active||singleNameShock.ready)&&(!annexFx.active||annexFx.ready)&&(!annexIr.active||annexIr.ready)&&(!equity.active||equity.ready);
+ return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,irrbb,eligibleCapital,npaShock,collateralShock,ratingShock,singleNameShock,annexFx,annexIr,equity,
   coverage:buildCoverage(sections,lines,calculationReady,r.details.rulebook),
-  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions,...npaShock.questions,...collateralShock.questions,...ratingShock.questions,...singleNameShock.questions,...annexFx.questions,...annexIr.questions],
+  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions,...npaShock.questions,...collateralShock.questions,...ratingShock.questions,...singleNameShock.questions,...annexFx.questions,...annexIr.questions,...equity.questions],
   calculationReady,regulatoryStatus:'Draft − regulatory coverage and Board approval pending',
   metrics:{tier1:c?.tier1??c?.cet1??null,totalCapital:c?.totalCapital??c?.cet1??null,cet1:c?.cet1??null,rwa:c?.totalRwa??null,capitalRatio:c?.ratio??null,leverageRatio:l?.ratio??null},
   projections:r.stress.map(p=>({year:p.year,capitalStack:p.capitalStack,baseRwa:p.baseRwa??p.rwa,stressRwa:p.rwa,baseCapital:p.baseCapital,stressCapital:p.stressedCapital,baseRatio:p.baseRatio,stressRatio:p.stressedRatio})),

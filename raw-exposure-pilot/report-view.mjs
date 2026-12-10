@@ -90,9 +90,16 @@ export function reportBody(pack){
    table(['Tenor (years)','Shock (bp)'],x.knots.map(y=>[y.tenor,y.bps]))+
    table(['Banking position','ΔEVE','ΔNII'],x.bankingRows.map(y=>[y.id,y.deltaEve,y.deltaNii]))+
    table(['Trading position','Opening proxy','Stressed proxy','Trading P&L'],x.trading.map(y=>[y.id,y.openingProxy,y.stressedProxy,y.pnl]))+'</details>').join(''):'<p>Interest-rate scenarios withheld pending scope or valuation evidence.</p>'):'';
+ const eq=pack.equity;
+ const equity=eq.active?'<h4>Annex IV equity-price stress</h4>'+
+ (eq.ready?'<p>'+escape(eq.method)+'</p>'+table(['Severity','Price decline %','Pre-tax loss','Stressed equity RWA','Total RWA','CET1','Capital ratio %'],
+  eq.scenarios.map(x=>[x.key,x.decline,x.loss,x.stressedEquityRwa,x.rwa,x.cet1,x.ratio]))+
+  eq.scenarios.map(x=>'<details><summary>'+escape(x.key)+' equity workings</summary>'+
+   table(['Position','Opening value','Stressed INR price','Stressed value','Loss'],x.working.map(y=>[y.id,y.openingValue,y.stressedPrice,y.stressedValue,y.loss]))+'</details>').join(''):
+  '<p>Equity stress withheld pending the required controls.</p>'):'';
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr+equity];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+

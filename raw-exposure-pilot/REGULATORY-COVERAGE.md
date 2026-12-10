@@ -86,3 +86,6 @@ Paragraph 63(10) is implemented for reconciled opening industry or sector concen
 
 ## Pilot 26 Annex IV FX and IR
 Scoped paragraph 64(1) spot and forward translation, actual/limit FX RWA and frozen-book reverse stress, and paragraph 64(2) INR banking-book EVE/NII and trading-leg sensitivity. Curve interpolation, cash-flow proxy, fixed credit and other risk parameters and calculation controls are explicit. Equity, liquidity and full trading-book revaluation remain outside scope.
+
+## Pilot 27 Annex IV trading equity
+The scoped equity position classes use ¶195–196 and ¶198 Table 39, with ¶212 Table 45 for equity RWA. The ¶64(3) shock reprices positions, flows the loss to CET1 and changes equity RWA. Liquidity and broader trading instruments remain open. Existing non-equity market risk charge conversions require separate review against Table 45 and risk-specific provisions.

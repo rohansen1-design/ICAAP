@@ -340,3 +340,15 @@ export function marketAnnexCase(){
   approval:'Synthetic approved INR curve anchors, fixed other curves and RWA, position-level contractual proxy and banking book EVE and NII'};
  return d;
 }
+
+export function equityAnnexCase(){
+ const d=eligibleCapitalCase();
+ const scope='LISTED_INR_NONFINANCIAL_NONAFFILIATE_HFT_LONG';
+ d.equityPositions=[
+  {id:'EQ-A',quantity:'1000000',inrPrice:'150',issuerOwnershipPct:'2',scope,specificFloorConfirmed:'YES',evidence:'Synthetic custody, exchange close and scope review'},
+  {id:'EQ-B',quantity:'500000',inrPrice:'100',issuerOwnershipPct:'1',scope,specificFloorConfirmed:'YES',evidence:'Synthetic custody, exchange close and scope review'}
+ ];
+ d.equityControls={fairValue:'20',controlEvidence:'Independent synthetic GL fair value and issuer scope control',approval:'Synthetic approved point-in-time valuation and capital sensitivity',severities:'BASELINE,MEDIUM,SEVERE'};
+ d.balance.glAssets=String(Number(d.balance.glAssets)+20);
+ return d;
+}

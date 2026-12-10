@@ -1,9 +1,10 @@
+import {assessEquity,equityFields} from './regulatory-engine/equity-market.mjs';
 import {assessEligibleCapital,projectEligibleCapital} from './regulatory-engine/eligible-capital.mjs';
 import {calculate,version} from './engine.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
 import {integrateIrs,irsFields} from './integrated-irs.mjs';
 import {integrateForwards,withForwardMarket,forwardFields} from './integrated-forward.mjs';
-export const integrationVersion='2.0-pilot.17';
+export const integrationVersion='2.0-pilot.27';
 const n=x=>x==null||String(x).trim()===''?NaN:Number(x);
 const positive=x=>Number.isFinite(n(x))&&n(x)>0;
 const nonnegative=x=>Number.isFinite(n(x))&&n(x)>=0;
@@ -12,6 +13,7 @@ const has=x=>typeof x==='string'&&x.trim()!=='';
 const near=(a,b)=>Math.abs(a-b)<1e-7;
 const sum=(rows,fn)=>rows.reduce((s,x)=>s+fn(x),0);
 export const integrationFields={
+ ...equityFields,
  ...irsFields,
  ...forwardFields,
  protection:['id','facilityId','amount','kind','currency','lienEnforceable','maturityMatched','evidence'],
@@ -104,6 +106,25 @@ export function runIntegrated(input){
     stressConservation:capitalConservation(rwa,stressedCapital)};
   });
  }
+ const equity=assessEquity(d);
+ working.equity=equity;
+ questions.push(...equity.questions);
+ if(equity.active){
+  if(equity.ready&&r.finance.totalRwa>0){
+   const total=r.finance.totalRwa+equity.rwa;
+   Object.assign(r.finance,{totalRwa:total,minimumCapital:total*.09,ratio:100*r.finance.cet1/total});
+   r.conservation=capitalConservation(total,r.finance.cet1);
+   r.projections=r.projections.map(p=>{
+    const rwa=p.rwa+equity.rwa,baseRwa=(p.baseRwa??p.rwa)+equity.rwa;
+    return {...p,rwa,baseRwa,baseRatio:100*p.baseCapital/baseRwa,stressedRatio:100*p.stressedCapital/rwa,
+     baseConservation:capitalConservation(baseRwa,p.baseCapital),stressConservation:capitalConservation(rwa,p.stressedCapital),
+     stressedHeadroomAt9:p.stressedCapital-.09*rwa};
+   });
+  }else{
+   Object.assign(r.finance,{totalRwa:null,minimumCapital:null,ratio:null});r.projections=[];r.conservation=null;
+  }
+  r.reverse=null;
+ }
  const creditRwa=r.creditRwa===null?null:r.creditRwa+defaultRwa+(irs.ccr?.postedReceivableRwa??0);
  const eligibleCapital=assessEligibleCapital(d,{totalRwa:capitalBlocked||cashBlocked||fxBlocked?null:r.finance.totalRwa,creditRwa});
  working.eligibleCapital=eligibleCapital;
@@ -147,13 +168,13 @@ export function runIntegrated(input){
  const grossCapitalAssets=eligibleCapital.active&&eligibleCapital.ready?sum(eligibleCapital.working.filter(x=>['GOODWILL','INTANGIBLE','LOSS_DTA'].includes(x.kind)),x=>x.gross):capital.deductions;
  const deductedAsset=eligibleCapital.ready?eligibleCapital.deducted:capital.deductions;
  const npaAssetReduction=sum(r.workings,w=>w.npa?w.npa.specific+w.npa.writeOff:0);
- const drawn=sum(d.facilities,f=>n(f.drawn))-npaAssetReduction, totalGL=drawn+grossCapitalAssets+n(b.otherAssets)+derivativeGl+cashAsset+postedReceivable;
+ const drawn=sum(d.facilities,f=>n(f.drawn))-npaAssetReduction, totalGL=drawn+grossCapitalAssets+n(b.otherAssets)+derivativeGl+cashAsset+postedReceivable+(equity.value??0);
  if(!nonnegative(b.glAssets)||!near(totalGL,n(b.glAssets)))askLev('glAssets','Reconcile total GL assets to the drawn balances, goodwill and any derivative carrying amount. FX assets already linked to facilities must not be counted twice.');
  const obs=r.workings.map(w=>({facility:w.id,undrawn:n(w.inputs.undrawn),riskCcf:w.ccf,leverageCcf:Math.max(10,w.ccf),equivalent:n(w.inputs.undrawn)*Math.max(10,w.ccf)/100}));
- const leverageInputBlocked=(eligibleCapital.active&&!eligibleCapital.ready)||!irs.ready||!fwd.ready||irs.ccr?.leverageReady===false||r.creditRwa===null||fxBlocked||capitalBlocked||!r.workings.length;
+ const leverageInputBlocked=!equity.ready||(eligibleCapital.active&&!eligibleCapital.ready)||!irs.ready||!fwd.ready||irs.ccr?.leverageReady===false||r.creditRwa===null||fxBlocked||capitalBlocked||!r.workings.length;
  const obsExposure=sum(obs,x=>x.equivalent);
  const derivativeExposure=(irs.leverageExposure??0)+(fwd.leverageExposure??0);
- const onBalance=drawn+cashAsset+grossCapitalAssets-deductedAsset;
+ const onBalance=drawn+cashAsset+(equity.value??0)+grossCapitalAssets-deductedAsset;
  const denominator=onBalance+obsExposure+derivativeExposure;
  const tier1=r.finance.tier1??r.finance.cet1;
  const leverage=!leverageChecks.length&&!leverageInputBlocked&&denominator>0?{tier1,glAssets:totalGL,deductedAsset,npaAssetReduction,onBalance,cashAsset,postedReceivable,postedDeduction:postedReceivable,obs,obsExposure,derivativeGl,derivativeExposure,denominator,ratio:tier1/denominator*100,minimum:3.5,reference:'¶262, ¶264–267, ¶269: 10% OBS floor; eligible cash variation margin treatment per ¶267(5)'}:null;
@@ -162,7 +183,7 @@ export function runIntegrated(input){
  readiness.disclosure=readiness.capital&&readiness.leverage&&readiness.stress&&!questions.length;
  const disclosure=readiness.disclosure?{
   status:'Synthetic draft extract; not a full Annex III return',asOf:d.asOf,rulebook:r.rulebook,
-  creditRwa:r.creditRwa,...(r.workings.some(w=>w.npa)?{npaRwa:sum(r.workings,w=>w.npa?w.after:0)}:{}),fxRwa:r.market.rwa,derivativeDefaultRwa:defaultRwa,cvaRwa,irsMarketRwa:irs.market?.rwa??0,...(fwd.active?{forwardDefaultRwa:fwd.defaultRwa,forwardLeverageExposure:fwd.leverageExposure,combinedInterestRateRwa:market.rwa,fxForwardPnl:fwd.fxPnl,stressedFxRwa:fwd.stressedFx.rwa}:{} ),derivativeLeverageExposure:derivativeExposure,derivativeMode:irs.ccr?.set?.mode??(irs.active?'GROSS':'NONE'),derivativeRC:(irs.ccr?.set?.rc??irs.ccr?.working[0]?.rc??0)+sum(fwd.details??[],x=>x.row.rc),derivativePFE:(irs.ccr?.set?.pfe??irs.ccr?.working[0]?.pfe??0)+sum(fwd.details??[],x=>x.row.pfe),eligibleVariationMargin:cashAsset,postedVariationMargin:postedReceivable,postedReceivableRwa:irs.ccr?.postedReceivableRwa??0,operationalRwa:r.finance.opRwa,totalRwa:r.finance.totalRwa,
+  creditRwa:r.creditRwa,...(equity.active?{equityRwa:equity.rwa,equityCharge:equity.charge}:{}),...(r.workings.some(w=>w.npa)?{npaRwa:sum(r.workings,w=>w.npa?w.after:0)}:{}),fxRwa:r.market.rwa,derivativeDefaultRwa:defaultRwa,cvaRwa,irsMarketRwa:irs.market?.rwa??0,...(fwd.active?{forwardDefaultRwa:fwd.defaultRwa,forwardLeverageExposure:fwd.leverageExposure,combinedInterestRateRwa:market.rwa,fxForwardPnl:fwd.fxPnl,stressedFxRwa:fwd.stressedFx.rwa}:{} ),derivativeLeverageExposure:derivativeExposure,derivativeMode:irs.ccr?.set?.mode??(irs.active?'GROSS':'NONE'),derivativeRC:(irs.ccr?.set?.rc??irs.ccr?.working[0]?.rc??0)+sum(fwd.details??[],x=>x.row.rc),derivativePFE:(irs.ccr?.set?.pfe??irs.ccr?.working[0]?.pfe??0)+sum(fwd.details??[],x=>x.row.pfe),eligibleVariationMargin:cashAsset,postedVariationMargin:postedReceivable,postedReceivableRwa:irs.ccr?.postedReceivableRwa??0,operationalRwa:r.finance.opRwa,totalRwa:r.finance.totalRwa,
   cet1:r.finance.cet1,tier1,totalCapital:r.finance.totalCapital??r.finance.cet1,totalRatio:r.finance.ratio,
   leverageExposure:denominator,leverageRatio:leverage.ratio,stressFinalYear:r.projections.at(-1)
  }:null;
