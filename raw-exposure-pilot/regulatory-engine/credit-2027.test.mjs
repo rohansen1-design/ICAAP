@@ -46,3 +46,21 @@ test('checks banking-system threshold, ODR threshold and transitional CCF bounda
  input.controls.asOf=input.collateral[0].asOf=input.asOf='2030-04-01';
  assert.equal(calculateCredit2027(input).workings[3].ccf,10);
 });
+
+test('same-category property pool reconciles gross LTV and converted EAD',()=>{
+ const property=(id,value)=>({propertyId:id,finishedPropertyType:'RESIDENTIAL',propertyPurpose:'EXISTING_PROPERTY',
+ qualifyingProperty:'YES',propertyEvidence:'synthetic',originationValue:value,currentRealisableValue:value,
+ periodicDebtService:10,propertyCashFlows:0,repaymentEvidence:'synthetic'});
+ const row={id:'POOL',borrowerId:'B',source:'synthetic',currency:'INR',status:'PERFORMING',domesticScope:'VERIFIED',
+ classification:'MIXED_PROPERTY',drawn:40,undrawn:20,commitmentType:'ORDINARY_OVER_ONE_YEAR',commitmentEvidence:'synthetic',
+ economicActivityEvidence:'synthetic',mixedPropertyEvidence:'synthetic',propertyItems:[property('P1',60),property('P2',40)]};
+ const asOf='2027-04-01',scope='SOLO';
+ const input={asOf,scope,facilities:[row],controls:{asOf,scope,evidence:'synthetic',drawn:40,undrawn:20}};
+ const run=calculateCredit2027(input,'OTHER_PROPERTY');
+ assert.deepEqual(run.questions,[]);
+ near(run.creditRwa,12);
+ near(run.workings[0].ead,48);
+ for(const p of run.workings[0].mixedPropertyWorking.parts)near(p.propertyWorking.ltv,.6);
+ row.propertyItems[1].propertyId='P1';
+ assert.equal(calculateCredit2027(input,'OTHER_PROPERTY').creditRwa,null);
+});

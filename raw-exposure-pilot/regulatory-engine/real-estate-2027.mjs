@@ -134,11 +134,11 @@ export function otherPropertyWeight(row,ask,counterpartyWeight,retail){
 
 export function mixedPropertyWeight(row,ask,counterpartyWeight,ccf=0,sharedGross=null){
  const items=row.propertyItems;
- if(!Array.isArray(items)||items.length<2||new Set(items.map(x=>x.finishedPropertyType)).size!==2||
+ if(!Array.isArray(items)||items.length<2||
     !items.every(x=>['RESIDENTIAL','COMMERCIAL'].includes(x.finishedPropertyType)&&present(x.propertyId))||
     new Set(items.map(x=>x.propertyId)).size!==items.length||!present(row.mixedPropertyEvidence)||
     !amount(row.undrawn)||!amount(ccf)||ccf>100||row.guaranteeId||row.collateralId||row.financialCollateralId)
-  return ask('mixedProperty','Supply uniquely identified residential and commercial finished properties, allocation evidence and an evidenced exposure without additional protection.');
+  return ask('mixedProperty','Supply uniquely identified finished residential or commercial properties, allocation evidence and an evidenced exposure without additional protection.');
  const values=items.map(x=>{
   const v=[x.originationValue,x.currentRealisableValue,...(x.propertyPurpose==='PURCHASE'?[x.purchasePrice]:[])];
   return v.every(y=>amount(y)&&Number(y)>0)?Math.min(...v.map(Number)):NaN;
