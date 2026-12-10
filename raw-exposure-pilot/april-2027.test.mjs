@@ -73,7 +73,7 @@ test('reconciles CCR add-ons for a jointly netted FX forward and IRS, with and w
  const run=calculateApril(data);
  const addOn=4+.5*(1-Math.exp(-.05))/.05;
  assert.ok(Math.abs(run.ccr.rwa-2.1*(1+addOn*.3))<1e-9);
- assert.ok(Math.abs(run.bridge.coveredSubtotal-703.49-run.ccr.rwa)<1e-9);
+ assert.ok(Math.abs(run.bridge.coveredSubtotal-703.49-run.ccr.rwa-run.cva.result.rwa)<1e-9);
  data.ccrSets[0].marginMode='UNMARGINED_NO_COLLATERAL';
  assert.ok(Math.abs(calculateApril(data).ccr.rwa-2.1*(3+addOn))<1e-9);
 });
@@ -91,5 +91,26 @@ test('withholds CCR for missing valuation, legal opinion or margin and preserves
   assert.equal(run.bridge.coveredSubtotal,null);
   assert.equal(run.fx.result.capitalCharge,.72);
   assert.ok(run.ccr.questions.some(q=>q.field===field));
+ }
+});
+
+test('reduced BA-CVA uses CCR exposure, the one-year floor and the supervisory CVA weight',()=>{
+ const data=aprilDemo();
+ const run=calculateApril(data);
+ const expected=.65*.12*(run.ccr.workings[0].ead/1.4)*(1-Math.exp(-.05))/.05*12.5;
+ assert.ok(Math.abs(run.cva.result.rwa-expected)<1e-10);
+ assert.equal(run.cva.sets[0].ead,run.ccr.workings[0].ead);
+ assert.equal(run.cva.sets[0].maturity,1);
+ assert.equal(run.bridge.totalRwa,null);
+ for(const [change,field] of [
+  [x=>delete x.cvaCounterparties[0].issuerEvidence,'cvaCounterparty'],
+  [x=>delete x.cvaMaturity[0].evidence,'cvaMaturity'],
+  [x=>delete x.ccrTrades[0].valuationEvidence,'ccr']
+ ]){
+  const edited=aprilDemo();change(edited);
+  const result=calculateApril(edited);
+  assert.equal(result.cva.result,null);
+  assert.equal(result.bridge.coveredSubtotal,null);
+  assert.ok(result.cva.questions.some(q=>q.field===field));
  }
 });

@@ -1,3 +1,4 @@
+import {calculateCva,cvaFields} from './regulatory-engine/cva-2027.mjs';
 import {calculateCcr,ccrFields} from './regulatory-engine/ccr-2027.mjs';
 import {calculateOperationalRisk,financeFields} from './regulatory-engine/op-risk-2027.mjs';
 import {calculateCredit2027} from './regulatory-engine/credit-2027.mjs';
@@ -6,6 +7,7 @@ import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
 export const inputs = {
  ...ccrFields,
+ ...cvaFields,
  facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
@@ -16,7 +18,7 @@ export const inputs = {
  opControls:'standaloneBucket1 noScopeAdjustments evidence',
  options:'id currency quoteCurrency direction side style quantity strike maturity evidence hedgeStatus marketValueInrCrore valuationDate valuationEvidence hedgeId hedgeEvidence forwardRate forwardDate forwardEvidence forwardUnavailable'
 };
-export const single = new Set(['creditControls','fxControls','opControls','ccrControls']);
+export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls']);
 
 export function aprilDemo() {
  const {controls,...credit}=creditPortfolio();
@@ -34,7 +36,13 @@ export function aprilDemo() {
   {id:'IRS-1',setId:'SET-1',product:'FIXED_FLOAT_IR_SWAP',asOf,start:asOf,maturity:'2028-03-31',
    notional:100,mtm:1,valuationEvidence:'Synthetic swap valuation',termsEvidence:'Synthetic swap confirmation'}
  ];
- return {...credit,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:1,cutoffEvidence:'Treasury cutoff',
+ const cvaControls={asOf,scope,method:'REDUCED_BA_CVA',perimeterEvidence:'Synthetic covered inventory control',
+  methodEvidence:'Synthetic reduced BA-CVA decision'};
+ const cvaCounterparties=[{borrowerId:'NBFC-A',sector:'FINANCIAL',issuerCreditQuality:'NR',
+  issuerEvidence:'Synthetic issuer ratings search',sectorEvidence:'Synthetic sector policy and mapping'}];
+ const cvaMaturity=ccrTrades.map(t=>({tradeId:t.id,method:'FINAL_MATURITY_FALLBACK',floorTreatment:'STANDARD_ONE_YEAR',
+  evidence:'Synthetic final payment date, schedule fallback and floor review'}));
+ return {...credit,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:1,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'}],
   opControls:{standaloneBucket1:'YES',noScopeAdjustments:'YES',evidence:'Synthetic scope and group review'},
@@ -76,13 +84,23 @@ export function calculateAprilV3(data) {
  return {credit,fx,operational,bridge};
 }
 
-export function calculateApril(data) {
+export function calculateAprilV4(data) {
  const {credit,fx,operational,bridge}=calculateAprilV3(data);
  const ccr=calculateCcr(data,credit);
  bridge.pending=bridge.pending.filter(item=>item!=='Counterparty credit risk');
  bridge.rows.push({id:'ccr',label:'Covered counterparty credit RWA',rwa:ccr.rwa,rule:ccr.rule.source});
  bridge.coveredSubtotal=bridge.coveredSubtotal===null||ccr.rwa===null?null:bridge.coveredSubtotal+ccr.rwa;
  return {credit,fx,operational,ccr,bridge};
+}
+
+export function calculateApril(data) {
+ const {credit,fx,operational,ccr,bridge}=calculateAprilV4(data);
+ const cva=calculateCva(data,ccr);
+ bridge.pending=bridge.pending.filter(item=>item!=='CVA');
+ bridge.rows.push({id:'cva',label:'Covered CVA risk RWA',rwa:cva.result?.rwa??null,
+  capitalCharge:cva.result?.capitalCharge??null,multiplier:12.5,rule:cva.rule.source});
+ bridge.coveredSubtotal=bridge.coveredSubtotal===null||!cva.result?null:bridge.coveredSubtotal+cva.result.rwa;
+ return {credit,fx,operational,ccr,cva,bridge};
 }
 
 export function csvTemplate(group,data) {
