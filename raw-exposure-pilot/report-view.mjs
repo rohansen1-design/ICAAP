@@ -74,9 +74,25 @@ export function reportBody(pack){
    table(['Facility','Borrower','Segment','Gross','Provision','Net exposure','Borrower provision %','Opening RW %','Stressed RW %','Opening RWA','Stressed RWA'],
     x.facilityWork.map(w=>[w.id,w.borrower,w.segmentId,w.gross,w.provision,w.netExposure,w.provisionPct,w.openingRw,w.stressedRw,w.openingRwa,w.stressedRwa]))+'</details>').join(''):
   '<p>Selected concentration shocks withheld pending evidence or a supported default treatment.</p>'):'';
+ const ax=pack.annexFx,ar=pack.annexIr;
+ const annexFx=ax.active?'<h4>Annex IV foreign exchange and reverse stress</h4>'+
+ (ax.ready?'<p>'+escape(ax.method)+'</p>'+table(['Scenario','Shock %','FX P&L','Actual NOOP','FX RWA','Tier 1 ratio %','Total capital ratio %'],
+  ax.scenarios.map(x=>[x.key,x.shockPct,x.pnl,x.actual,x.fxRwa,x.tier1Ratio,x.totalRatio]))+
+  (ax.reverse?table(['Reverse stress status','Approved max depreciation %','Threshold %','Depreciation at breach %','Tier 1 ratio at range end %'],
+   [[ax.reverse.status,ax.reverse.maxDepreciationPct,ax.reverse.thresholdPct,ax.reverse.result?.shockPct,ax.reverse.endRatio]]):'')+
+  [...ax.scenarios,...(ax.reverse?.result?[{...ax.reverse.result,key:'60-day reverse stress'}]:[])].map(x=>'<details><summary>'+escape(x.key)+' FX workings</summary>'+
+   table(['Currency','Opening spot','Forward PV','Stressed net','Spot P&L','Forward P&L'],x.currencies.map(y=>[y.currency,y.openingSpot,y.openingForward,y.stressedNet,y.spotPnl,y.forwardPnl]))+
+   table(['Trade','Opening MTM','Stressed MTM','P&L'],x.trades.map(y=>[y.id,y.openingMtm,y.stressedMtm,y.pnl]))+'</details>').join(''):'<p>FX scenarios withheld pending scope or valuation evidence.</p>'):'';
+ const annexIr=ar.active?'<h4>Annex IV interest-rate stress</h4>'+
+ (ar.ready?'<p>'+escape(ar.method)+'</p>'+table(['Scenario','Banking ΔEVE','Banking ΔNII','Trading P&L','Trading-only capital ratio %'],
+  ar.scenarios.map(x=>[x.key,x.deltaEve,x.deltaNii,x.pnl,x.tradingOnlyCapitalRatio]))+
+  ar.scenarios.map(x=>'<details><summary>'+escape(x.key)+' rate workings</summary>'+
+   table(['Tenor (years)','Shock (bp)'],x.knots.map(y=>[y.tenor,y.bps]))+
+   table(['Banking position','ΔEVE','ΔNII'],x.bankingRows.map(y=>[y.id,y.deltaEve,y.deltaNii]))+
+   table(['Trading position','Opening proxy','Stressed proxy','Trading P&L'],x.trading.map(y=>[y.id,y.openingProxy,y.stressedProxy,y.pnl]))+'</details>').join(''):'<p>Interest-rate scenarios withheld pending scope or valuation evidence.</p>'):'';
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade+defaults];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+

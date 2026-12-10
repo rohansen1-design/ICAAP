@@ -1,0 +1,2 @@
+directions,severities,reverse,maxDepreciationPct,approval
+"DEPRECIATION,APPRECIATION","BASELINE,MEDIUM,SEVERE","YES","1000","Synthetic approved uniform FX shocks at constant yields and 3% Tier 1 / RWA reverse test on a frozen 60-day book"

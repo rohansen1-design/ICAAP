@@ -328,3 +328,15 @@ export function segmentDefaultCase(){
   approval:'Synthetic approved whole-borrower sector classification, gross concentration exposure basis and cutoff tie priority'};
  return d;
 }
+
+export function marketAnnexCase(){
+ const d=eligibleCapitalCase();
+ // A reconciled EUR liability makes depreciation adverse in the synthetic reverse case.
+ d.positions.find(x=>x.currency==='EUR').openingMillions='5';
+ d.controls.fxLiabilityTotal='53.4';
+ d.annexFxControls={directions:'DEPRECIATION,APPRECIATION',severities:'BASELINE,MEDIUM,SEVERE',reverse:'YES',maxDepreciationPct:'1000',
+  approval:'Synthetic approved uniform FX shocks at constant yields and 3% Tier 1 / RWA reverse test on a frozen 60-day book'};
+ d.annexIrControls={shapes:'PARALLEL_UP,PARALLEL_DOWN,STEEPEN,INVERT',parallelSeverities:'BASELINE,MEDIUM,SEVERE',curveConvention:'LINEAR_FLAT_ENDS',
+  approval:'Synthetic approved INR curve anchors, fixed other curves and RWA, position-level contractual proxy and banking book EVE and NII'};
+ return d;
+}

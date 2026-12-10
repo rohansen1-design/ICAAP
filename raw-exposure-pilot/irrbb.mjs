@@ -8,15 +8,16 @@ const has=x=>typeof x==='string'&&x.trim()!=='';
 const sum=(a,fn)=>a.reduce((s,x)=>s+fn(x),0);
 const near=(a,b)=>Math.abs(a-b)<1e-7;
 
-function project(row,base,shock){
+export function projectIrrbb(row,base,shock){
+ const shift=typeof shock==='function'?shock:()=>shock;
  const principal=n(row.principal),maturity=n(row.maturityYears);
  const sign=row.side==='ASSET'?1:-1, coupon=n(row.couponPct)/100;
  const reset=row.rateType==='FIXED'?Infinity:n(row.firstResetYears);
  const cashflows=Array.from({length:maturity},(_,i)=>{
   const year=i+1, fraction=Math.min(1,Math.max(0,year-reset));
-  const interest=sign*principal*(coupon+shock*fraction);
+  const interest=sign*principal*(coupon+(fraction?shift(reset):0)*fraction);
   const redemption=year===maturity?principal*sign:0;
-  return {year,interest,redemption,pv:(interest+redemption)/(1+base+shock)**year};
+  return {year,interest,redemption,pv:(interest+redemption)/(1+base+shift(year))**year};
  });
  return {id:row.id,nii:cashflows[0].interest,eve:sum(cashflows,x=>x.pv),cashflows};
 }
@@ -59,7 +60,7 @@ export function calculateIrrbb(input){
    ask('irrbbCurves',i,'ledgerEvidence','Reconcile '+ccy+' asset and liability principals separately to independent ALM or GL controls.');
   if(questions.length!==start||questions.length)continue;
   const scenario=shock=>{
-   const working=positions.map(row=>project(row,base,shock));
+   const working=positions.map(row=>projectIrrbb(row,base,shock));
    return {shockBps:shock*10000,nii:sum(working,x=>x.nii),eve:sum(working,x=>x.eve),working};
   };
   const baseCase=scenario(0);

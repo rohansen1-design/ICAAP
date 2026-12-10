@@ -83,3 +83,6 @@ Paragraph 63(9) is mapped to reconciled opening group exposures, ranked members 
 
 ## Pilot 25 Annex IV Shock 9
 Paragraph 63(10) is implemented for reconciled opening industry or sector concentrations and scoped defaults on financed unsecured INR corporate claims. It uses the approved whole-borrower segment assignment and gross exposure ranking from the concentration model. Broader exposure treatments, allocated multi-segment borrowers and other Annex IV risk families remain open.
+
+## Pilot 26 Annex IV FX and IR
+Scoped paragraph 64(1) spot and forward translation, actual/limit FX RWA and frozen-book reverse stress, and paragraph 64(2) INR banking-book EVE/NII and trading-leg sensitivity. Curve interpolation, cash-flow proxy, fixed credit and other risk parameters and calculation controls are explicit. Equity, liquidity and full trading-book revaluation remain outside scope.
