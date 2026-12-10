@@ -1,11 +1,11 @@
-import {npaFields,npaGroups,evaluateNpa} from './regulatory-engine/npa.mjs';
+import {npaFields,specialNpaFields,npaGroups,evaluateNpa} from './regulatory-engine/npa.mjs';
 import {derivativeFields,ccrMarket} from './ccr.mjs';
 import {fxFields,fxMarket} from './fx.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
-export const version='2.0-pilot.16';
+export const version='2.0-pilot.17';
 export const rulebook='RBI/DOR/2025-26/151, supplied edition updated 2026-10-07';
 export const fields={
- facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','classEvidence','reitOverseasBranch','reitCapitalMarket','guaranteeId',...npaFields],
+ facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','classEvidence','reitOverseasBranch','reitCapitalMarket','guaranteeId',...npaFields,...specialNpaFields],
  guarantees:['id','facilityId','provider','amount','eligible','sameCurrency','matchedMaturity','proportional','evidence'],
  treasury:fxFields,
  derivatives:derivativeFields,
@@ -47,12 +47,15 @@ export function calculate(snapshot, integratedCash=false){
   if(!Object.hasOwn(ccf,f.commitment)||(number(f.undrawn)>0&&f.commitment==='none'))ask('commitment','Identify the contractual commitment type, including remaining drawable amount and original maturity where applicable.');
   if(number(f.undrawn)>0&&!present(f.commitmentEvidence))ask('commitmentEvidence','Document contractual category, original maturity and actual drawable amount. For cash credit/overdraft, confirm any large working-capital rule before selecting a category.');
   if(norm(f.status)==='NPA'){
-   const npa=evaluateNpa(f,npaTotals.get(f.borrower),ask);
-   const blocked=issues.length>before,rwa=blocked?null:npa.ead*npa.rw/100;
-   workings.push({id,borrower:f.borrower,ead:blocked?null:npa.ead,rw:blocked?null:npa.rw,ccf:0,cashCover:0,covered:0,guarantorRW:0,reference:npa.reference,
+   if(present(f.npaCollateralId)&&facilities.filter(x=>x.npaCollateralId===f.npaCollateralId).length!==1)
+    ask('npaCollateralId','Allocate the physical collateral ID exclusively to one NPA facility.');
+   const npa=evaluateNpa(integratedCash?f:{...f,cashEvidence:undefined},npaTotals.get(f.borrower),ask,asOf);
+   const blocked=issues.length>before,rwa=blocked?null:npa.riskExposure*npa.rw/100;
+   workings.push({id,borrower:f.borrower,ead:blocked?null:npa.ead,rw:blocked?null:npa.rw,ccf:0,cashCover:blocked?0:npa.cashCover,covered:0,guarantorRW:0,reference:npa.reference,
     steps:['Gross exposure, provisions and partial write-offs: '+npa.gross+', '+npa.specific+', '+npa.writeOff,
-     'Provision ratio '+npa.provisionPct+'% on denominator '+npa.provisionBasis+' crore'],
-    inputs:f,before:rwa,after:rwa,blocked,npa:blocked?null:npa});
+     'Provision ratio '+npa.provisionPct+'% on denominator '+npa.provisionBasis+' crore',
+     'Eligible cash relief '+npa.cashCover+' crore; special collateral value '+npa.specialValue+' crore; special 100% treatment applied: '+npa.specialApplied],
+    inputs:f,before:blocked?null:npa.ead*npa.rw/100,after:rwa,blocked,npa:blocked?null:npa});
    continue;
   }
   let rw,ltv,ref,steps=[];

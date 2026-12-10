@@ -63,12 +63,12 @@ MD-61,110,Risk-weighted assets,Risk and Treasury,Partial pilot,engine.mjs,Select
 MD-61A,111,Risk-weighted assets,Risk and Treasury,Partial pilot,engine.mjs,Pilot REIT treatment; validate cross-referenced perimeter.
 MD-61B,111,Risk-weighted assets,Risk and Treasury,Partial pilot,engine.mjs,Pilot REIT overseas branch treatment; validate cross-referenced perimeter.
 MD-62,111,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-63,111,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-64,111,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-65,111,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-66,112,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-67,112,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-68,112,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
+MD-63,111,Risk-weighted assets,Risk and Treasury,Partial pilot,regulatory-engine/npa.mjs,"Verify other financial collateral, combined collateral, full disclosure and Annex IV stress scope."
+MD-64,111,Risk-weighted assets,Risk and Treasury,Partial pilot,regulatory-engine/npa.mjs,"Verify other financial collateral, combined collateral, full disclosure and Annex IV stress scope."
+MD-65,111,Risk-weighted assets,Risk and Treasury,Partial pilot,regulatory-engine/npa.mjs,"Verify other financial collateral, combined collateral, full disclosure and Annex IV stress scope."
+MD-66,112,Risk-weighted assets,Risk and Treasury,Partial pilot,regulatory-engine/npa.mjs,"Verify other financial collateral, combined collateral, full disclosure and Annex IV stress scope."
+MD-67,112,Risk-weighted assets,Risk and Treasury,Partial pilot,regulatory-engine/npa.mjs,"Verify other financial collateral, combined collateral, full disclosure and Annex IV stress scope."
+MD-68,112,Risk-weighted assets,Risk and Treasury,Partial pilot,regulatory-engine/npa.mjs,"Verify other financial collateral, combined collateral, full disclosure and Annex IV stress scope."
 MD-69,112,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-70,112,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-71,113,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."

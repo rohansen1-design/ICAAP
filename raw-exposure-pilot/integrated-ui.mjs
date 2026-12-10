@@ -1,11 +1,11 @@
-import {npaFields} from './regulatory-engine/npa.mjs';
+import {npaFields,specialNpaFields} from './regulatory-engine/npa.mjs';
 import {capitalFields} from './regulatory-engine/eligible-capital.mjs';
 import {irrbbFields} from './irrbb.mjs';
 import {prompts,reportPack,newReview,submitReview,decideReview,verifySubmission} from './report-pack.mjs';
 import {example,reportBody,exportHtml} from './report-view.mjs';
 import {fields} from './engine.mjs';
 import {runIntegrated,integrationFields} from './integrated.mjs';
-import {integratedDerivativeCase,twoSwapCase,multiSetCase,forwardCase,irrbbCase,eligibleCapitalCase,npaCase} from './integrated-demo.mjs';
+import {integratedDerivativeCase,twoSwapCase,multiSetCase,forwardCase,irrbbCase,eligibleCapitalCase,npaCase,npaCollateralCase} from './integrated-demo.mjs';
 const $=id=>document.getElementById(id);
 const enc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=x=>typeof x==='number'?Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:4}):'—':x??'—';
@@ -16,8 +16,8 @@ const groups={
  plan:fields.plan,controls:Object.keys(integratedDerivativeCase.controls),...integrationFields,...irrbbFields,...capitalFields
 };
 const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls',derivatives:'Open OTC trade and valuation',irsTerms:'Swap terms and curve',netting:'Legal netting opinion',margin:'Margin statement',irsScenario:'Interest-rate stress approval',secondIrsTerms:'Second swap terms and curve',nettingSet:'Two-trade legal netting review',marginSet:'Netting set margin and settlement',marginSets:'Set margin statements',nettingSets:'Legal set register',marginLedger:'Finance margin accounting',portfolioTerms:'Swap confirmations and curves',forwards:'Open USD/INR forward trades',forwardControls:'Independent forward controls',forwardCurve:'FX forward discount curves',fxScenario:'Approved currency shock',bankingBook:'IRRBB banking-book positions',irrbbCurves:'IRRBB curves and GL controls',irrbbPolicy:'IRRBB policy evidence',capitalInstruments:'Capital instrument and provision register',capitalAdjustments:'Regulatory deduction register',capitalControls:'Independent regulatory capital controls'};
-let d=npaCase(),sourceFiles={},changes=[],result,tab='inputs';
-const reviewKey='icaap-report-pilot-16';
+let d=npaCollateralCase(),sourceFiles={},changes=[],result,tab='inputs';
+const reviewKey='icaap-report-pilot-17';
 let review=newReview(),narrative={},role='Maker',busy=false;
 try{
  const saved=JSON.parse(localStorage.getItem(reviewKey));
@@ -103,8 +103,8 @@ function render(){
  table(['Counterparty','Combined CVA EAD','Effective maturity','Weighted discounted exposure'],fwd.combined.counterparties.map(x=>[x.borrower,x.exposure,x.maturity,x.weighted]))+'<p>'+enc(fwd.reference)+'</p>'):
  fwd.active?card('Open USD/INR forwards','Forward and aggregate outputs withheld. See Questions.'):'';
  const npaRows=result.details.workings.filter(w=>w.npa);
- const npaCard=npaRows.length?card('Non-performing exposures',table(['Facility','Gross','Specific provision','Partial write-off','Provision ratio %','Net exposure','Risk weight %','RWA','Rule'],
-  npaRows.map(w=>[w.id,w.npa.gross,w.npa.specific,w.npa.writeOff,w.npa.provisionPct,w.ead,w.rw,w.after,w.reference]))):'';
+ const npaCard=npaRows.length?card('Non-performing exposures',table(['Facility','Gross','Specific provision','Partial write-off','Borrower or mortgage provision ratio %','Facility provision ratio %','Net before CRM','Eligible cash','Special collateral value','Net after CRM','Risk weight %','RWA','Rule'],
+  npaRows.map(w=>[w.id,w.npa.gross,w.npa.specific,w.npa.writeOff,w.npa.provisionPct,w.npa.facilityProvisionPct,w.ead,w.npa.cashCover,w.npa.specialValue,w.npa.riskExposure,w.rw,w.after,w.reference]))):'';
  const state=Object.entries(result.readiness).map(([k,v])=>[k,v?'Ready':'Withheld']);
  $('results').innerHTML=card('Output status',table(['Module','Status'],state))+
  card('Capital workings',table(['Source line','Class','Amount','Sign','Rule'],result.working.capital.map(x=>[x.id,x.category,Number(x.amount),x.sign,x.reference]))+
@@ -137,11 +137,12 @@ document.addEventListener('change',async e=>{
  if(x.dataset.file&&x.files[0]){
   const g=x.dataset.file,f=x.files[0];if(f.size>2e6)throw Error('The synthetic workbench supports files up to 2 MB.');
   const raw=await f.text();if(!editable())return;const all=parse(raw.replace(/^\uFEFF/,'')),head=all.shift();const expected=groups[g];
-  const legacyNpa=g==='facilities'&&head?.join(',')===expected.filter(k=>!npaFields.includes(k)).join(',');
+  const legacyNpa=g==='facilities'&&head?.join(',')===expected.filter(k=>!npaFields.includes(k)&&!specialNpaFields.includes(k)).join(',');
+  const legacyCollateral=g==='facilities'&&head?.join(',')===expected.filter(k=>!specialNpaFields.includes(k)).join(',');
   const legacyPlan=g==='plan'&&head?.join(',')===expected.slice(0,-1).join(',');
   const legacyFinance=g==='finance'&&!d.finance.forwardScope&&head?.join(',')===expected.slice(0,-1).join(',');
   const legacyBalance=g==='balance'&&!d.nettingSet&&head?.join(',')===expected.slice(0,-2).join(',');
-  if(!head||(!legacyNpa&&!legacyPlan&&!legacyFinance&&!legacyBalance&&head.join(',')!==expected.join(','))||!all.length||all.length>500||all.some(r=>r.length!==head.length))throw Error('Use the exact template headers and 1–500 valid rows.');
+  if(!head||(!legacyNpa&&!legacyCollateral&&!legacyPlan&&!legacyFinance&&!legacyBalance&&head.join(',')!==expected.join(','))||!all.length||all.length>500||all.some(r=>r.length!==head.length))throw Error('Use the exact template headers and 1–500 valid rows.');
   if(!Array.isArray(d[g])&&all.length!==1)throw Error('This extract requires one row.');
   const rows=all.map(r=>Object.fromEntries(head.map((k,i)=>[k,r[i].trim()])));
   sourceFiles[g]={name:f.name,raw};d[g]=Array.isArray(d[g])?rows:rows[0];persist();render();$('message').textContent='Imported '+f.name+'.';
@@ -151,7 +152,7 @@ document.addEventListener('change',async e=>{
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.tab){tab=b.dataset.tab;for(const x of document.querySelectorAll('nav button'))x.classList.toggle('active',x===b);render();}
- if(b.id==='reset'&&editable()){const mode=$('case-mode').value;d=mode==='NPA'?npaCase():mode==='CAPITAL'?eligibleCapitalCase():mode==='IRRBB'?irrbbCase():mode==='FX_TWO'?forwardCase(2):mode==='FX_ONE'?forwardCase(1):mode==='PORTFOLIO'?multiSetCase():mode==='SINGLE'?structuredClone(integratedDerivativeCase):twoSwapCase(mode);sourceFiles={};changes=[];persist();render();$('message').textContent='Synthetic case restored.';}
+ if(b.id==='reset'&&editable()){const mode=$('case-mode').value;d=mode==='NPA_COLLATERAL'?npaCollateralCase():mode==='NPA'?npaCase():mode==='CAPITAL'?eligibleCapitalCase():mode==='IRRBB'?irrbbCase():mode==='FX_TWO'?forwardCase(2):mode==='FX_ONE'?forwardCase(1):mode==='PORTFOLIO'?multiSetCase():mode==='SINGLE'?structuredClone(integratedDerivativeCase):twoSwapCase(mode);sourceFiles={};changes=[];persist();render();$('message').textContent='Synthetic case restored.';}
  if(b.dataset.csv)save(b.dataset.csv+'.csv',csv(b.dataset.csv));
  if(b.id==='disclosure'&&result.disclosure)save('ICAAP_Synthetic_Disclosure.csv','Measure,Value\r\n'+disclosureRows(result).map(r=>r.map(quote).join(',')).join('\r\n'));
  if(b.id==='load-narrative'&&editable()){

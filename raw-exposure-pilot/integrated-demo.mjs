@@ -155,3 +155,22 @@ export function npaCase(){
  d.plan.existingNpaApproval='Synthetic scenario freezes existing NPA provisions and applies incremental defaults to performing loans only.';
  return d;
 }
+
+export function npaCollateralCase(){
+ const d=npaCase(),cash=d.facilities.find(x=>x.id==='NPA-01');
+ cash.npaBasis='ELIGIBLE_CASH';
+ d.protection.push({id:'NPA-DEPOSIT',facilityId:cash.id,amount:'6',kind:'OWN_BANK_CASH_DEPOSIT',currency:'INR',lienEnforceable:'YES',maturityMatched:'YES',evidence:'Synthetic exclusive own-bank cash lien'});
+ d.balance.protectionControl=String(Number(d.balance.protectionControl)+6);
+ const common={class:'CORPORATE',status:'NPA',currency:'INR',drawn:'20',undrawn:'0',commitment:'none',specificProvision:'3',partialWriteOff:'0',
+  npaGrossControl:'20',npaProvisionControl:'3',npaBasis:'SPECIAL_FULL_COLLATERAL',npaEvidence:'Synthetic classification supported by gross control and borrower evidence',
+  npaTitleEvidence:'Synthetic enforceable title and appropriation rights'};
+ d.facilities.push(
+  {...common,id:'NPA-LAND',borrower:'Synthetic land borrower',npaCollateralId:'LAND-01',npaCollateralKind:'LAND_BUILDING',npaCollateralValue:'22',
+   npaValuationDate:'2023-10-07',npaExpertValuer:'YES',npaValuationEvidence:'Synthetic dated expert market valuation'},
+  {...common,id:'NPA-PLANT',borrower:'Synthetic plant borrower',npaCollateralId:'PLANT-01',npaCollateralKind:'PLANT_MACHINERY',npaCollateralValue:'24',
+   npaAuditedBookValue:'21',npaAuditDate:'2025-04-07',npaWorkingCondition:'YES',npaValuationEvidence:'Synthetic audited depreciated value and inspection'}
+ );
+ d.controls.drawn=String(Number(d.controls.drawn)+40);
+ d.balance.glAssets=String(Number(d.balance.glAssets)+34);
+ return d;
+}

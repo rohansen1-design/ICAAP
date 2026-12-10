@@ -3,7 +3,7 @@ import {calculate,version} from './engine.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
 import {integrateIrs,irsFields} from './integrated-irs.mjs';
 import {integrateForwards,withForwardMarket,forwardFields} from './integrated-forward.mjs';
-export const integrationVersion='2.0-pilot.16';
+export const integrationVersion='2.0-pilot.17';
 const n=x=>x==null||String(x).trim()===''?NaN:Number(x);
 const positive=x=>Number.isFinite(n(x))&&n(x)>0;
 const nonnegative=x=>Number.isFinite(n(x))&&n(x)>=0;
@@ -45,7 +45,7 @@ export function runIntegrated(input){
  for(const [i,p] of (d.protection||[]).entries()){
   const candidates=d.facilities.filter(f=>f.id===p.facilityId);
   const f=candidates[0];
-  if(candidates.length!==1||cashMap.has(p.facilityId)||f?.guaranteeId)ask('protection',i,'facilityId','Link one deposit to one drawn facility with no competing guarantee or other collateral.','Credit RWA');
+  if(candidates.length!==1||cashMap.has(p.facilityId)||f?.guaranteeId||d.facilities.some(x=>x.npaCollateralId===p.id))ask('protection',i,'facilityId','Link one deposit to one drawn facility with no competing guarantee or other collateral.','Credit RWA');
   if(p.kind!=='OWN_BANK_CASH_DEPOSIT'||!positive(p.amount)||p.currency!=='INR'||f?.currency!=='INR'||!yes(p.lienEnforceable)||!yes(p.maturityMatched)||!has(p.evidence)||n(f?.undrawn)!==0)ask('protection',i,'evidence','Provide the qualifying INR own-bank deposit, specific enforceable lien, matched maturity, value and evidence. Other forms or undrawn claims are outside scope.','Credit RWA');
   cashMap.set(p.facilityId,{...p,recognised:Math.min(n(f?.drawn),n(p.amount)),reference:'¶156, ¶160–162 and Table 27: eligible same-currency cash, zero haircut'});
  }

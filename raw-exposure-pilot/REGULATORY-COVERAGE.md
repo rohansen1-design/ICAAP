@@ -59,3 +59,6 @@ The optional expanded capital register supplies opening capital, Tier 1 and adju
 
 ## Pilot 16 funded NPAs
 The supplied October edition ¶63–65 and ¶68 are mapped for domestic funded unsecured NPAs and qualifying residential mortgages. Borrower aggregation, facility net exposure, gross and provision controls, leverage carrying amount bridge and stress scope are traceable. ¶65 eligible secured-portion calculations, ¶66–67 special collateral and full DF-3 schedules remain open.
+
+## Pilot 17 NPA collateral
+The October edition's ¶63–67 and ¶160–162 now support eligible own-bank cash and the limited full-coverage physical collateral route. Gross coverage, facility-level threshold, borrower provision band, valuation ageing, title and audited valuation cap are traceable. Leverage uses the net carrying amount before collateral. Multiple or combined assets and additional financial collateral require separate implementation.
