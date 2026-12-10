@@ -314,3 +314,17 @@ export function groupDefaultCase(){
  d.groupDefaultControls={severities:'BASELINE,MEDIUM,SEVERE',groupCount:'2',approval:'Synthetic authorised group ranking, company-member tie priorities and pre-tax defaults'};
  return d;
 }
+
+export function segmentDefaultCase(){
+ const d=groupDefaultCase();
+ delete d.groupMembers;delete d.groupExposureControls;delete d.groupDefaultControls;
+ const segments={'LARGEST-A':'SECTOR-A','LARGEST-G':'SECTOR-A','LARGEST-B':'SECTOR-B',
+  'LARGEST-C':'SECTOR-C','LARGEST-D':'SECTOR-D','LARGEST-E':'SECTOR-E','LARGEST-F':'SECTOR-F'};
+ const evidence='Synthetic approved borrower segment assignment or scope exclusion';
+ d.defaultSegmentMembers=d.singleNameBorrowers.map(({borrower})=>({borrower,segmentId:segments[borrower]??'OUT_OF_SCOPE',evidence}));
+ d.defaultSegmentExposures=[['SECTOR-A',140,2],['SECTOR-B',100,1],['SECTOR-C',90,1],['SECTOR-D',90,1],['SECTOR-E',90,1],['SECTOR-F',50,1]]
+  .map(([segmentId,openingExposure,borrowerCount],i)=>({segmentId,openingExposure:String(openingExposure),borrowerCount:String(borrowerCount),tiePriority:String(i+1),evidence:'Synthetic independent segment exposure control'}));
+ d.segmentDefaultControls={dimension:'SECTOR',severities:'BASELINE,MEDIUM,SEVERE',segmentCount:'6',
+  approval:'Synthetic approved whole-borrower sector classification, gross concentration exposure basis and cutoff tie priority'};
+ return d;
+}

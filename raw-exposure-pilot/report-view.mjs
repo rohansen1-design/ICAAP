@@ -63,15 +63,16 @@ export function reportBody(pack){
    table(['Counterparty','Opening CVA weight','Stressed CVA weight','CVA exposure','Stressed discounted weighted exposure'],x.cvaBridge.map(y=>[y.borrower,y.openingWeight,y.stressedWeight,y.exposure,y.weighted]))+'</details>').join(''):
   '<p>Shock 6 withheld pending evidence or a supported downgrade treatment.</p>'):'';
  const nameShock=pack.singleNameShock;
- const defaults=nameShock.active?'<h4>Annex IV Shocks 7 and 8 · borrower and group concentration</h4>'+
- (nameShock.ready?'<p>'+escape(nameShock.method)+'</p>'+table(['Severity','Group','Selected borrowers','Default provisions','Credit RWA change','Total RWA','Stressed CET1','Capital ratio %'],
-  nameShock.scenarios.map(x=>[x.key,x.groupId,x.borrowers.map(y=>y.borrower).join(', '),x.loss,x.delta,x.rwa,x.cet1,x.capitalRatio]))+
+ const defaults=nameShock.active?'<h4>Annex IV Shocks 7–9 · concentration defaults</h4>'+
+ (nameShock.ready?'<p>'+escape(nameShock.method)+'</p>'+table(['Severity','Group or sectors','Selected borrowers','Default provisions','Credit RWA change','Total RWA','Stressed CET1','Capital ratio %'],
+  nameShock.scenarios.map(x=>[x.key,x.groupId??x.segments.map(y=>y.id).join(', '),x.borrowers.map(y=>y.borrower).join(', '),x.loss,x.delta,x.rwa,x.cet1,x.capitalRatio]))+
   (nameShock.groupRanking.length?table(['Group','Gross exposure','Members','Tie priority'],nameShock.groupRanking.map(x=>[x.id,x.exposure,x.memberCount,x.priority])):'')+
+  (nameShock.segmentRanking.length?table(['Industry or sector','Gross exposure','Borrowers','Tie priority'],nameShock.segmentRanking.map(x=>[x.id,x.exposure,x.borrowerCount,x.priority])):'')+
   '<details><summary>Opening ranking and tie controls</summary>'+table(['Borrower','Drawn','Gross undrawn','Gross derivative exposure','Ranking exposure','Tie priority'],
    nameShock.ranking.map(x=>[x.borrower,x.loan,x.undrawn,x.treasury,x.exposure,x.priority]))+'</details>'+
   nameShock.scenarios.map(x=>'<details><summary>'+escape(x.key)+' borrower and facility workings</summary>'+
-   table(['Facility','Borrower','Gross','Provision','Net exposure','Borrower provision %','Opening RW %','Stressed RW %','Opening RWA','Stressed RWA'],
-    x.facilityWork.map(w=>[w.id,w.borrower,w.gross,w.provision,w.netExposure,w.provisionPct,w.openingRw,w.stressedRw,w.openingRwa,w.stressedRwa]))+'</details>').join(''):
+   table(['Facility','Borrower','Segment','Gross','Provision','Net exposure','Borrower provision %','Opening RW %','Stressed RW %','Opening RWA','Stressed RWA'],
+    x.facilityWork.map(w=>[w.id,w.borrower,w.segmentId,w.gross,w.provision,w.netExposure,w.provisionPct,w.openingRw,w.stressedRw,w.openingRwa,w.stressedRwa]))+'</details>').join(''):
   '<p>Selected concentration shocks withheld pending evidence or a supported default treatment.</p>'):'';
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],

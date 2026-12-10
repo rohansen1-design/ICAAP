@@ -80,3 +80,6 @@ Paragraph 63(8) is implemented for default of the largest individual borrowers i
 
 ## Pilot 24 Annex IV Shock 8
 Paragraph 63(9) is mapped to reconciled opening group exposures, ranked members and scoped standalone losses on funded unsecured INR corporate claims. Group and member ties require evidence of approved priority where selection changes. Shock 7 and Shock 8 run independently. The largest-industry and sector default requirements in Shock 9 remain open.
+
+## Pilot 25 Annex IV Shock 9
+Paragraph 63(10) is implemented for reconciled opening industry or sector concentrations and scoped defaults on financed unsecured INR corporate claims. It uses the approved whole-borrower segment assignment and gross exposure ranking from the concentration model. Broader exposure treatments, allocated multi-segment borrowers and other Annex IV risk families remain open.
