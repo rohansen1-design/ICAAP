@@ -12,11 +12,11 @@ test('one original input snapshot computes all supported outcomes',()=>{
  assert.deepEqual(d,integratedCase);
  near(r.working.positions[0].closingMillions,2);
  near(r.creditRwa,702.88);near(r.fx.rwa,10);near(r.capital.cet1,195);
- near(r.capital.totalRwa,702.88+10+6.35/.09);
+ near(r.capital.totalRwa,702.88+10+6.35*12.5);
  near(r.leverage.denominator,555.8-5+2);
  near(r.leverage.ratio,195/552.8*100);
- near(r.stress[2].stressedRatio,20.03315153187152);
- near(r.disclosure.totalRatio,195/(702.88+10+6.35/.09)*100);
+ near(r.stress[2].stressedRatio,19.83238179280432);
+ near(r.disclosure.totalRatio,195/(702.88+10+6.35*12.5)*100);
 });
 test('missing lien or deposit control blocks capital and dependent outputs, not leverage',()=>{
  for(const change of [d=>d.protection[0].evidence='',d=>d.balance.protectionControl='']){
@@ -120,7 +120,7 @@ test('two-swap gross, netted and margined runs reconcile all four outputs',()=>{
   near(set.rc,rc);near(set.pfe,pfe);near(set.collateral,margin);near(set.eadDefault,defaultEad);
   near(x.ccr.defaultRwa,.3*defaultEad);
   near(x.ccr.cvaCharge,2.33*.007*(rc+pfe-margin)*(1-Math.exp(-.05*(1096/365)))/.05);
-  near(r.disclosure.totalRwa,702.88+10+6.35/.09+x.market.rwa+x.ccr.defaultRwa+x.ccr.cvaRwa);
+  near(r.disclosure.totalRwa,702.88+10+6.35*12.5+x.market.rwa+x.ccr.defaultRwa+x.ccr.cvaRwa);
   near(r.leverage.derivativeExposure,derivativeLeverage);
   near(r.leverage.denominator,totalLeverage);
   near(r.leverage.cashAsset,margin);
@@ -181,7 +181,7 @@ test('six-swap results reconcile against independent trade-to-bank benchmark',()
  near(market.rwa,calc(.06).rwa);near(stressed.rwa,calc(.04).rwa);
  near(r.stress[0].derivativePnl,calc(.04).pnlValue-calc(.06).pnlValue);
  near(r.stress[1].derivativePnl,0);
- near(r.disclosure.totalRwa,707.88+10+6.35/.09+.6036+ccr.cvaRwa+market.rwa+.5);
+ near(r.disclosure.totalRwa,707.88+10+6.35*12.5+.6036+ccr.cvaRwa+market.rwa+.5);
  near(r.leverage.denominator,570.7-5-3.1-1+2+(.512+1+.36));
  near(r.disclosure.leverageExposure,r.leverage.denominator);
  near(r.disclosure.stressFinalYear.stressedRatio,100*r.stress.at(-1).stressedCapital/r.stress.at(-1).rwa);
@@ -236,7 +236,7 @@ test('one and two FX forwards reconcile from both legs to bank-wide outcomes',()
   const pnl=.84+(1.5-short)*8.4/1.04**t/10+(inrReceive-124)*(1/1.04**t-1/1.06**t)/10;
   near(r.stress[0].fxPnl,pnl);near(r.stress[1].fxPnl,0);
   near(r.disclosure.stressedFxRwa,r.fx.rwa*1.1);
-  near(r.disclosure.totalRwa,707.88+6.35/.09+r.fx.rwa+.6036+.5+f.defaultRwa+f.combined.cvaRwa+f.market.rwa);
+  near(r.disclosure.totalRwa,707.88+6.35*12.5+r.fx.rwa+.6036+.5+f.defaultRwa+f.combined.cvaRwa+f.market.rwa);
   near(r.disclosure.stressFinalYear.stressedRatio,100*r.stress.at(-1).stressedCapital/r.stress.at(-1).rwa);
  }
 });

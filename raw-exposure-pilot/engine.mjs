@@ -1,7 +1,7 @@
 import {derivativeFields,ccrMarket} from './ccr.mjs';
 import {fxFields,fxMarket} from './fx.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
-export const version='2.0-pilot.4';
+export const version='2.0-pilot.13';
 export const rulebook='RBI/DOR/2025-26/151, supplied edition updated 2026-10-07';
 export const fields={
  facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','classEvidence','reitOverseasBranch','reitCapitalMarket','guaranteeId'],
@@ -125,7 +125,8 @@ export function calculate(snapshot, integratedCash=false){
  const cet1=number(finance.paidUp)+number(finance.eligibleReserves)-number(finance.deductions);
  const creditReady=creditInputsReady;
  const creditRwa=creditReady?workings.reduce((s,x)=>s+x.after,0):null;
- const opRwa=opCharge/.09;
+ // RBI 151MD ¶219 converts the BIA capital charge to notional RWA.
+ const opRwa=opCharge*12.5;
  const totalRwa=creditReady&&!issues.length?creditRwa+opRwa+market.rwa:null;
  if(totalRwa===0)rules('Finance','income1','Total RWA must be positive for capital ratios.');
  if(!present(plan.approval))rules('Plan','approval','Provide approval reference for the scenario and business plan.','Assumption');

@@ -46,7 +46,7 @@ test('missing curve, unreconciled controls and unsupported behaviour withhold IR
   const p=reportPack(input,example);
   assert.equal(p.irrbb.ready,false);assert.equal(p.calculationReady,false);
   assert.equal(p.lines.find(x=>x.id==='DF-9 b').status,'Withheld');
-  near(p.metrics.rwa,805.4278795208007);
+  near(p.metrics.rwa,814.2473239652452);
   await assert.rejects(submitReview(newReview(),'Maker',{input,narrative:example},'Attempt'),/Resolve calculation/);
  }
 });

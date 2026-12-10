@@ -2,7 +2,7 @@ import {calculate,version} from './engine.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
 import {integrateIrs,irsFields} from './integrated-irs.mjs';
 import {integrateForwards,withForwardMarket,forwardFields} from './integrated-forward.mjs';
-export const integrationVersion='2.0-pilot.9';
+export const integrationVersion='2.0-pilot.13';
 const n=x=>x==null||String(x).trim()===''?NaN:Number(x);
 const positive=x=>Number.isFinite(n(x))&&n(x)>0;
 const nonnegative=x=>Number.isFinite(n(x))&&n(x)>=0;

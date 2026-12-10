@@ -10,10 +10,10 @@ test('demo reconciles and computes independently known capital and stress values
  near(r.workings[1].ltv,80);near(r.workings[1].after,.28);
  near(r.workings[2].ead,52);near(r.workings[2].after,15.6);
  near(r.creditRwa,705.88);near(r.finance.cet1,195);near(r.finance.opCharge,6.35);
- near(r.finance.opRwa,6.35/.09);near(r.finance.totalRwa,(705.88+6.35/.09));
+ near(r.finance.opRwa,6.35*12.5);near(r.finance.totalRwa,(705.88+6.35*12.5));
  near(r.risk[0].baseLoss,16.72);near(r.risk[0].weakLoss,17.68);near(r.addOn,.96);
  near(r.projections[0].netResidualInStress,0);near(r.projections[0].stressedCapital,195+13.5-19.5808*1.04);
- near(r.reverse.lossCapacity,195-.09*(705.88+6.35/.09));
+ near(r.reverse.lossCapacity,195-.09*(705.88+6.35*12.5));
 });
 test('asks rating history even when the high aggregate determines weight',()=>{
  const d=copy();d.facilities[0].wasRated='';const r=calculate(d);
@@ -39,7 +39,7 @@ test('ineligible or mismatched CRM is not recognised',()=>{
  assert.equal(r.workings[0].blocked,true);assert.equal(r.creditRwa,null);
 });
 test('missing plan does not suppress reconciled Pillar 1; unsupported treasury suppresses aggregate',()=>{
- let d=copy();d.plan={};let r=calculate(d);near(r.finance.totalRwa,(705.88+6.35/.09));assert.equal(r.complete,false);assert.equal(r.projections.length,0);
+ let d=copy();d.plan={};let r=calculate(d);near(r.finance.totalRwa,(705.88+6.35*12.5));assert.equal(r.complete,false);assert.equal(r.projections.length,0);
  d=copy();d.finance.treasuryScope='ACTIVE';r=calculate(d);near(r.creditRwa,705.88);assert.equal(r.finance.totalRwa,null);
 });
 test('missing amounts, blank ratings and reconciliation breaks are unresolved',()=>{
