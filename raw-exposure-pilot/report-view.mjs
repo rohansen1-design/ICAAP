@@ -125,9 +125,14 @@ export function reportBody(pack){
   table(['Trade','Opening MTM','Stressed MTM','P&L'],[...x.swaps,...x.forwards].map(y=>[y.id,y.opening,y.stressed,y.pnl]))+
   table(['Netting set','Trades','Stressed MTM','Opening collateral','Target collateral','Signed cash outflow'],
    x.calls.map(y=>[y.id,y.tradeIds.join(', '),y.mtm,y.openingCollateral,y.target,y.netOutflow]))+'</details>').join(''):'<p>Margin look-back withheld pending scope and historical data.</p>'):'';
+ const ra=pack.regulatoryApplicability;
+ const rules='<h4>FX and CVA reporting-date review</h4><p>'+escape(ra.regime.reason)+'</p>'+
+ table(['Risk','Charge','Pilot RWA','Same-charge comparison RWA','RWA difference','Basis','Review status','Evidence'],
+  ra.cases.map(x=>[x.label,x.charge,x.pilotRwa,x.comparisonRwa,x.difference,x.basis,x.status,x.evidence]))+
+ table(['Topic','Effective from','RBI source'],ra.changes.map(x=>[x.area,x.date,x.title+' · '+x.source]));
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible+conversion,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr+equity+margin+liquidity+actions];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible+conversion+rules,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr+equity+margin+liquidity+actions];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+

@@ -1,3 +1,4 @@
+import {assessRuleApplicability} from './regulatory-engine/rule-applicability.mjs';
 import {calculateMarginReplay} from './regulatory-engine/margin-replay.mjs';
 import {calculateMarginLookback} from './regulatory-engine/margin-lookback.mjs';
 import {calculateCapitalLiquidity} from './regulatory-engine/capital-liquidity.mjs';
@@ -13,7 +14,7 @@ import {calculateIrrbb} from './irrbb.mjs';
 import {buildCoverage} from './coverage-register.mjs';
 import {runIntegrated} from './integrated.mjs';
 
-export const reportVersion='2.0-pilot.31';
+export const reportVersion='2.0-pilot.32';
 export const prompts={
  entity:'Legal entity, assessment scope and business profile',
  conclusion:'Management conclusion, capital target rationale and material uncertainties',
@@ -123,6 +124,7 @@ export function reportPack(input,narrative){
  return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,irrbb,eligibleCapital,npaShock,collateralShock,ratingShock,singleNameShock,annexFx,annexIr,equity,liquidity,capitalLiquidity,marginLookback,
   coverage:buildCoverage(sections,lines,calculationReady,r.details.rulebook),
   missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions,...npaShock.questions,...collateralShock.questions,...ratingShock.questions,...singleNameShock.questions,...annexFx.questions,...annexIr.questions,...equity.questions,...liquidity.questions,...capitalLiquidity.questions,...marginLookback.questions],
+  regulatoryApplicability:assessRuleApplicability(input,r),
   marketConversion:{
    ir:{rwa:f.market?.rwa??i.market?.rwa??null,multiplier:12.5,reference:'¶185 and ¶212 Table 45'},
    fx:{pilotRwa:r.fx.rwa,charge:r.fx.charge,table45Rwa:Number.isFinite(r.fx.charge)?12.5*r.fx.charge:null,

@@ -69,3 +69,38 @@ test('replay rejects a modified snapshot and report HTML escapes Maker text',asy
  current.payload.snapshot.input.controls.drawn='5';
  await assert.rejects(verifySubmission(current),/integrity/);
 });
+
+test('FX and CVA show original and comparison RWA and preserve Maker evidence on replay',async()=>{
+ const e=evidence();
+ const before=reportPack(e.input,e.narrative);
+ const [fx,cva]=before.regulatoryApplicability.cases;
+ near(fx.charge/0.09,fx.pilotRwa);
+ near(cva.charge/0.09,cva.pilotRwa);
+ for(const row of [fx,cva]){
+  near(row.charge*12.5,row.comparisonRwa);
+  near(row.comparisonRwa-row.pilotRwa,row.difference);
+  assert.equal(row.status,'Regulatory validation open');
+ }
+ e.input.regulatoryReview={fxDisposition:'PARA_199_PILOT',fxEvidence:'Treasury memo FX-01',cvaDisposition:'LEGACY_9_PCT_PILOT',cvaEvidence:'  '};
+ const submitted=await submitReview(newReview(),'Maker',e,'Validate arithmetic on pilot only');
+ const approved=await decideReview(submitted,'Approver','Approve','Pilot demonstration');
+ const replay=await verifySubmission(approved.submissions[0]);
+ assert.equal(replay.regulatoryApplicability.cases[0].status,'Pilot basis evidence recorded');
+ assert.equal(replay.regulatoryApplicability.cases[0].evidence,'Treasury memo FX-01');
+ assert.equal(replay.regulatoryApplicability.cases[1].status,'Regulatory validation open');
+ near(replay.metrics.rwa,before.metrics.rwa);
+ assert.match(exportHtml(replay,approved.status,approved.events),/Treasury memo FX-01/);
+});
+
+test('reporting dates outside the validated pilot withhold capital, stress and disclosure outputs',()=>{
+ const {input,narrative}=evidence();
+ for(const [asOf,id] of [['2027-03-31','LEGACY_UNVERIFIED_DATE'],['2027-04-01','APRIL_2027'],['2027-04-02','APRIL_2027'],['2027-02-30','INVALID']]){
+  const pack=reportPack({...input,asOf},narrative);
+  assert.equal(pack.regulatoryApplicability.regime.id,id);
+  assert.equal(pack.calculationReady,false);
+  assert.equal(pack.metrics.rwa,null);
+  assert.equal(pack.metrics.leverageRatio,null);
+  assert.equal(pack.projections.length,0);
+  assert.ok(pack.regulatoryApplicability.cases.every(row=>row.pilotRwa===null));
+ }
+});

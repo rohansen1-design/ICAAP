@@ -1,8 +1,9 @@
+import {reportingRegime} from './regulatory-engine/rule-applicability.mjs';
 import {npaFields,specialNpaFields,npaGroups,evaluateNpa} from './regulatory-engine/npa.mjs';
 import {derivativeFields,ccrMarket} from './ccr.mjs';
 import {fxFields,fxMarket} from './fx.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
-export const version='2.0-pilot.17';
+export const version='2.0-pilot.32';
 export const rulebook='RBI/DOR/2025-26/151, supplied edition updated 2026-10-07';
 export const fields={
  facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','classEvidence','reitOverseasBranch','reitCapitalMarket','guaranteeId',...npaFields,...specialNpaFields],
@@ -26,7 +27,8 @@ export function calculate(snapshot, integratedCash=false){
  const issues=[], workings=[], summaries=[];
  const rules=(id,field,question,kind='Rule evidence',blocking=true)=>issues.push({id,field,question,kind,blocking});
  const {facilities=[],guarantees=[],finance={},plan={},controls={},asOf}=snapshot;
- if(!validDate(asOf)||asOf!=='2026-10-07')rules('Assessment','asOf','Select 2026-10-07. This pilot is pinned to the supplied edition on that date; other dates require a verified rule set.');
+ const regime=reportingRegime(asOf);
+ if(!regime.supported)rules('Assessment','asOf',regime.reason);
  if(!facilities.length)rules('Reconciliation','facilities','Upload facility records.');
  for(const key of ['drawn','undrawn','guaranteeAmount']){
   const actual=key==='guaranteeAmount'?guarantees.reduce((s,r)=>s+number(r.amount),0):facilities.reduce((s,r)=>s+number(r[key]),0);

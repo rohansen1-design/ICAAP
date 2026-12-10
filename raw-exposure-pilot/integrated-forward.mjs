@@ -35,7 +35,7 @@ function creditPortfolio(irs,forwards){
   return {...g,maturity,discount,weighted:g.weight*maturity*g.exposure*discount};
  });
  const cvaCharge=2.33*Math.sqrt(.25*sum(counterparties,x=>x.weighted)**2+.75*sum(counterparties,x=>x.weighted**2));
- return {counterparties,cvaRwa:cvaCharge/.09};
+ return {counterparties,cvaCharge,cvaRwa:cvaCharge/.09};
 }
 
 function fxPositions(spotPositions,rows,rate,limit){

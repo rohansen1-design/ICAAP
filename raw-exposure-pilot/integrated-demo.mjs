@@ -421,6 +421,7 @@ export function marginLookbackCase(){
 
 export function marginReplayCase(){
  const d=marginLookbackCase(),previous=d.marginLookbackControls;
+ d.regulatoryReview={fxDisposition:'OPEN',fxEvidence:'',cvaDisposition:'OPEN',cvaEvidence:''};
  const dates=d.marginLookbackHistory.filter(x=>x.setId==='SET-01').map(x=>x.date);
  delete d.marginLookbackControls;delete d.marginLookbackSets;delete d.marginLookbackHistory;
  d.marginReplayFactors=dates.map((date,i)=>({date,inrBps:String(i<950?-60:i<990?-120:i<999?-240:-300),usdBps:'10',usdInrPct:'-1',

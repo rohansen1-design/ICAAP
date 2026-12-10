@@ -22,8 +22,9 @@ files.set('/regulatory-engine/liquidity-stress.mjs','regulatory-engine/liquidity
 files.set('/regulatory-engine/capital-liquidity.mjs','regulatory-engine/capital-liquidity.mjs');
 files.set('/regulatory-engine/margin-lookback.mjs','regulatory-engine/margin-lookback.mjs');
 files.set('/regulatory-engine/margin-replay.mjs','regulatory-engine/margin-replay.mjs');
-const origin='http://127.0.0.1:8821';
-const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v31/',import.meta.url)),origin);
+files.set('/regulatory-engine/rule-applicability.mjs','regulatory-engine/rule-applicability.mjs');
+const origin='http://127.0.0.1:8822';
+const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v32/',import.meta.url)),origin);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};
 createServer(async(req,res)=>{
  const path=(req.url||'/').split('?')[0],file=files.get(path);
@@ -34,4 +35,4 @@ createServer(async(req,res)=>{
   res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});
   res.end(req.method==='HEAD'?undefined:data);
  }catch{res.writeHead(500).end();}
-}).listen(8821,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8821/'));
+}).listen(8822,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8822/'));

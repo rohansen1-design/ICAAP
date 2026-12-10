@@ -101,3 +101,11 @@ The scoped ¶65(6) look-back module computes nearest-rank 95%, 99% and 99.9% mar
 
 ## Pilot 31 historical trade-to-margin replay
 The scoped ¶65(6) liquidity route now generates the look-back cash flow panel from aligned market observations, current INR swaps, USD/INR forwards, evidenced collateral balances and agreed thresholds and MTA. Forward trades in the pilot are gross without recognised collateral. Eligible-set outflows and next-business-day timing feed the existing ladder and action comparison. Full market valuation and broader CSA terms remain open.
+
+### Pilot 32. FX and CVA conversion review
+
+| Treatment | Pilot disposition |
+|---|---|
+| FX under legacy ¶199 | 100% of applicable approved limit or actual open position, whichever is higher. Report compares with 12.5 times the charge under ¶185 and ¶212 Table 45. Local treatment requires sign-off. |
+| CVA under legacy ¶85(3) | Legacy charge divided by 9% is the existing pilot convention. Report shows the 12.5 arithmetic sensitivity on that charge. The conversion basis remains open for review. |
+| Revised FX, CVA and leverage effective 1 April 2027 | Reporting-date gate withholds results. Implementation and parallel validation remain pending. |
