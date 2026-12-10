@@ -1,3 +1,4 @@
+import {calculateMarginReplay} from './regulatory-engine/margin-replay.mjs';
 import {calculateMarginLookback} from './regulatory-engine/margin-lookback.mjs';
 import {calculateCapitalLiquidity} from './regulatory-engine/capital-liquidity.mjs';
 import {calculateLiquidityStress} from './regulatory-engine/liquidity-stress.mjs';
@@ -12,7 +13,7 @@ import {calculateIrrbb} from './irrbb.mjs';
 import {buildCoverage} from './coverage-register.mjs';
 import {runIntegrated} from './integrated.mjs';
 
-export const reportVersion='2.0-pilot.30';
+export const reportVersion='2.0-pilot.31';
 export const prompts={
  entity:'Legal entity, assessment scope and business profile',
  conclusion:'Management conclusion, capital target rationale and material uncertainties',
@@ -39,7 +40,7 @@ export function reportPack(input,narrative){
  const annexFx=calculateAnnexFx(input,r);
  const annexIr=calculateAnnexIr(input,r,irrbb);
  const equity=equityShock(input,r);
- const {liquidityInput,...marginLookback}=calculateMarginLookback(input,r);
+ const {liquidityInput,...marginLookback}=(input.marginReplayControls||input.marginReplayTerms?.length||input.marginReplayFactors?.length?calculateMarginReplay(input,r):calculateMarginLookback(input,r));
  const liquidity=marginLookback.active&&!marginLookback.ready?{active:true,ready:false,questions:[],scenarios:[]}:calculateLiquidityStress(liquidityInput??input);
  const capitalLiquidity=calculateCapitalLiquidity(input,r,liquidity);
  const line=(id,label,value,source)=>mapped(id,label,value,source);

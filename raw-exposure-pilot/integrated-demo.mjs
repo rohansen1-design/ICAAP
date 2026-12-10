@@ -418,3 +418,17 @@ export function marginLookbackCase(){
  for(const k of ['marginBaseline','marginMedium','marginSevere'])delete margin[k];
  return d;
 }
+
+export function marginReplayCase(){
+ const d=marginLookbackCase(),previous=d.marginLookbackControls;
+ const dates=d.marginLookbackHistory.filter(x=>x.setId==='SET-01').map(x=>x.date);
+ delete d.marginLookbackControls;delete d.marginLookbackSets;delete d.marginLookbackHistory;
+ d.marginReplayFactors=dates.map((date,i)=>({date,inrBps:String(i<950?-60:i<990?-120:i<999?-240:-300),usdBps:'10',usdInrPct:'-1',
+  source:'Synthetic aligned Treasury market history'}));
+ d.marginReplayControls={targetId:'LIQ-MARGIN',observationCount:'1000',windowStart:previous.windowStart,windowEnd:previous.windowEnd,
+  sumInrBps:'-64260',sumUsdBps:'10000',sumFxPct:'-1000',approval:'Synthetic approved fixed-current-book delta valuation and next-day INR cash settlement',
+  controlEvidence:'Independent synthetic market panel count, dates and signed factor totals'};
+ d.marginReplayTerms=['SET-01','SET-03'].map(setId=>({setId,postingThreshold:'0',receivingThreshold:'0',mta:'0',settlementDays:'1',
+  evidence:'Synthetic approved agreement extract and same-date margin statement'}));
+ return d;
+}

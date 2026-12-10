@@ -47,15 +47,20 @@ export function calculateMarginLookback(input,opening){
  if(byDate.size!==expected||!byDate.has(c.windowStart)||!byDate.has(c.windowEnd)||[...byDate.values()].some(x=>x.size!==sets.size))
   control('observationCount','Reconcile a complete aligned panel with all margin sets represented on each controlled date.');
  if(questions.length)return withheld();
+ const {quantiles,liquidityInput}=applyMarginQuantiles(input,c.targetId,byDate);
+ return {active:true,ready:true,questions,quantiles,liquidityInput,observationCount:byDate.size,setIds:[...sets],
+  method:'Annex IV ¶65(6) look-back pilot. Calculate nearest-rank 95%, 99% and 99.9% on historical one-day margin cash amounts from current-book scenario replay. Sum positive outflows across sets without crediting another set’s receipt.'};
+}
+
+export function applyMarginQuantiles(input,targetId,byDate){
  const ordered=[...byDate].map(([date,values])=>({date,outflow:[...values.values()].reduce((a,v)=>a+Math.max(0,v),0)}))
   .sort((a,b)=>a.outflow-b.outflow||a.date.localeCompare(b.date,'en'));
  const quantiles=levels.map(({name,perThousand})=>{
   const rank=Math.ceil(perThousand*ordered.length/1000),x=ordered[rank-1];
   return {name,confidencePct:perThousand/10,rank,date:x.date,outflow:x.outflow};
  });
- const liquidityInput={...input,liquidityPositions:input.liquidityPositions.map(x=>x.id===c.targetId?{
+ const liquidityInput={...input,liquidityPositions:input.liquidityPositions.map(x=>x.id===targetId?{
   ...x,...Object.fromEntries(quantiles.map(q=>['margin'+q.name,String(q.outflow)]))
  }:x)};
- return {active:true,ready:true,questions,quantiles,liquidityInput,observationCount:ordered.length,setIds:[...sets],
-  method:'Annex IV ¶65(6) look-back pilot. Calculate nearest-rank 95%, 99% and 99.9% on historical one-day margin cash amounts from current-book scenario replay. Sum positive outflows across sets without crediting another set’s receipt.'};
+ return {quantiles,liquidityInput};
 }

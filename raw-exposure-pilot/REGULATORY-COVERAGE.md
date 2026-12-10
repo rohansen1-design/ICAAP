@@ -98,3 +98,6 @@ The synthetic combined scenario adds sequenced approved whole-lot sales and secu
 
 ## Pilot 30 derivative margin percentile stress
 The scoped ¶65(6) look-back module computes nearest-rank 95%, 99% and 99.9% margin outflows on aligned historically shocked netting-set cash flows for the current book. It reconciles distinct set-date observations and independently sourced signed controls, and drives the liquidity cash ladder and action bridge directly. Trade-level valuation, factor history construction and CSA call mechanics are supplied by the Treasury/CSA replay process.
+
+## Pilot 31 historical trade-to-margin replay
+The scoped ¶65(6) liquidity route now generates the look-back cash flow panel from aligned market observations, current INR swaps, USD/INR forwards, evidenced collateral balances and agreed thresholds and MTA. Forward trades in the pilot are gross without recognised collateral. Eligible-set outflows and next-business-day timing feed the existing ladder and action comparison. Full market valuation and broader CSA terms remain open.
