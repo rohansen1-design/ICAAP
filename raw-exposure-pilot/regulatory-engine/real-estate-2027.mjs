@@ -1,3 +1,4 @@
+import {msmeRetailWeight} from './retail-2027.mjs';
 export const adcFields='adcPurpose adcRepayment adcScopeEvidence residentialFsiPct zoningEvidence qualifyingProperty reraStatus reraEvidence borrowerUpfrontContribution homebuyerPaymentsIncluded projectCostExLand landPurchasePrice landCircleValue projectCostEvidence';
 const present=x=>typeof x==='string'&&x.trim()!=='';
 const amount=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x))&&Number(x)>=0;
@@ -115,10 +116,18 @@ export function otherPropertyWeight(row,ask,counterpartyWeight,retail){
    propertyWorking:{...propertyWorking,retailEligible:false,retailReason:'Non-qualifying product',retailEvidence:row.otherPropertyRetailEvidence}};
  }
  if(row.otherPropertyBorrowerType==='MSME'&&
-    (row.ratingStatus!=='SINGLE_LONG_TERM'||!present(row.msmeEvidence)||!present(row.msmePolicyEvidence)))
+    (!['SINGLE_LONG_TERM','UNRATED'].includes(row.ratingStatus)||!present(row.msmeEvidence)||!present(row.msmePolicyEvidence)))
   return ask('otherPropertyMsme','Provide the supported rated MSME evidence or resolve the applicable unrated MSME treatment.');
  const counterparty=counterpartyWeight(row,ask);
  if(!counterparty)return undefined;
+ if(row.otherPropertyBorrowerType==='MSME'&&row.ratingStatus==='UNRATED'){
+  if(counterparty.riskWeight===150)
+   return ask('otherPropertyMsmeLarge','Resolve the interaction of the banking-system exposure proviso and Table 16 cap before computing RWA.');
+  const mapped=msmeRetailWeight(row,retail,ask,counterparty);
+  if(!mapped)return undefined;
+  return {riskWeight:Math.min(85,mapped.riskWeight),clause:'16(7)(iv)(e), (g), Table 16; '+mapped.clause,
+   propertyWorking:{...propertyWorking,counterparty:mapped}};
+ }
  return {riskWeight:row.otherPropertyBorrowerType==='MSME'?Math.min(85,counterparty.riskWeight):counterparty.riskWeight,
   clause:'16(7)(iv)(e), (g), Table 16',propertyWorking:{...propertyWorking,counterparty}};
 }

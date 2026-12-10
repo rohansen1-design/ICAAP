@@ -138,7 +138,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   useRegister==='OTHER_PROPERTY'&&row.classification==='OTHER_PROPERTY'&&row.otherPropertyBorrowerType==='INDIVIDUAL'&&
    row.otherPropertyRetailProduct==='QUALIFYING'&&money(row.periodicDebtService)&&money(row.propertyCashFlows)&&
    Number(row.propertyCashFlows)<=.5*Number(row.periodicDebtService)||
-  ['MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)&&row.classification==='DOMESTIC_MSME'&&row.ratingStatus==='UNRATED'&&
+  ['MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)&&(row.classification==='DOMESTIC_MSME'||useRegister==='OTHER_PROPERTY'&&row.classification==='OTHER_PROPERTY'&&row.otherPropertyBorrowerType==='MSME'&&money(row.periodicDebtService)&&money(row.propertyCashFlows)&&Number(row.propertyCashFlows)<=.5*Number(row.periodicDebtService))&&row.ratingStatus==='UNRATED'&&
    money(row.systemExposure)&&Number(row.systemExposure)<=500&&money(row.msmeGroupTurnover)&&Number(row.msmeGroupTurnover)<=500);
  const retail=needsRetail?retailPortfolio({asOf,scope,retailUniverse,retailControls},ask):null;
  const ids=new Set();
