@@ -87,7 +87,8 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   if(!facilities.some(row=>row.id===entry.facilityId&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)))
    ask('ratingRegister','Link the rating record to a supported facility using the rating register.',entry.facilityId);
  }
- const useFinancialCrm=useRegister==='CRM';
+ const useSplitCrm=useRegister==='SPLIT_CRM';
+ const useFinancialCrm=useRegister==='CRM'||useSplitCrm;
  if(useFinancialCrm)for(const record of financialCollateral){
   if(!present(record.id)||financialCollateral.filter(x=>x.id===record.id).length!==1||
      facilities.filter(x=>x.financialCollateralId===record.id&&x.id===record.facilityId).length!==1||
@@ -141,7 +142,17 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
     question('financialCollateralLink','Supply a single, uniquely allocated financial collateral record.');
     continue;
    }
-   crm=financialCrm(row,matched[0],asOf,ead,question);
+   let allocation=null;
+   if(useSplitCrm&&present(row.guaranteeId)){
+    const supplied=row.collateralExposure;
+    if(!money(supplied)||Number(supplied)<=0||Number(supplied)>=ead||
+       row.crmAllocationStatus!=='NON_OVERLAPPING'||!present(row.crmAllocationEvidence)){
+     question('crmAllocation','Supply the collateralised exposure amount and evidence that the legal protection portions do not overlap.');
+     continue;
+    }
+    allocation={collateralExposure:Number(supplied),status:row.crmAllocationStatus,evidence:row.crmAllocationEvidence};
+   }
+   crm=financialCrm(row,matched[0],asOf,ead,question,allocation);
    if(!crm)continue;
   }
   const netEad=Math.max(0,ead-cashValue-(crm?.eligibleCollateral??0));

@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {replayApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aprilDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {aprilDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -400,4 +400,24 @@ test('applies a currency haircut to a matched-maturity foreign currency deposit 
  delete record.fxEvidence;
  assert.equal(calculateApril(input).credit.creditRwa,null);
  assert.ok(calculateApril(input).credit.questions.some(q=>q.field==='financialValuation'));
+});
+
+test('allocates collateral and guarantee to distinct portions and reconciles each residual RWA',()=>{
+ const data=mixedCrmDemo();
+ for(const group of ['facilities','guarantees','financialCollateral'])data[group]=readUpload(group,csvTemplate(group,data));
+ const run=calculateApril(data);
+ const row=run.credit.workings[0];
+ assert.equal(row.guarantee.allocation.uncoveredExposure,30);
+ assert.equal(row.guarantee.protectedRwa,8);
+ assert.equal(row.guarantee.uncoveredRwa,30);
+ assert.ok(Math.abs(row.rwa-(68-row.financialCrm.eligibleCollateral))<1e-9);
+ assert.ok(Math.abs(row.rwa-(row.guarantee.protectedRwa+row.guarantee.uncoveredRwa+row.guarantee.collateralResidualRwa))<1e-9);
+ for(const alter of [x=>x.guarantees[0].coveredAmount=71,x=>delete x.facilities[0].crmAllocationEvidence]){
+  const invalid=mixedCrmDemo();
+  alter(invalid);
+  const gated=calculateApril(invalid);
+  assert.equal(gated.credit.creditRwa,null);
+  assert.equal(gated.bridge.coveredSubtotal,null);
+  assert.ok(gated.credit.questions.some(q=>q.field==='crmAllocation'&&q.id==='CORP-1'));
+ }
 });

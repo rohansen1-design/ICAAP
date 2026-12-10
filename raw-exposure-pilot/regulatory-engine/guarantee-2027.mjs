@@ -3,7 +3,7 @@ const present=x=>typeof x==='string'&&x.trim()!=='';
 const positive=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x))&&Number(x)>0;
 const flags=['direct','irrevocable','unconditional','timelyPayment','enforceability','noMismatch','noMaterialityThreshold'];
 
-export function applyGuarantees(data,credit){
+export function applyGuarantees(data,credit,useSplitCrm=false){
  const {facilities=[],guarantees=[],asOf,scope}=data;
  const questions=[...credit.questions];
  const blocked=new Set();
@@ -22,6 +22,12 @@ export function applyGuarantees(data,credit){
      !['CENTRAL_GOVT','STATE_GOVT'].includes(g.guarantorType)||g.currency!=='INR'||g.coverage!=='PRO_RATA_ALL_PAYMENTS'||
      !present(g.evidence)||!flags.every(key=>g[key]==='YES')){
    ask(facility.id,'guaranteeEvidence','Supply the dated central or state guarantee and legal evidence for direct, irrevocable, unconditional and timely pro-rata cover without mismatch or materiality threshold.');
+   continue;
+  }
+  const split=useSplitCrm&&present(facility.financialCollateralId);
+  const collateralAllocation=split?credit.workings.find(row=>row.id===facility.id)?.financialCrm?.allocation:null;
+  if(split&&(!collateralAllocation||collateralAllocation.collateralExposure+Number(g.coveredAmount)>Number(facility.drawn))){
+   ask(facility.id,'crmAllocation','Reconcile the separate collateral and guarantee amounts to the gross funded exposure.');
    continue;
   }
   if(!['CORPORATE','NBFC'].includes(facility.classification)||present(facility.collateralId)||Number(facility.undrawn)!==0){
@@ -44,7 +50,12 @@ export function applyGuarantees(data,credit){
   const protectedRwa=protectedEad*guarantorRiskWeight/100;
   const unprotectedRwa=unprotectedEad*row.riskWeight/100;
   return {...row,rwa:protectedRwa+unprotectedRwa,guarantee:{id:g.id,protectedEad,unprotectedEad,
-   guarantorRiskWeight,protectedRwa,unprotectedRwa,clause:'7 and 39(4)–(7)',evidence:g}};
+   guarantorRiskWeight,protectedRwa,unprotectedRwa,clause:'7 and 39(4)–(7)',evidence:g,...(row.financialCrm?.allocation?{
+    allocation:{...row.financialCrm.allocation,guaranteedExposure:protectedEad,
+     uncoveredExposure:row.ead-row.financialCrm.allocation.collateralExposure-protectedEad},
+    collateralResidualRwa:(row.financialCrm.allocation.collateralExposure-row.financialCrm.eligibleCollateral)*row.riskWeight/100,
+    uncoveredRwa:(row.ead-row.financialCrm.allocation.collateralExposure-protectedEad)*row.riskWeight/100
+   }:{})}};
  });
  const creditRwa=workings.reduce((sum,row)=>sum+row.rwa,0);
  return {...credit,questions,workings,creditRwa:questions.length||!Number.isFinite(creditRwa)?null:creditRwa};

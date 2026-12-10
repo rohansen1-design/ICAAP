@@ -1,4 +1,4 @@
-import {aprilDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,calculateApril,leverageDisclosureCsv,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
+import {aprilDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,calculateApril,leverageDisclosureCsv,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
 
 const labels={financialCollateral:'Financial collateral and haircut evidence',ratingRegister:'External ratings and ECRA evidence',guarantees:'Facility guarantees and legal evidence',disclosureControls:'Leverage disclosure controls',leverageControls:'Leverage accounting and scope controls',leverageMargins:'Leverage margin treatment',capitalInstruments:'Capital instruments and reserves',capitalAdjustments:'Capital deductions',capitalControls:'Independent capital controls',irDerivativeTerms:'Trading-book derivative legs and evidence',irMarketPositions:'Government bond positions',irMarketControls:'Interest-rate trading book controls',equityPositions:'Trading-book equities',equityControls:'Equity reconciliation controls',cvaControls:'CVA method and perimeter',cvaCounterparties:'CVA issuer and sector evidence',cvaMaturity:'CVA maturity evidence',ccrTrades:'Open OTC trades',ccrSets:'Netting, valuation and margin evidence',ccrControls:'CCR controls',finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
  positions:'Treasury positions',benchmarks:'Spot benchmarks',fxControls:'FX reconciliation controls',options:'Purchased FX options'};
@@ -124,6 +124,7 @@ get('next-quarter-demo').onclick=()=>load(aprilQuarterEndDemo('2027-09-30'),'Loa
 get('quarter-demo').onclick=()=>load(aprilQuarterEndDemo(),'Loaded quarter-end disclosure case');
 get('guarantee-demo').onclick=()=>load(guaranteedNbfcDemo(),'Loaded partially guaranteed NBFC case');
 get('crm-demo').onclick=()=>load(financialCrmDemo(),'Loaded financial collateral case');
+get('mixed-crm-demo').onclick=()=>load(mixedCrmDemo(),'Loaded split-protection case');
 get('demo').onclick=()=>load(aprilDemo(),'Loaded synthetic case');
 get('clear').onclick=()=>load({asOf:'2027-04-01',scope:'SOLO',...Object.fromEntries(
  Object.keys(inputs).map(key=>[key,single.has(key)?{}:[]]))},'Started blank case');

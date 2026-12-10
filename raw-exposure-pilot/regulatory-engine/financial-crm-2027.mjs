@@ -11,13 +11,13 @@ function addMonths(iso,months){
  return date.toISOString().slice(0,10);
 }
 
-export function financialCrm(facility,record,asOf,ead,ask){
+export function financialCrm(facility,record,asOf,ead,ask,allocation=null){
  if(!record||record.facilityId!==facility.id||record.asOf!==asOf||
     !['INR_GOVT_SECURITY','OWN_BANK_TERM_DEPOSIT'].includes(record.type)||record.eligible!=='YES'||
     !present(record.legalEvidence)||!present(record.custodyEvidence)){
   return ask('financialCollateral','Provide a unique linked sovereign security or own-bank term deposit and evidence of eligible lien, enforceability, custody and timely liquidation.');
  }
- if(!['CORPORATE','NBFC'].includes(facility.classification)||facility.collateralId||facility.guaranteeId||Number(facility.undrawn)>0||
+ if(!['CORPORATE','NBFC'].includes(facility.classification)||facility.collateralId||(!allocation&&facility.guaranteeId)||Number(facility.undrawn)>0||
     facility.crmRatingReview!=='NOT_REFLECTED'){
   return ask('financialCollateralScope','Confirm standalone funded protection and document that this collateral benefit is not already reflected in the rating.');
  }
@@ -47,8 +47,8 @@ export function financialCrm(facility,record,asOf,ead,ask){
  const residualTooShort=protectionEnd<=addMonths(asOf,3);
  // No deposit renewal exception is claimed in this supported treatment.
  const maturityFactor=!mismatch?1:originalTooShort||residualTooShort?0:Math.max(0,Math.min(1,(t-.25)/(T-.25)));
- const eligibleCollateral=Math.min(ead,haircutAdjusted*maturityFactor);
+ const eligibleCollateral=Math.min(allocation?.collateralExposure??ead,haircutAdjusted*maturityFactor);
  return {id:record.id,residualYears,baseCollateralHaircut,baseFxHaircut,holdingDays:20,scale,
   collateralHaircut,fxHaircut,haircutAdjusted,mismatch,t,T,maturityFactor,eligibleCollateral,
-  exposureHaircut:0,clause:'34–37 and Tables 25 and 27',evidence:record};
+  exposureHaircut:0,...(allocation?{allocation}:{}),clause:'34–37 and Tables 25 and 27',evidence:record};
 }

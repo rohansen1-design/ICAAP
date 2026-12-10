@@ -325,3 +325,7 @@ For supported domestic performing corporates and NBFCs, set facility ratingStatu
 ### Financial collateral under the comprehensive approach
 
 Load the financial collateral case. Link one financial collateral ID to the funded facility and provide the allocation, INR-equivalent valuation, legal and custody evidence and effective maturities. Supported collateral is an INR Central or State Government security or eligible term deposit with the lending bank. The tool uses the secured-lending holding period, revaluation interval and ACT/365 fixed maturity fractions. It applies the standard maturity-mismatch treatment without claiming the own-bank deposit renewal exception. Multiple protection types, other financial collateral and special treatments require further implementation. Review version 15 freezes the haircut working; earlier snapshots retain their original layout.
+
+### Collateral and guarantee on one facility
+
+Select **Load collateral and guarantee case**. Enter the funded exposure amount allocated to collateral, the guarantee amount and evidence of non-overlapping legal protection. The haircuts apply within the assigned collateral portion and the guarantee receives substitution only on its separate portion. The uncovered portion and the residual collateral portion retain the underlying risk weight. This implementation covers the supported single sovereign guarantee and single financial collateral item. Review version 16 preserves the allocation and prior replay layouts.
