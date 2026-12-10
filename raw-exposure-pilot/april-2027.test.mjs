@@ -531,3 +531,29 @@ test('specialised lending applies issue rating, object finance, project phase an
  data.facilities[0].specialisedType='OBJECT_FINANCE';
  assert.equal(calculateApril(data).credit.workings[0].riskWeight,100);
 });
+
+test('CRE ADC uses the residential FSI and borrower contribution boundaries and withholds unresolved evidence',()=>{
+ const data=aprilDemo();
+ Object.assign(data.facilities[0],{classification:'CRE_ADC',adcPurpose:'CONSTRUCTION',
+  adcRepayment:'PROPERTY_DEPENDENT',adcScopeEvidence:'Synthetic funding and repayment appraisal',
+  residentialFsiPct:90,zoningEvidence:'Approved FSI plan',propertyEvidence:'Synthetic paragraph 16 property appraisal',qualifyingProperty:'YES',reraStatus:'REGISTERED',
+  reraEvidence:'Synthetic registration',borrowerUpfrontContribution:25,homebuyerPaymentsIncluded:'NO',
+  projectCostExLand:60,landPurchasePrice:30,landCircleValue:40,projectCostEvidence:'Synthetic cost and funded equity records'});
+ data.facilities=readUpload('facilities',csvTemplate('facilities',data));
+ let row=calculateApril(data).credit.workings[0];
+ assert.equal(row.riskWeight,100);
+ assert.equal(row.adcWorking.landValue,40);
+ assert.equal(row.adcWorking.projectCost,100);
+ const facility=data.facilities[0];
+ facility.borrowerUpfrontContribution=24.99;
+ row=calculateApril(data).credit.workings[0];
+ assert.equal(row.riskWeight,150);
+ facility.borrowerUpfrontContribution=25;
+ facility.residentialFsiPct=89.99;
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,150);
+ facility.residentialFsiPct=90;
+ delete facility.reraEvidence;
+ const blocked=calculateApril(data);
+ assert.equal(blocked.credit.creditRwa,null);
+ assert.ok(blocked.credit.questions.some(q=>q.field==='adcRera'));
+});
