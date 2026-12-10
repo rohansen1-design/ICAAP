@@ -65,3 +65,6 @@ The October edition's ¶63–67 and ¶160–162 now support eligible own-bank ca
 
 ## Pilot 19 Annex IV Shock 2 and Shock 3
 The targeted tests under Annex IV ¶63(3)–(4) increase net NPA ratios by 3 or 5 percentage points in the selected segments. The pilot ranks industries by approved opening gross funded exposure, requires a fifth-place tie decision, uses independently controlled opening segment ratios, and solves each target separately. Pilot migration applies approved assumptions and reuses the capital bridge. Each scenario is standalone.
+
+## Pilot 20 Annex IV Shock 4
+Paragraph 63(5) is implemented for scoped funded restructured standard assets. Results reconcile gross slippage to an independent opening control, then apply the approved migration and provisioning assumptions in a separate scenario. Other shocks, including Shock 5 collateral depletion, remain open.

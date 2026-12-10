@@ -1,3 +1,4 @@
+import {planRestructuredShock} from './restructured-shock.mjs';
 import {planTargetedNpa} from './npa-targets.mjs';
 import {evaluateNpa,npaGroups} from './npa.mjs';
 import {anniversary,tier2Recognition} from './eligible-capital.mjs';
@@ -16,7 +17,7 @@ const near=(a,b)=>Math.abs(a-b)<1e-7;
 
 export function calculateNpaShock(input,r){
  const c=input.npaShockControls, rows=input.npaShockPositions??[];
- if(!c&&!rows.length&&!input.npaTargetControls&&!input.npaSegmentMap?.length&&!input.npaSegmentControls?.length)return {active:false,ready:false,questions:[],scenarios:[]};
+ if(!c&&!rows.length&&!input.npaTargetControls&&!input.npaSegmentMap?.length&&!input.npaSegmentControls?.length&&!input.restructuredControls&&!input.restructuredPositions?.length)return {active:false,ready:false,questions:[],scenarios:[]};
  const questions=[];
  const ask=(section,row,field,message)=>questions.push({section,row,field,message,effect:'Annex IV NPA shock'});
  const control=(field,message)=>ask('npaShockControls',null,field,message);
@@ -52,7 +53,8 @@ export function calculateNpaShock(input,r){
  if((keys.length&&!(openingNpa>0))||!near(openingNpa,n(c.netNpa))||!near(openingStandard,n(c.standardProvisions))||!has(c.controlEvidence))
   control('controlEvidence','Supply independent controls for opening net NPAs before collateral and total standard provisions.');
  const targeted=planTargetedNpa(input,[...performing,...existing],ask);
- if(!keys.length&&!targeted.active)control('severities','Select a severity for Shock 1 or configure Shock 2 or 3.');
+ const restructured=planRestructuredShock(input,performing,ask);
+ if(!keys.length&&!targeted.active&&!restructured.active)control('severities','Select a severity for Shock 1 or configure another supported shock.');
  if(questions.length)return withheld();
  const stressed=(keys.length?existing:[]).map(({w,gross,floor})=>({...w.inputs,specificProvision:Math.max(w.npa.specific,gross*floor-w.npa.writeOff)}));
  const groups=npaGroups(stressed);
@@ -66,7 +68,7 @@ export function calculateNpaShock(input,r){
  const tier2Debt=sum(input.capitalInstruments.filter(x=>x.kind==='TIER2_DEBT'),x=>n(x.gross)*tier2Recognition(maturityDate,x.maturityDate));
  const grossGeneral=sum(eligible.working.filter(x=>x.kind==='GENERAL_PROVISION'),x=>x.gross);
  const openingWork=existing.map(({w})=>({id:w.id,openingProvision:w.npa.specific,provision:w.npa.specific,netNpa:w.npa.ead,openingRwa:w.after,rwa:w.after}));
- const plans=[...keys.map(key=>({key,target:openingNpa*(1+levels[key]),dimension:null})),...targeted.plans];
+ const plans=[...keys.map(key=>({key,target:openingNpa*(1+levels[key]),dimension:null})),...targeted.plans,...restructured.plans];
  const scenarios=plans.map(plan=>{
   const {key,dimension}=plan;
   const allocation=new Map(), groupTargets=[];
@@ -80,7 +82,9 @@ export function calculateNpaShock(input,r){
    }
    for(const x of positions)if(x.cap>0)allocation.set(x.w.id,pool?Math.min(need,pool)*x.cap/pool:0);
   };
-  if(dimension){
+  if(plan.slippages){
+   for(const x of plan.slippages)allocation.set(x.id,x.amount);
+  }else if(dimension){
    for(const g of plan.groups){
     const target=g.netNpa+plan.increase*g.gross;
     allocate(target,g.netNpa,g.capacity,g.positions,g.key);
@@ -88,7 +92,7 @@ export function calculateNpaShock(input,r){
    }
   }else allocate(plan.target,retainedNpa,capacity,performing,'portfolio');
   const required=sum([...allocation.values()],x=>x);
-  const target=dimension?openingNpa+sum(groupTargets,g=>g.target-g.netNpa):plan.target;
+  const target=plan.slippages?null:dimension?openingNpa+sum(groupTargets,g=>g.target-g.netNpa):plan.target;
   const migrated=performing.map(({w,gross,cap,opening})=>{
    const grossMigration=allocation.get(w.id)??0,remaining=gross-grossMigration;
    const grossDoubtful=grossMigration*doubtful,substandard=grossMigration-grossDoubtful;
@@ -110,10 +114,11 @@ export function calculateNpaShock(input,r){
   const creditRwa=eligible.creditRwa+rwaDelta,rwa=eligible.totalRwa+rwaDelta,cet1=eligible.cet1-additionalProvision;
   const tier2=tier2Debt+Math.min(grossGeneral,.0125*creditRwa);
   const conservation=capitalConservation(rwa,cet1,eligible.at1,tier2);
-  if(!near(target,netNpa))control('approval',key+' failed the net NPA target reconciliation.');
+  if(target!==null&&!near(target,netNpa))control('approval',key+' failed the net NPA target reconciliation.');
   if(eligible.at1>0&&conservation.ratios.cet1<=6.125)control('approval',key+' requires an instrument-level AT1 loss-absorption assessment.');
-  return {key,target,netNpa,required,additionalProvision,rwaDelta,rwa,cet1,tier2,tier2Debt,totalRatio:conservation.ratios.total,existing:existingRows,migrated,dimension,groups};
+  if(plan.slippages&&!near(required,plan.poolGross*plan.rate))ask('restructuredControls',null,'approval',key+' failed the gross slippage reconciliation.');
+  return {key,target,restructured:plan.slippages?{poolGross:plan.poolGross,rate:plan.rate,slippages:plan.slippages}:null,netNpa,required,additionalProvision,rwaDelta,rwa,cet1,tier2,tier2Debt,totalRatio:conservation.ratios.total,existing:existingRows,migrated,dimension,groups};
  });
  return questions.length?withheld():{active:true,ready:true,questions,scenarios,segmentControls:targeted.groups,
-  method:'Annex IV ¶63(2)–(4). One-year pre-tax sensitivity with no management offsets. Treasury RWA is fixed and eligible Tier 2 debt runs off contractually.'};
+  method:'Annex IV ¶63(2)–(5). One-year pre-tax sensitivity with no management offsets. Treasury RWA is fixed and eligible Tier 2 debt runs off contractually.'};
 }

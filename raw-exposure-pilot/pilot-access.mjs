@@ -3,7 +3,7 @@ import {promisify} from 'node:util';
 import {mkdir,readFile,rename,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {newReview,submitReview,decideReview,verifySubmission,reportPack} from './report-pack.mjs';
-import {targetedNpaCase} from './integrated-demo.mjs';
+import {restructuredNpaCase} from './integrated-demo.mjs';
 import {example,exportHtml} from './report-view.mjs';
 const scrypt=promisify(derive);
 const token=()=>randomBytes(32).toString('hex');
@@ -130,7 +130,7 @@ export async function createPilotAccess(directory,origin,notice=console.log){
     try{
      if(url==='/pilot-api/save'){
       if(!['Draft','Returned'].includes(s.review.status))fail(409,'The submitted revision is frozen.');
-      const draft=body.useDemo?{input:targetedNpaCase(),narrative:example,sourceFiles:{},changes:[]}:body.draft;
+      const draft=body.useDemo?{input:restructuredNpaCase(),narrative:example,sourceFiles:{},changes:[]}:body.draft;
       if(!draft?.input||!draft.narrative||typeof draft.narrative!=='object')fail(400,'Provide an input snapshot and narrative.');
       reportPack(draft.input,draft.narrative);
       s.draft=draft;

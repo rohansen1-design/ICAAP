@@ -220,3 +220,17 @@ export function targetedNpaCase(){
   approval:'Synthetic scope: rank on gross funded balances. Increase opening net NPA ratio by 3 or 5 percentage points on the fixed gross funded denominator. Preserve opening provisions, use approved 30% substandard and 100% doubtful assumptions on migrations. Run the shocks separately.'};
  return d;
 }
+
+export function restructuredNpaCase(){
+ const d=targetedNpaCase();
+ delete d.npaTargetControls;
+ delete d.npaSegmentMap;
+ delete d.npaSegmentControls;
+ d.restructuredPositions=[
+  {facilityId:'POOL-IND-A',restructuredGross:'60',classificationEvidence:'Synthetic signed restructured standard register for funded tranche'},
+  {facilityId:'POOL-IND-B',restructuredGross:'40',classificationEvidence:'Synthetic signed restructured standard register for funded tranche'}
+ ];
+ d.restructuredControls={severities:'BASELINE,MEDIUM,SEVERE',openingRestructuredGross:'100',controlEvidence:'Synthetic standalone opening gross restructured standard ledger',
+  approval:'Synthetic approved proportional allocation, 5% doubtful mix, 30% and 100% provisions on migrations, opening provisions maintained on residual balances and existing NPAs'};
+ return d;
+}

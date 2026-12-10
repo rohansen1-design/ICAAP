@@ -40,6 +40,7 @@ export function reportBody(pack){
  (shock.ready?'<p>'+escape(shock.method)+'</p>'+table(['Severity','Net NPA target','Stressed net NPA','Gross migration','Additional provisions','RWA','CET1','Total capital ratio (%)'],
   shock.scenarios.map(x=>[x.key,x.target,x.netNpa,x.required,x.additionalProvision,x.rwa,x.cet1,x.totalRatio]))+
   shock.scenarios.map(x=>'<details><summary>'+escape(x.key)+' facility workings</summary>'+
+    (x.restructured?table(['Facility','Restructured standard balance','Gross slippage (%)','Gross slippage'],x.restructured.slippages.map(y=>[y.id,y.gross,100*x.restructured.rate,y.amount])):'')+
     (x.groups.length?table(['Segment','Gross denominator','Opening net NPA','Target net NPA','Stressed net NPA'],x.groups.map(g=>[g.key,g.gross,g.netNpa,g.target,g.result])):'')+
     table(['Existing NPA','Opening provision','Stressed provision','Net NPA','Stressed RWA'],x.existing.map(y=>[y.id,y.openingProvision,y.provision,y.netNpa,y.rwa]))+
     table(['Performing facility','Migration','Substandard','Doubtful','Standard provision','Migrated provision','Migrated RWA'],x.migrated.map(y=>[y.id,y.grossMigration,y.substandard,y.grossDoubtful,y.standardProvision,y.npaProvision,y.npaRwa]))+'</details>').join(''):'<p>Selected NPA shocks withheld pending evidence.</p>'):'';
