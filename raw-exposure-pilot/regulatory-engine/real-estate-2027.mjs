@@ -75,7 +75,7 @@ export function finishedPropertyWeight(row,ask,counterpartyWeight){
   propertyDependent?'16(7)(iv)(b), Table 13':'16(7)(iv)(a), Table 12',propertyWorking:{...working,ltvCeiling:band[0]}};
 }
 
-export const otherPropertyFields='otherPropertyType existingOwnership otherPropertyBorrowerType';
+export const otherPropertyFields='otherPropertyType existingOwnership otherPropertyBorrowerType otherPropertyRetailProduct otherPropertyRetailEvidence';
 export function otherPropertyWeight(row,ask,counterpartyWeight){
  if(!present(row.propertyId)||!['UNFINISHED','SEMI_FINISHED','EXISTING_LAND','NON_QUALIFYING_PROPERTY',
     'BUSINESS_CONSTRUCTION_ON_EXISTING_LAND'].includes(row.otherPropertyType)||
@@ -97,8 +97,12 @@ export function otherPropertyWeight(row,ask,counterpartyWeight){
  }
  if(!present(row.economicActivityEvidence))
   return ask('propertyRepayment','Document the economic activity or other supported repayment source for the loan.');
- if(row.otherPropertyBorrowerType==='INDIVIDUAL')
-  return ask('otherPropertyRetail','Resolve retail eligibility under paragraph 14(3) before applying Table 16 to this individual.');
+ if(row.otherPropertyBorrowerType==='INDIVIDUAL'){
+  if(row.otherPropertyRetailProduct!=='NON_QUALIFYING'||!present(row.otherPropertyRetailEvidence))
+   return ask('otherPropertyRetail','Document the paragraph 14(3) product criterion failure; other retail eligibility cases require portfolio reconciliation.');
+  return {riskWeight:125,clause:'16(7)(iv)(e), (g), Table 16; 14(3)(ii)',
+   propertyWorking:{...propertyWorking,retailEligible:false,retailReason:'Non-qualifying product',retailEvidence:row.otherPropertyRetailEvidence}};
+ }
  if(row.otherPropertyBorrowerType==='MSME'&&
     (row.ratingStatus!=='SINGLE_LONG_TERM'||!present(row.msmeEvidence)||!present(row.msmePolicyEvidence)))
   return ask('otherPropertyMsme','Provide the supported rated MSME evidence or resolve the applicable unrated MSME treatment.');
