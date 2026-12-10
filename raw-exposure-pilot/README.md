@@ -281,3 +281,7 @@ CEM, clearing, other collateral and margin conventions, multi-trade hedging sets
 ### April 2027 CVA risk
 
 The April workbench implements reduced BA-CVA for the supported standalone bilateral SA-CCR perimeter. Upload the CVA method and perimeter, issuer and sector mapping, and trade maturity evidence CSVs. CVA uses the linked SA-CCR set EADs, the documented final-contractual-maturity fallback and the standard one-year floor. The issuer credit-quality field must be supported by an issuer rating review. Hedges receive no recognition under this method. Cash-flow-derived maturity, short-term floor exemptions, full BA-CVA, alternative treatment and broader CCR product coverage remain pending. Review version 5 freezes the CVA workings and supports replay of earlier snapshots.
+
+### April 2027 equity market risk
+
+The workbench accepts listed cash equity and reconciliation CSVs. It shows gross and absolute net exposure and the two 9% base charges by national market. Equity RWA remains pending the paragraph 40 aggregation formula verification and broader instrument coverage. Equity evidence is frozen in review version 6, with earlier layouts supported on replay.

@@ -1,6 +1,6 @@
 import {aprilDemo,calculateApril,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
 
-const labels={cvaControls:'CVA method and perimeter',cvaCounterparties:'CVA issuer and sector evidence',cvaMaturity:'CVA maturity evidence',ccrTrades:'Open OTC trades',ccrSets:'Netting, valuation and margin evidence',ccrControls:'CCR controls',finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
+const labels={equityPositions:'Trading-book equities',equityControls:'Equity reconciliation controls',cvaControls:'CVA method and perimeter',cvaCounterparties:'CVA issuer and sector evidence',cvaMaturity:'CVA maturity evidence',ccrTrades:'Open OTC trades',ccrSets:'Netting, valuation and margin evidence',ccrControls:'CCR controls',finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
  positions:'Treasury positions',benchmarks:'Spot benchmarks',fxControls:'FX reconciliation controls',options:'Purchased FX options'};
 const get=id=>document.getElementById(id);
 const status=message=>{get('status').textContent=message;};
@@ -19,7 +19,7 @@ function render() {
  result=calculateApril(data);
  get('questions').replaceChildren();
  const list=document.createElement('ul');
- for (const module of ['credit','fx','operational','ccr','cva']) {
+ for (const module of ['credit','fx','operational','ccr','cva','equity']) {
   for (const item of result[module].questions) {
    const li=document.createElement('li');
    li.textContent=[module.toUpperCase(),item.id??item.row??item.field,item.question].join(' · ');
@@ -30,6 +30,7 @@ function render() {
  get('results').replaceChildren();
  for (const [name,value,workings] of [
   ['Credit RWA',result.credit.creditRwa,result.credit.workings],
+  ['Equity base capital charge',result.equity.baseCharge,result.equity.workings],
   ['CVA RWA',result.cva.result?.rwa,{sets:result.cva.sets,counterparties:result.cva.counterparties,portfolio:result.cva.result}],
   ['Counterparty credit RWA',result.ccr.rwa,result.ccr.workings],
   ['Operational risk RWA',result.operational.result?.rwa,result.operational.result??[]],
