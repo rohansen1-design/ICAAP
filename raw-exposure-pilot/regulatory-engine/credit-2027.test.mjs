@@ -64,3 +64,20 @@ test('same-category property pool reconciles gross LTV and converted EAD',()=>{
  row.propertyItems[1].propertyId='P1';
  assert.equal(calculateCredit2027(input,'OTHER_PROPERTY').creditRwa,null);
 });
+
+test('shared property gross LTV retains facility-specific EAD and blocks incomplete groups',()=>{
+ const common={borrowerId:'B',source:'synthetic',currency:'INR',status:'PERFORMING',domesticScope:'VERIFIED',
+ classification:'FINISHED_PROPERTY',propertyId:'P',finishedPropertyType:'RESIDENTIAL',propertyPurpose:'EXISTING_PROPERTY',
+ qualifyingProperty:'YES',propertyEvidence:'synthetic',originationValue:100,currentRealisableValue:100,
+ periodicDebtService:10,propertyCashFlows:0,repaymentEvidence:'synthetic',economicActivityEvidence:'synthetic',
+ sharedPropertyStatus:'VERIFIED_SAME_BANK_SEQUENTIAL',sharedPropertyEvidence:'synthetic',sharedPropertyFacilityCount:2};
+ const asOf='2027-04-01',scope='SOLO';
+ const input={asOf,scope,facilities:[{...common,id:'A',drawn:40,undrawn:0},{...common,id:'B',drawn:20,undrawn:20,
+ commitmentType:'ORDINARY_OVER_ONE_YEAR',commitmentEvidence:'synthetic'}],controls:{asOf,scope,evidence:'synthetic',drawn:60,undrawn:20}};
+ const run=calculateCredit2027(input,'OTHER_PROPERTY');
+ assert.deepEqual(run.questions,[]);
+ near(run.creditRwa,20.4);
+ for(const p of run.workings)near(p.propertyWorking.ltv,.8);
+ input.facilities[1].sharedPropertyFacilityCount=3;
+ assert.equal(calculateCredit2027(input,'OTHER_PROPERTY').creditRwa,null);
+});
