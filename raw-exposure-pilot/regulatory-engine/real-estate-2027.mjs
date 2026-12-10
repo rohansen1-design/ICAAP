@@ -53,7 +53,7 @@ export function finishedPropertyWeight(row,ask,counterpartyWeight,sharedGross=nu
  const propertyValue=Math.min(...valuations.map(Number));
  const ead=sharedGross??Number(row.drawn);
  const ltv=ead/propertyValue;
- if(ead>propertyValue)return ask('propertyLtv','Supply evidence for the applicable treatment of an exposure above 100% LTV.');
+ if(ead>propertyValue+8*Number.EPSILON*Math.max(ead,propertyValue))return ask('propertyLtv','Supply evidence for the applicable treatment of an exposure above 100% LTV.');
  const propertyDependent=Number(propertyCashFlows)>.5*Number(periodicDebtService);
  const propertyCashFlowShare=Number(propertyCashFlows)/Number(periodicDebtService);
  const commercial=row.finishedPropertyType==='COMMERCIAL';
@@ -65,12 +65,12 @@ export function finishedPropertyWeight(row,ask,counterpartyWeight,sharedGross=nu
    return ask('propertyCounterparty','Confirm the applicable general domestic corporate counterparty treatment.');
   const counterparty=counterpartyWeight(row,ask);
   if(!counterparty)return undefined;
-  const low=ead<=.6*propertyValue;
+  const low=ead<=.6*propertyValue+8*Number.EPSILON*Math.max(ead,propertyValue);
   return {riskWeight:low?Math.min(60,counterparty.riskWeight):counterparty.riskWeight,
    clause:'16(7)(iv)(c), Table 14',propertyWorking:{...working,counterparty}};
  }
  const bands=commercial?commercialProperty:propertyDependent?residentialProperty:residentialBusiness;
- const band=bands.find(([limit])=>ead<=limit*propertyValue);
+ const band=bands.find(([limit])=>ead<=limit*propertyValue+8*Number.EPSILON*Math.max(ead,propertyValue));
  if(!band)return ask('propertyLtv','The LTV exceeds the supported table. Resolve the applicable alternative treatment.');
  return {riskWeight:band[1],clause:commercial?'16(7)(iv)(d), Table 15':
   propertyDependent?'16(7)(iv)(b), Table 13':'16(7)(iv)(a), Table 12',propertyWorking:{...working,ltvCeiling:band[0]}};
@@ -135,7 +135,7 @@ export function otherPropertyWeight(row,ask,counterpartyWeight,retail){
 export function mixedPropertyWeight(row,ask,counterpartyWeight,ccf=0,sharedGross=null){
  const items=row.propertyItems;
  if(!Array.isArray(items)||items.length<2||
-    !items.every(x=>['RESIDENTIAL','COMMERCIAL'].includes(x.finishedPropertyType)&&present(x.propertyId))||
+    !items.every(x=>x&&['RESIDENTIAL','COMMERCIAL'].includes(x.finishedPropertyType)&&present(x.propertyId))||
     new Set(items.map(x=>x.propertyId)).size!==items.length||!present(row.mixedPropertyEvidence)||
     !amount(row.undrawn)||!amount(ccf)||ccf>100||row.guaranteeId||row.collateralId||row.financialCollateralId)
   return ask('mixedProperty','Supply uniquely identified finished residential or commercial properties, allocation evidence and an evidenced exposure without additional protection.');
@@ -156,6 +156,9 @@ export function mixedPropertyWeight(row,ask,counterpartyWeight,ccf=0,sharedGross
   if(!mapped)return undefined;
   parts.push({propertyId:item.propertyId,share,drawn,undrawn,ead,ccf,propertyValue:values[i],...mapped,rwa:ead*mapped.riskWeight/100});
  }
+ const expectedEad=Number(row.drawn)+Number(row.undrawn)*ccf/100;
+ const reconciles=(actual,expected)=>Number.isFinite(actual)&&Math.abs(actual-expected)<=1e-9*Math.max(1,Math.abs(expected));
+ if(!reconciles(parts.reduce((n,p)=>n+p.drawn,0),Number(row.drawn))||!reconciles(parts.reduce((n,p)=>n+p.undrawn,0),Number(row.undrawn))||!reconciles(parts.reduce((n,p)=>n+p.ead,0),expectedEad))return ask('mixedPropertyReconciliation','Reconcile allocated funded, undrawn and converted exposure totals.');
  return {riskWeight:parts.reduce((sum,p)=>sum+p.share*p.riskWeight,0),clause:'16(7)(ii), Tables 12–15',mixedPropertyWorking:{total,parts,...(sharedGross===null?{}:{sharedGross})}};
 }
 
@@ -176,7 +179,7 @@ export function sharedFinishedPropertyWeight(row,group,ask,counterpartyWeight){
 
 export function sharedMixedPropertyWeight(row,group,ask,counterpartyWeight,ccf){
  const keys=['propertyId','finishedPropertyType','propertyPurpose','qualifyingProperty','originationValue','currentRealisableValue','purchasePrice'];
- const signature=x=>JSON.stringify(x.propertyItems.map(p=>keys.map(k=>String(p[k]??''))).sort((a,b)=>a[0].localeCompare(b[0])));
+ const signature=x=>JSON.stringify(x.propertyItems.map(p=>keys.map(k=>String(p?.[k]??''))).sort((a,b)=>a[0].localeCompare(b[0])));
  if(!Array.isArray(row.propertyItems)||group.length<2||!group.every(x=>x.classification==='MIXED_PROPERTY'&&
    x.borrowerId===row.borrowerId&&x.sharedPropertyStatus==='VERIFIED_SAME_BANK_SEQUENTIAL'&&
    present(x.sharedPropertyEvidence)&&x.sharedPropertyEvidence===row.sharedPropertyEvidence&&
