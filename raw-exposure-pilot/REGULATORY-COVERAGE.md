@@ -109,3 +109,9 @@ The scoped ¶65(6) liquidity route now generates the look-back cash flow panel f
 | FX under legacy ¶199 | 100% of applicable approved limit or actual open position, whichever is higher. Report compares with 12.5 times the charge under ¶185 and ¶212 Table 45. Local treatment requires sign-off. |
 | CVA under legacy ¶85(3) | Legacy charge divided by 9% is the existing pilot convention. Report shows the 12.5 arithmetic sensitivity on that charge. The conversion basis remains open for review. |
 | Revised FX, CVA and leverage effective 1 April 2027 | Reporting-date gate withholds results. Implementation and parallel validation remain pending. |
+
+### Revised FX calculation kernel
+
+`regulatory-engine/fx-2027.mjs` implements the supported positions in the shorthand method of RBI/DOR/2026-27/472, paragraphs 64–84, effective 1 April 2027. It takes mapped signed-direction nominal source rows and dated spot benchmarks, outputs INR crore, and retains row-level evidence and the currency, gold and capital charge workings. INR legs remain visible with zero FX exposure. Source control references and extract counts are mandatory. The paragraph 83 benchmark and evidence withholding tests are in `fx-2027.test.mjs`.
+
+This standalone calculation is internal to the regulatory engine. The integrated reporting-date gate remains closed for April 2027 onwards. The kernel withholds results if the inventory has options, structural positions, deductions, consolidation proxies or optional future flows. Full balance and inventory reconciliation, distinct treatment of those positions, and the effective-date RWA bridge remain pending.
