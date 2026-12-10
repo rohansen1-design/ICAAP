@@ -41,5 +41,5 @@ export function reportBody(pack){
 }
 export function exportHtml(pack,status,events,hash){
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>ICAAP pilot report</title><style>body{font:15px system-ui;max-width:1100px;margin:2rem auto;padding:0 1rem}table{border-collapse:collapse;width:100%;margin-bottom:1em}td,th{border:1px solid #bcc7ce;text-align:left;padding:.4em}h2{margin-top:1.5em}p{white-space:pre-wrap;overflow-wrap:anywhere}@media print{h2,h3{break-after:avoid}tr{break-inside:avoid}}</style><h1>ICAAP report pack</h1><p>'+escape(status)+'</p>'+reportBody(pack)+
- '<p>Snapshot digest '+escape(hash)+'</p>'+table(['Action','Role','Comment','UTC time','Snapshot'],events.map(x=>[x.action,x.role,x.comment,x.at,x.hash]))+'</html>';
+ '<p>Snapshot digest '+escape(hash)+'</p>'+table(['Action','Role','Named reviewer','Comment','UTC time','Snapshot'],events.map(x=>[x.action,x.role,x.actor,x.comment,x.at,x.hash]))+'</html>';
 }
