@@ -1,3 +1,4 @@
+import {registerWeight} from './rating-register-2027.mjs';
 import {reportingRegime} from './rule-applicability.mjs';
 
 export const creditRule = {
@@ -10,6 +11,14 @@ const money = x => (typeof x==='number'||present(x)) && Number.isFinite(Number(x
 const ratings = {AAA:[20,.05,30],AA:[20,.10,50],A:[50,.20,75],BBB:[75,.40,100],BB:[100,1,150],
  B:[150,Infinity,150],C:[150,Infinity,150],D:[150,Infinity,150]};
 const bands = [[.5,20,30],[.6,25,35],[.8,30,45],[.9,40,60]];
+
+function registerMapping(input,odr){
+ const rating=String(input??'').replace(/[+-]$/,'');
+ const mapping=Object.hasOwn(ratings,rating)?ratings[rating]:null;
+ if(!mapping||!money(odr)||Number(odr)>100)return null;
+ const [baseRiskWeight,threshold,higher]=mapping;
+ return {baseRiskWeight,riskWeight:Number(odr)>threshold?higher:baseRiskWeight,odrPct:Number(odr)};
+}
 
 function weight(row, ask) {
  if (row.classification==='HOUSING') {
@@ -55,7 +64,7 @@ function weight(row, ask) {
   ratingHistory:row.ratingHistory,clause:'12(3), notes (a)–(c), Chapter IV'};
 }
 
-export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],controls={}}) {
+export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],controls={},ratingRegister=[]},useRegister=false) {
  const questions=[], workings=[];
  const ask=(field,question,id=null)=>{questions.push({field,question,id});};
  if (reportingRegime(asOf).id!=='APRIL_2027') ask('asOf','Supply a valid April 2027 or later reporting date.');
@@ -73,6 +82,10 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    ask('collateralLink','Link each cash deposit uniquely to one source exposure.',cash.id);
   }
  }
+ if(useRegister)for(const entry of ratingRegister){
+  if(!facilities.some(row=>row.id===entry.facilityId&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)))
+   ask('ratingRegister','Link the rating record to a supported facility using the rating register.',entry.facilityId);
+ }
  const ids=new Set();
  for (const row of facilities) {
   const question=(field,message)=>ask(field,message,row.id);
@@ -88,7 +101,8 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    question('commitment','Provide contractual evidence of the commitment and its cancellation terms.');
    continue;
   }
-  const mapped=weight(row,question);
+  const mapped=useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+   ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
   if (!mapped) continue;
   const transitional=asOf<'2030-04-01';
   const factors={ORDINARY_UP_TO_ONE_YEAR:transitional?30:40,ORDINARY_OVER_ONE_YEAR:40,

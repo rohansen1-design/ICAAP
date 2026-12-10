@@ -318,3 +318,59 @@ test('partially guaranteed NBFC uses underlying unrated treatment and sovereign 
   assert.ok(result.credit.questions.some(q=>q.id==='NBFC-1'&&q.field===field));
  }
 });
+
+function registeredCorporate(){
+ const data=aprilDemo();
+ const [facility]=data.facilities;
+ Object.assign(facility,{ratingStatus:'REGISTER',ratingRoute:'ISSUE',registerEvidence:'Synthetic reconciled ECRA inventory'});
+ const common={facilityId:facility.id,asOf:data.asOf,referenceBorrower:facility.borrowerId,sourceType:'ISSUE',
+  status:'ACTIVE',eligibilityEvidence:'Synthetic bank-chosen solicited long-term rating',odrEvidence:'Published ODR reference',
+  statusEvidence:'ECRA dated status reference'};
+ data.ratingRegister=[
+  {...common,agency:'ICRA',rating:'AAA',odrPct:.06},
+  {...common,agency:'CRISIL',rating:'AA',odrPct:.09},
+  {...common,agency:'CARE',rating:'BBB',odrPct:.3}];
+ return {data,facility};
+}
+
+test('selects the two most favourable grades and applies the higher adjusted weight',()=>{
+ const {data}=registeredCorporate();
+ data.ratingRegister=readUpload('ratingRegister',csvTemplate('ratingRegister',data));
+ const row=calculateApril(data).credit.workings[0];
+ assert.equal(row.riskWeight,30);
+ assert.deepEqual(row.ratingWorking.considered.map(rating=>rating.agency),['ICRA','CRISIL']);
+ assert.equal(row.ratingWorking.candidates[2].riskWeight,75);
+});
+
+test('INC applies the floor until six months, then 150%, and documented withdrawal restores other ratings',()=>{
+ const {data}=registeredCorporate();
+ const [inc]=data.ratingRegister;
+ inc.status='INC';
+ inc.incSince='2026-10-01';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,100);
+ inc.incSince='2026-09-30';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,150);
+ inc.status='WITHDRAWN';
+ inc.withdrawalDate='2027-03-31';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,75);
+ delete inc.withdrawalDate;
+ assert.equal(calculateApril(data).credit.creditRwa,null);
+});
+
+test('substitutes an eligible issue rating and blocks potential credit enhancement double counting',()=>{
+ const {data,facility}=registeredCorporate();
+ Object.assign(facility,{ratingRoute:'SUBSTITUTE',ratingHistory:'NEVER_RATED',historyEvidence:'Rating history',
+  systemExposure:150,systemEvidence:'Banking system total',substitutionEvidence:'Originator and legal decision',
+  facilityMaturity:'2028-04-01'});
+ data.ratingRegister=[{...data.ratingRegister[0],sourceType:'OTHER_ISSUE',seniority:'PARI_PASSU',liabilityClass:'GENERAL',
+  referenceMaturity:'2029-04-01',crmReflected:'NO'}];
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,30);
+ facility.facilityMaturity='2030-04-01';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,100);
+ facility.facilityMaturity='2028-04-01';
+ facility.guaranteeId='G1';
+ data.ratingRegister[0].crmReflected='YES';
+ const blocked=calculateApril(data);
+ assert.equal(blocked.credit.creditRwa,null);
+ assert.ok(blocked.credit.questions.some(q=>q.field==='ratingCrm'));
+});

@@ -317,3 +317,7 @@ Approve the June quarter-end case, then sign in as Maker and choose **Start next
 ### April sovereign guarantee substitution
 
 Load the guaranteed NBFC case. The facility CSV carries the guarantee ID and rating withdrawal decision. The guarantee CSV carries allocated INR coverage and legal evidence. The supported treatment is a single direct central or state guarantee covering a performing funded corporate or NBFC facility on a pro-rata basis, without maturity or currency mismatch or other protection. Workings show the protected and unprotected RWA separately. The engine retains the unprotected counterparty risk weight in derivative CCR. Review layout 13 replays earlier snapshots. Multiple ratings and rating substitution, non-sovereign guarantees and other CRM treatments remain separate coverage items.
+
+### External rating register
+
+For supported domestic performing corporates and NBFCs, set facility ratingStatus to REGISTER and supply the external ratings CSV with eligibility, status and ODR evidence. Use ISSUE for multiple assessments of the same issue, or SUBSTITUTE for a single eligible issuer or other long-term issue. Document seniority, liability class and applicable maturity in substitution cases. The working retains the full input inventory, chosen candidates, withdrawn and INC status evidence, and the weight used. Short-term and conflicting substitution cases require separate coverage. Review version 14 retains rating workings and prior layout replay.

@@ -1,3 +1,4 @@
+import {ratingRegisterFields} from './regulatory-engine/rating-register-2027.mjs';
 import {applyGuarantees,guaranteeFields} from './regulatory-engine/guarantee-2027.mjs';
 import {leverageDisclosure} from './regulatory-engine/leverage-disclosure-2027.mjs';
 import {calculateLeverage,leverageFields} from './regulatory-engine/leverage-2027.mjs';
@@ -12,6 +13,7 @@ import {calculateFx2027} from './regulatory-engine/fx-2027.mjs';
 import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
 export const inputs = {
+ ratingRegister:ratingRegisterFields,
  guarantees:guaranteeFields,
  ...leverageFields,
  disclosureControls:'asOf scope regime policyEvidence statementEvidence adjustmentNarrative',
@@ -20,7 +22,7 @@ export const inputs = {
  ...cvaFields,
  ...equityFields,
  ...irMarketFields,
- facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId commitmentType commitmentEvidence collateralId',
+ facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingRoute registerEvidence substitutionEvidence facilityMaturity ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
  positions:'id tradeId currency type quantity unit evidence certainCall likelyIrrecoverable entityId operation positionQuarter structuralStatus',
@@ -94,7 +96,7 @@ export function aprilDemo() {
  const leverageMargins=[{setId:'SET-1',asOf,treatment:'NO_VM_OFFSET',evidence:'Synthetic no VM relief and no posted margin adjustment'}];
  const disclosureControls={asOf,scope,regime:'DOMESTIC_NON_DSIB_NO_OVERLAYS',policyEvidence:'Synthetic scope and minimum review',
   statementEvidence:'Synthetic published accounting assets',adjustmentNarrative:'Derivative fair values are replaced by leverage exposure. Deducted goodwill and converted commitments explain the remaining movements.'};
- return {...credit,guarantees:[],disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
+ return {...credit,ratingRegister:[],guarantees:[],disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'},
    {id:'FX-2',currency:'USD',type:'LIABILITY',quantity:12500000,unit:'USD',evidence:'Synthetic USD funding position'},
@@ -107,14 +109,14 @@ export function aprilDemo() {
   benchmarks:[{currency:'USD',rate:80,unit:'USD',date:credit.asOf,evidence:'Synthetic benchmark'}],options:[]};
 }
 
-export function calculateAprilModules(data) {
- const credit=calculateCredit2027({...data,controls:data.creditControls});
+export function calculateAprilModules(data,useRegister=false) {
+ const credit=calculateCredit2027({...data,controls:data.creditControls},useRegister);
  const fx=calculateFx2027({...data,controls:data.fxControls});
  return {credit,fx};
 }
 
-export function calculateAprilV2(data) {
- const {credit,fx}=calculateAprilModules(data);
+export function calculateAprilV2(data,useRegister=false) {
+ const {credit,fx}=calculateAprilModules(data,useRegister);
  const fxCharge=fx.result?.capitalCharge??null;
  const fxRwa=fxCharge===null?null:fxCharge*12.5;
  const rows=[
@@ -129,8 +131,8 @@ export function calculateAprilV2(data) {
    'Equity market risk','Operational risk']}};
 }
 
-export function calculateAprilV3(data) {
- const {credit,fx,bridge}=calculateAprilV2(data);
+export function calculateAprilV3(data,useRegister=false) {
+ const {credit,fx,bridge}=calculateAprilV2(data,useRegister);
  const operational=calculateOperationalRisk(data);
  bridge.pending=bridge.pending.filter(item=>item!=='Operational risk');
  bridge.rows.push({id:'operational',label:'Operational risk RWA',rwa:operational.result?.rwa??null,
@@ -139,8 +141,8 @@ export function calculateAprilV3(data) {
  return {credit,fx,operational,bridge};
 }
 
-export function calculateAprilV4(data) {
- const {credit,fx,operational,bridge}=calculateAprilV3(data);
+export function calculateAprilV4(data,useRegister=false) {
+ const {credit,fx,operational,bridge}=calculateAprilV3(data,useRegister);
  const ccr=calculateCcr(data,credit);
  bridge.pending=bridge.pending.filter(item=>item!=='Counterparty credit risk');
  bridge.rows.push({id:'ccr',label:'Covered counterparty credit RWA',rwa:ccr.rwa,rule:ccr.rule.source});
@@ -148,8 +150,8 @@ export function calculateAprilV4(data) {
  return {credit,fx,operational,ccr,bridge};
 }
 
-export function calculateAprilV5(data) {
- const {credit,fx,operational,ccr,bridge}=calculateAprilV4(data);
+export function calculateAprilV5(data,useRegister=false) {
+ const {credit,fx,operational,ccr,bridge}=calculateAprilV4(data,useRegister);
  const cva=calculateCva(data,ccr);
  bridge.pending=bridge.pending.filter(item=>item!=='CVA');
  bridge.rows.push({id:'cva',label:'Covered CVA risk RWA',rwa:cva.result?.rwa??null,
@@ -158,18 +160,18 @@ export function calculateAprilV5(data) {
  return {credit,fx,operational,ccr,cva,bridge};
 }
 
-export function calculateAprilV6(data) {
- const previous=calculateAprilV5(data);
+export function calculateAprilV6(data,useRegister=false) {
+ const previous=calculateAprilV5(data,useRegister);
  const equity=calculateEquity(data);
  return {...previous,equity};
 }
 
-export function calculateAprilV7(data) {
- return {...calculateAprilV6(data),irMarket:calculateIrMarket(data)};
+export function calculateAprilV7(data,useRegister=false) {
+ return {...calculateAprilV6(data,useRegister),irMarket:calculateIrMarket(data)};
 }
 
-export function calculateAprilV8(data) {
- const previous=calculateAprilV6(data);
+export function calculateAprilV8(data,useRegister=false) {
+ const previous=calculateAprilV6(data,useRegister);
  const irMarket=calculateIrMarket(data,true);
  if(previous.ccr.rwa===null){
   irMarket.questions.push({field:'irInventory',row:null,question:'Resolve the linked treasury trade reconciliation and evidence first.'});
@@ -180,8 +182,8 @@ export function calculateAprilV8(data) {
 
 const marketRule='https://www.rbi.org.in/scripts/images/FMRD160926_C1.jpg';
 
-export function calculateAprilV9(data) {
- const previous=calculateAprilV8(data);
+export function calculateAprilV9(data,useRegister=false) {
+ const previous=calculateAprilV8(data,useRegister);
  const {fx,equity,irMarket}=previous;
  const questions=[];
  for(const trade of (data.ccrTrades??[]).filter(row=>row.product==='FX_FORWARD')){
@@ -221,8 +223,8 @@ export function calculateAprilV9(data) {
  return {...previous,bridge,market};
 }
 
-export function calculateAprilV10(data) {
- const previous=calculateAprilV9(data);
+export function calculateAprilV10(data,useRegister=false) {
+ const previous=calculateAprilV9(data,useRegister);
  const assessment=assessEligibleCapital({...data,capitalControls:data.capitalControls??{}},
   {totalRwa:null,creditRwa:null,numeratorOnly:true});
  const capital={...assessment,rule:'https://www.rbi.org.in/scripts/BS_ViewMasDirections.aspx?id=13159',
@@ -231,8 +233,8 @@ export function calculateAprilV10(data) {
  return {...previous,capital};
 }
 
-export function calculateAprilV11(data) {
- const previous=calculateAprilV10(data);
+export function calculateAprilV11(data,useRegister=false) {
+ const previous=calculateAprilV10(data,useRegister);
  return {...previous,leverage:calculateLeverage(data,previous)};
 }
 
@@ -253,8 +255,8 @@ export function aprilQuarterEndDemo(to='2027-06-30') {
  return data;
 }
 
-export function calculateAprilV12(data) {
- const previous=calculateAprilV11(data);
+export function calculateAprilV12(data,useRegister=false) {
+ const previous=calculateAprilV11(data,useRegister);
  return {...previous,leverageDisclosure:leverageDisclosure(data,previous.leverage)};
 }
 
@@ -270,13 +272,17 @@ export function guaranteedNbfcDemo() {
  return data;
 }
 
-export function calculateApril(data) {
- const previous=calculateAprilV12(data);
+export function calculateAprilV13(data,useRegister=false) {
+ const previous=calculateAprilV12(data,useRegister);
  const credit=applyGuarantees(data,previous.credit);
  const rows=previous.bridge.rows.map(row=>row.id==='credit'?{...row,rwa:credit.creditRwa}:row);
  const coveredSubtotal=previous.bridge.coveredSubtotal===null||credit.creditRwa===null?null:
   previous.bridge.coveredSubtotal+(credit.creditRwa-previous.credit.creditRwa);
  return {...previous,credit,bridge:{...previous.bridge,rows,coveredSubtotal:Number.isFinite(coveredSubtotal)?coveredSubtotal:null}};
+}
+
+export function calculateApril(data) {
+ return calculateAprilV13(data,true);
 }
 
 export function leverageDisclosureCsv(disclosure) {
