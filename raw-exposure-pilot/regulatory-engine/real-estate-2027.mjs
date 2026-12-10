@@ -132,7 +132,7 @@ export function otherPropertyWeight(row,ask,counterpartyWeight,retail){
   clause:'16(7)(iv)(e), (g), Table 16',propertyWorking:{...propertyWorking,counterparty}};
 }
 
-export function mixedPropertyWeight(row,ask,counterpartyWeight,ccf=0){
+export function mixedPropertyWeight(row,ask,counterpartyWeight,ccf=0,sharedGross=null){
  const items=row.propertyItems;
  if(!Array.isArray(items)||items.length<2||new Set(items.map(x=>x.finishedPropertyType)).size!==2||
     !items.every(x=>['RESIDENTIAL','COMMERCIAL'].includes(x.finishedPropertyType)&&present(x.propertyId))||
@@ -152,11 +152,11 @@ export function mixedPropertyWeight(row,ask,counterpartyWeight,ccf=0){
    propertyPurpose:item.propertyPurpose,qualifyingProperty:item.qualifyingProperty,propertyEvidence:item.propertyEvidence,
    originationValue:item.originationValue,currentRealisableValue:item.currentRealisableValue,purchasePrice:item.purchasePrice,
    periodicDebtService:item.periodicDebtService,propertyCashFlows:item.propertyCashFlows,repaymentEvidence:item.repaymentEvidence,
-   drawn:drawn+undrawn,undrawn:0},ask,counterpartyWeight);
+   drawn:drawn+undrawn,undrawn:0},ask,counterpartyWeight,sharedGross===null?null:sharedGross*share);
   if(!mapped)return undefined;
   parts.push({propertyId:item.propertyId,share,drawn,undrawn,ead,ccf,propertyValue:values[i],...mapped,rwa:ead*mapped.riskWeight/100});
  }
- return {riskWeight:parts.reduce((sum,p)=>sum+p.share*p.riskWeight,0),clause:'16(7)(ii), Tables 12–15',mixedPropertyWorking:{total,parts}};
+ return {riskWeight:parts.reduce((sum,p)=>sum+p.share*p.riskWeight,0),clause:'16(7)(ii), Tables 12–15',mixedPropertyWorking:{total,parts,...(sharedGross===null?{}:{sharedGross})}};
 }
 
 export function sharedFinishedPropertyWeight(row,group,ask,counterpartyWeight){
@@ -172,4 +172,21 @@ export function sharedFinishedPropertyWeight(row,group,ask,counterpartyWeight){
  const mapped=finishedPropertyWeight(row,ask,counterpartyWeight,gross);
  if(!mapped)return undefined;
  return {...mapped,propertyWorking:{...mapped.propertyWorking,sharedFacilityIds:group.map(x=>x.id),sharedPropertyEvidence:row.sharedPropertyEvidence}};
+}
+
+export function sharedMixedPropertyWeight(row,group,ask,counterpartyWeight,ccf){
+ const keys=['propertyId','finishedPropertyType','propertyPurpose','qualifyingProperty','originationValue','currentRealisableValue','purchasePrice'];
+ const signature=x=>JSON.stringify(x.propertyItems.map(p=>keys.map(k=>String(p[k]??''))).sort((a,b)=>a[0].localeCompare(b[0])));
+ if(!Array.isArray(row.propertyItems)||group.length<2||!group.every(x=>x.classification==='MIXED_PROPERTY'&&
+   x.borrowerId===row.borrowerId&&x.sharedPropertyStatus==='VERIFIED_SAME_BANK_SEQUENTIAL'&&
+   present(x.sharedPropertyEvidence)&&x.sharedPropertyEvidence===row.sharedPropertyEvidence&&
+   x.sharedPropertyFacilityCount===group.length&&Array.isArray(x.propertyItems)&&signature(x)===signature(row)&&
+   amount(x.drawn)&&amount(x.undrawn)&&!x.guaranteeId&&!x.collateralId&&!x.financialCollateralId&&
+   (Number(x.undrawn)===0||(['ORDINARY_UP_TO_ONE_YEAR','ORDINARY_OVER_ONE_YEAR','UNCONDITIONALLY_CANCELLABLE','CC_OD_LARGE_WORKING_CAPITAL'].includes(x.commitmentType)&&present(x.commitmentEvidence)))))
+  return ask('propertyLink','Reconcile identical complete mixed-property pools and same-bank sequential facility evidence; partial overlaps are unsupported.');
+ const gross=group.reduce((sum,x)=>sum+Number(x.drawn)+Number(x.undrawn),0);
+ if(!Number.isFinite(gross))return ask('propertyLink','Resolve shared gross exposure overflow.');
+ const mapped=mixedPropertyWeight(row,ask,counterpartyWeight,ccf,gross);
+ if(!mapped)return undefined;
+ return {...mapped,mixedPropertyWorking:{...mapped.mixedPropertyWorking,sharedFacilityIds:group.map(x=>x.id),sharedPropertyEvidence:row.sharedPropertyEvidence}};
 }

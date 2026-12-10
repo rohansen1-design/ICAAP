@@ -1,4 +1,4 @@
-import {adcWeight,finishedPropertyWeight,otherPropertyWeight,mixedPropertyWeight,sharedFinishedPropertyWeight} from './real-estate-2027.mjs';
+import {adcWeight,finishedPropertyWeight,otherPropertyWeight,mixedPropertyWeight,sharedFinishedPropertyWeight,sharedMixedPropertyWeight} from './real-estate-2027.mjs';
 import {specialisedWeight} from './specialised-lending-2027.mjs';
 import {retailPortfolio,retailWeight,msmeRetailWeight} from './retail-2027.mjs';
 import {financialCrm} from './financial-crm-2027.mjs';
@@ -175,7 +175,8 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   const shared=facilities.filter(x=>own.some(id=>links(x).includes(id)));
   const supportedShared=useRegister==='OTHER_PROPERTY'&&row.classification==='FINISHED_PROPERTY'&&shared.length>1&&
    shared.every(x=>x.classification==='FINISHED_PROPERTY'&&x.propertyId===row.propertyId&&links(x).length===1);
-  if(['MIXED_PROPERTY','FINISHED_PROPERTY','OTHER_PROPERTY','HOUSING'].includes(row.classification)&&shared.length>1&&!supportedShared){
+  const supportedMixedShared=useRegister==='OTHER_PROPERTY'&&row.classification==='MIXED_PROPERTY'&&shared.length>1&&shared.every(x=>x.classification==='MIXED_PROPERTY');
+  if(['MIXED_PROPERTY','FINISHED_PROPERTY','OTHER_PROPERTY','HOUSING'].includes(row.classification)&&shared.length>1&&!supportedShared&&!supportedMixedShared){
    question('propertyLink','Shared property requires reconciled allocation before recognition.');
    continue;
   }
@@ -185,7 +186,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   const ccf=Number(row.undrawn)>0?factors[row.commitmentType]:0;
   const convertedUndrawn=Number(row.undrawn)*ccf/100;
   const ead=Number(row.drawn)+convertedUndrawn;
-  let mapped=row.classification==='MIXED_PROPERTY'?mixedPropertyWeight(row,question,weight,ccf):row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight,retail):row.classification==='FINISHED_PROPERTY'?(supportedShared?sharedFinishedPropertyWeight(row,shared,question,weight):finishedPropertyWeight(row,question,weight)):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+  let mapped=row.classification==='MIXED_PROPERTY'?(supportedMixedShared?sharedMixedPropertyWeight(row,shared,question,weight,ccf):mixedPropertyWeight(row,question,weight,ccf)):row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight,retail):row.classification==='FINISHED_PROPERTY'?(supportedShared?sharedFinishedPropertyWeight(row,shared,question,weight):finishedPropertyWeight(row,question,weight)):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
   if(msme&&mapped) mapped=row.ratingStatus==='UNRATED'?msmeRetailWeight(row,retail,question,mapped):
    {...mapped,clause:"15(1)(iii), "+mapped.clause};
