@@ -2,7 +2,7 @@ import {calculateIrrbb} from './irrbb.mjs';
 import {buildCoverage} from './coverage-register.mjs';
 import {runIntegrated} from './integrated.mjs';
 
-export const reportVersion='2.0-pilot.15';
+export const reportVersion='2.0-pilot.16';
 export const prompts={
  entity:'Legal entity, assessment scope and business profile',
  conclusion:'Management conclusion, capital target rationale and material uncertainties',
@@ -32,6 +32,7 @@ export function reportPack(input,narrative){
   line('DF-2 b(i)','Loan and commitment standardised capital charge',r.creditRwa===null?null:r.creditRwa*.09,'Credit facility workings; scoped loan component'),
   line('DF-2 c(i)','Trading interest rate capital charge',c?(.09*(f.market?.rwa??i.market?.rwa??0)):null,'Treasury duration ladder'),
   line('DF-2 c(ii)','Foreign exchange capital charge',c?r.fx.charge:null,'Currency positions and approved NOOP limit'),
+  ...(r.details.workings.some(x=>x.npa)?[line('DF-3 NPA bridge','Scoped funded NPA RWA',r.creditRwa===null?null:total(r.details.workings.filter(x=>x.npa),x=>x.after),'Funded NPA exposure, borrower provision ratio and facility workings')]:[]),
   line('DF-2 d','Operational capital charge',c?.opCharge,'Finance gross-income and BIA workings'),
   line('DF-2 e','Pilot total capital ratio (%)',c?.ratio,'Capital workings; pilot scope'),
   gap('DF-2 e scope','Consolidated group and significant subsidiary ratio applicability','Bank evidence required','Provide consolidation perimeter and subsidiary applicability.'),

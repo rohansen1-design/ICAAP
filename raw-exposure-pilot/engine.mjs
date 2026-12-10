@@ -1,15 +1,16 @@
+import {npaFields,npaGroups,evaluateNpa} from './regulatory-engine/npa.mjs';
 import {derivativeFields,ccrMarket} from './ccr.mjs';
 import {fxFields,fxMarket} from './fx.mjs';
 import {capitalConservation} from './capital-buffer.mjs';
-export const version='2.0-pilot.13';
+export const version='2.0-pilot.16';
 export const rulebook='RBI/DOR/2025-26/151, supplied edition updated 2026-10-07';
 export const fields={
- facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','classEvidence','reitOverseasBranch','reitCapitalMarket','guaranteeId'],
+ facilities:['id','borrower','class','status','drawn','undrawn','commitment','commitmentEvidence','ratingStatus','rating','ratingEvidence','wasRated','systemExposure','bankExposure','aggregateBasisConfirmed','sanctionDate','sanctionAmount','propertyValue','mortgageQualified','classEvidence','reitOverseasBranch','reitCapitalMarket','guaranteeId',...npaFields],
  guarantees:['id','facilityId','provider','amount','eligible','sameCurrency','matchedMaturity','proportional','evidence'],
  treasury:fxFields,
  derivatives:derivativeFields,
  finance:['paidUp','eligibleReserves','deductions','income1','income2','income3','expense1','expense2','expense3','provision1','provision2','provision3','excluded1','excluded2','excluded3','treasuryScope','derivativeScope','derivativeScopeEvidence','fxPerimeterConfirmed','fxNoopLimit','fxLimitEvidence','otherCapitalScope','scopeEvidence'],
- plan:['approval','defaultRate','baseLgd','guaranteeRecovery','weakRecovery','rwaGrowth','profit','distribution','years']
+ plan:['approval','defaultRate','baseLgd','guaranteeRecovery','weakRecovery','rwaGrowth','profit','distribution','years','existingNpaApproval']
 };
 const present=x=>x!==null&&x!==undefined&&String(x).trim()!=='';
 const number=x=>present(x)&&Number.isFinite(Number(x))?Number(x):NaN;
@@ -36,14 +37,24 @@ export function calculate(snapshot, integratedCash=false){
   const seen=new Set();for(const x of list){if(!present(x.id)||seen.has(x.id))rules(kind,'id','Provide unique, non-blank source record IDs.');seen.add(x.id);}
  }
  for(const g of guarantees)if(!facilities.some(f=>f.id===g.facilityId&&f.guaranteeId===g.id))rules(g.id,'facilityId','Link the guarantee to exactly one matching facility; shared or unallocated cover is outside scope.');
+ const npaTotals=npaGroups(facilities);
  for(const f of facilities){
   const id=f.id||'Facility';const ask=(key,q)=>rules(id,key,q);
   const before=issues.length;
   if(!present(f.borrower))ask('borrower','Identify the borrower.');
-  if(norm(f.status)!=='PERFORMING')ask('status','Confirm performing status. NPA and other treatments are outside scope.');
+  if(!['PERFORMING','NPA'].includes(norm(f.status)))ask('status','Confirm performing or NPA status. Resolve other classifications before calculation.');
   for(const key of ['drawn','undrawn'])if(!money(f[key]))ask(key,'Supply the source balance in ₹ crore; enter zero explicitly if absent.');
   if(!Object.hasOwn(ccf,f.commitment)||(number(f.undrawn)>0&&f.commitment==='none'))ask('commitment','Identify the contractual commitment type, including remaining drawable amount and original maturity where applicable.');
   if(number(f.undrawn)>0&&!present(f.commitmentEvidence))ask('commitmentEvidence','Document contractual category, original maturity and actual drawable amount. For cash credit/overdraft, confirm any large working-capital rule before selecting a category.');
+  if(norm(f.status)==='NPA'){
+   const npa=evaluateNpa(f,npaTotals.get(f.borrower),ask);
+   const blocked=issues.length>before,rwa=blocked?null:npa.ead*npa.rw/100;
+   workings.push({id,borrower:f.borrower,ead:blocked?null:npa.ead,rw:blocked?null:npa.rw,ccf:0,cashCover:0,covered:0,guarantorRW:0,reference:npa.reference,
+    steps:['Gross exposure, provisions and partial write-offs: '+npa.gross+', '+npa.specific+', '+npa.writeOff,
+     'Provision ratio '+npa.provisionPct+'% on denominator '+npa.provisionBasis+' crore'],
+    inputs:f,before:rwa,after:rwa,blocked,npa:blocked?null:npa});
+   continue;
+  }
   let rw,ltv,ref,steps=[];
   const cls=norm(f.class),a=number(f.systemExposure),b=number(f.bankExposure);
   if(cls==='NBFC'||cls==='CORPORATE'){
@@ -135,8 +146,11 @@ export function calculate(snapshot, integratedCash=false){
  if(!Number.isFinite(number(plan.rwaGrowth))||number(plan.rwaGrowth)<=-100||number(plan.rwaGrowth)>100)rules('Plan','rwaGrowth','Enter annual growth above −100% and at most 100%.','Assumption');
  if(!Number.isFinite(number(plan.profit)))rules('Plan','profit','Enter annual after-tax profit in ₹ crore before these stress losses.','Assumption');
  if(![1,2,3].includes(number(plan.years)))rules('Plan','years','Select a 1, 2 or 3 year horizon.','Assumption');
+ const npaRwa=workings.reduce((a,w)=>a+(w.npa?w.after:0),0);
+ if(npaTotals.size&&!present(plan.existingNpaApproval))rules('Plan','existingNpaApproval','Supply approval for holding existing NPA balances, provisions and NPA RWA fixed. Incremental defaults apply only to performing exposures.','Assumption');
  const risk=[];
  if(creditReady&&!issues.some(x=>x.id==='Plan'))for(const w of workings){
+  if(w.npa)continue;
   const defaulted=w.ead*number(plan.defaultRate)/100;
   const loss=defaulted*number(plan.baseLgd)/100;
   const coveredDefault=w.ead?defaulted*w.covered/w.ead:0;
@@ -151,10 +165,11 @@ export function calculate(snapshot, integratedCash=false){
  if(!issues.length&&totalRwa>0)for(let year=1;year<=number(plan.years);year++){
   const growth=(1+number(plan.rwaGrowth)/100)**year;
   const profit=number(plan.profit),dividends=Math.max(0,profit)*number(plan.distribution)/100;
-  const rwa=creditRwa*growth+opRwa+market.rwa;
+  const projectedCreditRwa=(creditRwa-npaRwa)*growth+npaRwa;
+  const rwa=projectedCreditRwa+opRwa+market.rwa;
   a+=profit-dividends;
   b+=profit-dividends-loss*growth;
-  projections.push({year,growth,profit,dividends,stressLoss:loss*growth,rwa,baseCapital:a,stressedCapital:b,baseRatio:a/rwa*100,stressedRatio:b/rwa*100,standaloneResidual:addOn*growth,netResidualInStress:0,stressedHeadroomAt9:b-rwa*.09,baseConservation:capitalConservation(rwa,a),stressConservation:capitalConservation(rwa,b)});
+  projections.push({year,growth,projectedCreditRwa,profit,dividends,stressLoss:loss*growth,rwa,baseCapital:a,stressedCapital:b,baseRatio:a/rwa*100,stressedRatio:b/rwa*100,standaloneResidual:addOn*growth,netResidualInStress:0,stressedHeadroomAt9:b-rwa*.09,baseConservation:capitalConservation(rwa,a),stressConservation:capitalConservation(rwa,b)});
  }
  return {version,rulebook,issues,summaries,workings,creditRwa,market,ccr,finance:{cet1,gi,positive,opCharge,opRwa,totalRwa,minimumCapital:totalRwa===null?null:totalRwa*.09,ratio:totalRwa>0?100*cet1/totalRwa:null},risk,addOn,reverse,projections,conservation:capitalConservation(totalRwa,cet1),complete:issues.length===0};
 }

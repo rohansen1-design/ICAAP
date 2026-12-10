@@ -6,8 +6,9 @@ const files=new Map([['/','index.html'],['/style.css','style.css'],['/ui.mjs','u
 files.set('/pilot.html','pilot.html');
 files.set('/pilot-ui.mjs','pilot-ui.mjs');
 files.set('/regulatory-engine/eligible-capital.mjs','regulatory-engine/eligible-capital.mjs');
-const origin='http://127.0.0.1:8805';
-const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v15/',import.meta.url)),origin);
+files.set('/regulatory-engine/npa.mjs','regulatory-engine/npa.mjs');
+const origin='http://127.0.0.1:8806';
+const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v16/',import.meta.url)),origin);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};
 createServer(async(req,res)=>{
  const path=(req.url||'/').split('?')[0],file=files.get(path);
@@ -18,4 +19,4 @@ createServer(async(req,res)=>{
   res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});
   res.end(req.method==='HEAD'?undefined:data);
  }catch{res.writeHead(500).end();}
-}).listen(8805,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8805/'));
+}).listen(8806,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8806/'));

@@ -56,3 +56,6 @@ The optional capital assessment in report evidence supports selected ¶12, ¶16,
 
 ## Pilot 15 integrated eligible capital
 The optional expanded capital register supplies opening capital, Tier 1 and adjusted leverage assets (¶266), annual Tier 2 progression (¶24 Table 2), conservation headroom, and selected DF-11 and DF-18 lines. The projected provision cap follows scoped standardised credit RWA. Approved scenario assumptions and a guardrail for possible AT1 loss absorption are recorded. Production loss-absorption, refinancing, supervisory overlays and the other unmapped returns remain open.
+
+## Pilot 16 funded NPAs
+The supplied October edition ¶63–65 and ¶68 are mapped for domestic funded unsecured NPAs and qualifying residential mortgages. Borrower aggregation, facility net exposure, gross and provision controls, leverage carrying amount bridge and stress scope are traceable. ¶65 eligible secured-portion calculations, ¶66–67 special collateral and full DF-3 schedules remain open.

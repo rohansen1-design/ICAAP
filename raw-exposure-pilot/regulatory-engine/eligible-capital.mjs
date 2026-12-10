@@ -104,7 +104,7 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa}){
 
 export function projectEligibleCapital(input,capital,point,openingCet1,loanCreditRwa){
  const asOf=anniversary(input.asOf,point.year);
- const creditRwa=loanCreditRwa*point.growth+(capital.creditRwa-loanCreditRwa);
+ const creditRwa=(point.projectedCreditRwa??loanCreditRwa*point.growth)+(capital.creditRwa-loanCreditRwa);
  const provisionCap=.0125*creditRwa;
  const grossProvisions=capital.working.filter(x=>x.kind==='GENERAL_PROVISION').reduce((a,x)=>a+x.gross,0);
  const provisions=Math.min(grossProvisions,provisionCap);

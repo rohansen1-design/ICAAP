@@ -141,3 +141,17 @@ export function eligibleCapitalCase(){
   controlEvidence:'Independent synthetic GL control extract',creditRwaEvidence:'Synthetic SA credit RWA bridge includes loans, CCR default and the separately risk-weighted posted margin receivable'};
  return d;
 }
+
+export function npaCase(){
+ const d=eligibleCapitalCase();
+ const common={status:'NPA',currency:'INR',undrawn:'0',commitment:'none',npaEvidence:'Synthetic signed NPA register and borrower gross provision reconciliation'};
+ d.facilities.push(
+  {...common,id:'NPA-01',borrower:'Synthetic defaulted borrower',class:'CORPORATE',drawn:'18',npaBasis:'UNSECURED_FOR_CAPITAL',specificProvision:'1',partialWriteOff:'0',npaGrossControl:'30',npaProvisionControl:'6'},
+  {...common,id:'NPA-02',borrower:'Synthetic defaulted borrower',class:'CORPORATE',drawn:'12',npaBasis:'UNSECURED_FOR_CAPITAL',specificProvision:'4',partialWriteOff:'1',npaGrossControl:'30',npaProvisionControl:'6'},
+  {...common,id:'NPA-HOME',borrower:'Synthetic defaulted mortgage borrower',class:'HOUSING',drawn:'10',npaBasis:'QUALIFYING_RESIDENTIAL',mortgageQualified:'YES',specificProvision:'2',partialWriteOff:'0',npaGrossControl:'10',npaProvisionControl:'2'}
+ );
+ d.controls.drawn=String(Number(d.controls.drawn)+40);
+ d.balance.glAssets=String(Number(d.balance.glAssets)+32);
+ d.plan.existingNpaApproval='Synthetic scenario freezes existing NPA provisions and applies incremental defaults to performing loans only.';
+ return d;
+}
