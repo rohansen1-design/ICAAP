@@ -1,0 +1,9 @@
+id,sourceId,category,amount,institutionDate,marketDate,combinedDate,marginBaseline,marginMedium,marginSevere,evidence
+"LIQ-RETAIL","LIQ-RETAIL-SOURCE","RETAIL_STABLE","100","2026-10-08","2026-10-08","2026-10-08","","","","Synthetic reconciled cash-flow source and availability classification"
+"LIQ-WHOLESALE","LIQ-WHOLESALE-SOURCE","WHOLESALE_UNSTABLE","40","2026-10-14","2026-10-12","2026-10-09","","","","Synthetic reconciled cash-flow source and availability classification"
+"LIQ-PAY","LIQ-PAY-SOURCE","CONTRACT_OUT","14","2026-10-08","2026-10-08","2026-10-08","","","","Synthetic reconciled cash-flow source and availability classification"
+"LIQ-BOND","LIQ-BOND-SOURCE","HFT_BOND_AA","30","2026-10-09","2026-10-10","2026-10-13","","","","Synthetic reconciled cash-flow source and availability classification"
+"LIQ-CREDIT","LIQ-CREDIT-SOURCE","COMMIT_CORPORATE_PSE_MDB","50","2026-10-17","2026-10-17","2026-10-12","","","","Synthetic reconciled cash-flow source and availability classification"
+"LIQ-IN","LIQ-IN-SOURCE","CONTRACT_IN","7","2026-10-20","2026-10-20","2026-10-28","","","","Synthetic reconciled cash-flow source and availability classification"
+"LIQ-MARGIN","LIQ-MARGIN-SOURCE","MARGIN","0","2026-10-12","2026-10-11","2026-10-09","3","7","12","Synthetic independently supplied historical margin look-back results"
+"LIQ-LIEN","LIQ-LIEN-SOURCE","ENCUMBERED","25","2026-10-09","2026-10-09","2026-10-09","","","","Synthetic reconciled cash-flow source and availability classification"

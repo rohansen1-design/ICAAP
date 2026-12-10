@@ -89,3 +89,6 @@ Scoped paragraph 64(1) spot and forward translation, actual/limit FX RWA and fro
 
 ## Pilot 27 Annex IV trading equity
 The scoped equity position classes use ¶195–196 and ¶198 Table 39, with ¶212 Table 45 for equity RWA. The ¶64(3) shock reprices positions, flows the loss to CET1 and changes equity RWA. Liquidity and broader trading instruments remain open. Existing non-equity market risk charge conversions require separate review against Table 45 and risk-specific provisions.
+
+## Pilot 28 Annex IV liquidity
+The scoped INR liquidity ladder implements selected ¶65(2)–(6) timing, minimum horizons, runoff and haircut categories. Institution, market-wide and combined scenarios have distinct approved timing and severity parameters. It excludes encumbered assets and rejects repeated source IDs. Look-back cash margin stresses are reconciled as supplied inputs. Multiple currencies, behavioural or operational modelling of inflows, look-back models and feedback into earnings and capital remain open.

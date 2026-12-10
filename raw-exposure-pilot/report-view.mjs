@@ -97,9 +97,17 @@ export function reportBody(pack){
   eq.scenarios.map(x=>'<details><summary>'+escape(x.key)+' equity workings</summary>'+
    table(['Position','Opening value','Stressed INR price','Stressed value','Loss'],x.working.map(y=>[y.id,y.openingValue,y.stressedPrice,y.stressedValue,y.loss]))+'</details>').join(''):
   '<p>Equity stress withheld pending the required controls.</p>'):'';
+ const lq=pack.liquidity;
+ const liquidity=lq.active?'<h4>Annex IV liquidity stress</h4>'+
+ (lq.ready?'<p>'+escape(lq.method)+'</p>'+table(['Scenario','Severity','Horizon end','First shortfall','Peak funding gap','Closing cash'],
+  lq.scenarios.map(x=>[x.type,x.severity,x.endDate,x.firstShortfall??'None',x.peakFundingGap,x.closingBalance]))+
+  lq.scenarios.map(x=>'<details><summary>'+escape(x.type+' '+x.severity)+' liquidity workings</summary>'+
+   table(['Date','Inflows','Outflows','Daily net flow','Cumulative cash'],x.ladder.map(y=>[y.date,y.inflow,y.outflow,y.net,y.balance]))+
+   table(['Source','Category','Date','Base amount','Recognised/runoff %','Inflow','Outflow'],x.working.map(y=>[y.id,y.category,y.date,y.opening,y.rate,y.inflow,y.outflow]))+'</details>').join(''):
+  '<p>Liquidity scenarios withheld pending the required source controls.</p>'):'';
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr+equity];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr+equity+liquidity];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+

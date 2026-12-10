@@ -1,0 +1,9 @@
+category,amount,records,evidence
+"RETAIL_STABLE","100","1","Synthetic independent source control"
+"WHOLESALE_UNSTABLE","40","1","Synthetic independent source control"
+"CONTRACT_OUT","14","1","Synthetic independent source control"
+"HFT_BOND_AA","30","1","Synthetic independent source control"
+"COMMIT_CORPORATE_PSE_MDB","50","1","Synthetic independent source control"
+"CONTRACT_IN","7","1","Synthetic independent source control"
+"MARGIN","0","1","Synthetic independent source control"
+"ENCUMBERED","25","1","Synthetic independent source control"

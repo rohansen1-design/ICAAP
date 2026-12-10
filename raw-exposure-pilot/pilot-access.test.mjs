@@ -9,7 +9,7 @@ import {verifySubmission} from './report-pack.mjs';
 
 test('named sessions, review authorisation, revision conflicts and restart persistence',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'icaap-pilot-'));
- const origin='http://127.0.0.1:8817';
+ const origin='http://127.0.0.1:8818';
  let ownerCode;
  let handler=await createPilotAccess(dir,origin,m=>ownerCode=m.split(' ').at(-1));
  const server=createServer((req,res)=>handler(req,res,req.url));

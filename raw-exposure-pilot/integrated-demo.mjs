@@ -352,3 +352,30 @@ export function equityAnnexCase(){
  d.balance.glAssets=String(Number(d.balance.glAssets)+20);
  return d;
 }
+
+export function liquidityAnnexCase(){
+ const d=equityAnnexCase();
+ d.liquidityControls={openingCash:'20',currency:'INR',perimeterEvidence:'Synthetic INR liquidity inventory and complete cash-flow perimeter for this sensitivity',
+  cashEvidence:'Synthetic independent available operational cash control, excludes securities',calendarEvidence:'Synthetic Monday-Friday settlement calendar with no additional holidays in scope',holidays:'',
+  approval:'Synthetic standalone cash-flow stress; same-day flows net, no RBI emergency funding and no assumed management actions'};
+ d.liquidityScenarios=[
+  {type:'INSTITUTION',severity:'BASELINE',endDate:'2026-10-14',approval:'Synthetic approved five-business-day institution run timing'},
+  {type:'MARKET',severity:'MEDIUM',endDate:'2026-11-07',approval:'Synthetic market event and liquidation timing'},
+  {type:'COMBINED',severity:'SEVERE',endDate:'2026-11-07',approval:'Synthetic independently designed combined stress timing'}
+ ];
+ const values=[
+  ['LIQ-RETAIL','RETAIL_STABLE',100,'08','08','08'],
+  ['LIQ-WHOLESALE','WHOLESALE_UNSTABLE',40,'14','12','09'],
+  ['LIQ-PAY','CONTRACT_OUT',14,'08','08','08'],
+  ['LIQ-BOND','HFT_BOND_AA',30,'09','10','13'],
+  ['LIQ-CREDIT','COMMIT_CORPORATE_PSE_MDB',50,'17','17','12'],
+  ['LIQ-IN','CONTRACT_IN',7,'20','20','28'],
+  ['LIQ-MARGIN','MARGIN',0,'12','11','09',3,7,12],
+  ['LIQ-LIEN','ENCUMBERED',25,'09','09','09']
+ ];
+ d.liquidityPositions=values.map(([id,category,amount,i,m,c,b='',u='',v=''])=>({id,sourceId:id+'-SOURCE',category,amount:String(amount),
+  institutionDate:'2026-10-'+i,marketDate:'2026-10-'+m,combinedDate:'2026-10-'+c,marginBaseline:String(b),marginMedium:String(u),marginSevere:String(v),
+  evidence:category==='MARGIN'?'Synthetic independently supplied historical margin look-back results':'Synthetic reconciled cash-flow source and availability classification'}));
+ d.liquidityReconciliation=values.map(([,category,amount])=>({category,amount:String(amount),records:'1',evidence:'Synthetic independent source control'}));
+ return d;
+}
