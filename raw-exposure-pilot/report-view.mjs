@@ -20,13 +20,20 @@ export function reportBody(pack){
   ['Annual profit (₹ crore)',pack.assumptions.plan?.profit],['Stress default rate (%)',pack.assumptions.plan?.defaultRate],
   ['INR rate shock (bp)',pack.assumptions.irs?.shockBps],['USD/INR change (%)',pack.assumptions.fx?.usdShockPct]
  ]);
+ const irrbb=pack.irrbb.active?
+  '<h4>Banking-book rate risk</h4><p>'+escape(pack.irrbb.method)+'</p><p>'+escape(pack.irrbb.reference)+'</p>'+
+  (pack.irrbb.ready?table(['Currency','Scenario','Shock (bp)','Base EVE','Base NII','ΔEVE','ΔNII'],pack.irrbb.results.flatMap(x=>[
+   [x.currency,'Up',x.up.shockBps,x.base.eve,x.base.nii,x.up.deltaEve,x.up.deltaNii],
+   [x.currency,'Down',x.down.shockBps,x.base.eve,x.base.nii,x.down.deltaEve,x.down.deltaNii]
+  ])):'<p>IRRBB figures withheld. Resolve the evidence questions.</p>'):'';
  const extras=[metrics,'',projection,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]]),assumptions];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]]),assumptions+irrbb];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
- '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless marked as percentages. Calculated rows are scoped to the pilot.</p>'+
+ '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+
  table(['Template row','Measure','Value','Status','Workings or evidence'],pack.lines.map(x=>[x.id,x.label,x.value,x.status,x.source]))+
+ '<h2>Regulatory coverage register</h2>'+table(['Item','Status','Owner','Source','Open requirement','Rulebook'],pack.coverage.map(x=>[x.item,x.status,x.owner,x.source,x.blocker,x.rulebook]))+
  '<h2>Review evidence</h2>'+table(['Open item','Details'],[
   ...pack.missing.map(k=>[prompts[k],'Maker input required']),
   ...pack.questions.map(q=>[q.section,q.message])

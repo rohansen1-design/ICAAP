@@ -1,6 +1,8 @@
+import {calculateIrrbb} from './irrbb.mjs';
+import {buildCoverage} from './coverage-register.mjs';
 import {runIntegrated} from './integrated.mjs';
 
-export const reportVersion='2.0-pilot.10';
+export const reportVersion='2.0-pilot.11';
 export const prompts={
  entity:'Legal entity, assessment scope and business profile',
  conclusion:'Management conclusion, capital target rationale and material uncertainties',
@@ -16,6 +18,7 @@ const mapped=(id,label,value,source)=>({id,label,value:Number.isFinite(value)?va
 const gap=(id,label,status,source)=>({id,label,status,source,value:null});
 
 export function reportPack(input,narrative){
+ const irrbb=calculateIrrbb(input);
  const r=runIntegrated(input),l=r.leverage, c=r.readiness.capital?r.capital:null;
  const f=r.working.forwards, i=r.working.irs;
  const line=(id,label,value,source)=>mapped(id,label,value,source);
@@ -36,7 +39,16 @@ export function reportPack(input,narrative){
   line('DF-7 b(iii)','Trading foreign exchange capital charge',c?r.fx.charge:null,'FX NOOP working'),
   gap('DF-7 a, b(ii)','Trading book policy and equity position risk','Bank evidence or engine coverage required','Supply market risk policies and confirm equity position scope.'),
   gap('DF-8 a','Operational risk qualitative disclosure','Bank evidence required','Supply governance, policies, measurements and mitigation.'),
-  gap('DF-9','Banking-book interest-rate risk','Engine coverage required','Provide EVE and earnings sensitivity by currency and supporting assumptions.'),
+  ...(irrbb.active?[
+   gap('DF-9 a','Banking-book rate risk qualitative disclosures','Bank evidence required','Provide policies, risk measurement cadence, behavioural treatment and production validation. Pilot assumptions appear in Section D.'),
+   ...((irrbb.ready?irrbb.results:[]).flatMap(x=>[
+    line('DF-9 b '+x.currency+' up ΔEVE','Up shock: change in EVE (local currency crore)',x.up.deltaEve,'Banking book, matching currency curve and discounted cash-flow workings'),
+    line('DF-9 b '+x.currency+' down ΔEVE','Down shock: change in EVE (local currency crore)',x.down.deltaEve,'Banking book and matched curve'),
+    line('DF-9 b '+x.currency+' up ΔNII','Up shock: change in 12-month NII (local currency crore)',x.up.deltaNii,'First-year repricing and accrual workings'),
+    line('DF-9 b '+x.currency+' down ΔNII','Down shock: change in 12-month NII (local currency crore)',x.down.deltaNii,'First-year repricing and accrual workings')
+   ])),
+   ...(!irrbb.ready?[gap('DF-9 b','Banking-book earnings and economic value sensitivity','Withheld','Resolve IRRBB evidence questions.')]:[])
+  ]:[gap('DF-9','Banking-book interest-rate risk','Bank evidence required','Load the IRRBB scope and provide EVE and earnings sensitivities with supporting assumptions.')]),
   line('DF-10 b(1)','Gross positive derivative fair value',c?(i.ccr?.set?.grossRc??i.ccr?.working[0]?.rc??0)+total(f.details??[],x=>x.row.rc):null,'IRS set and FX forward trade workings'),
   line('DF-10 b(2)','Recognised netting benefit',c?(i.ccr?.set?i.ccr.set.grossRc-i.ccr.set.rc:0):null,'IRS set gross-to-recognised RC bridge'),
   line('DF-10 b(3)','Netted current exposure before collateral',c?(i.ccr?.set?.rc??i.ccr?.working[0]?.rc??0)+total(f.details??[],x=>x.row.rc):null,'IRS set and FX forward RC'),
@@ -72,9 +84,11 @@ export function reportPack(input,narrative){
   ['Aggregation and diversification','aggregation'],['Testing and adoption of the ICAAP','validation'],
   ['Use of the ICAAP within a bank','use']
  ].map(([title,key])=>({title,key,text:key?narrative[key]??'':''}));
- return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,
-  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:r.questions,
-  calculationReady:r.readiness.disclosure,regulatoryStatus:'Draft − regulatory coverage and Board approval pending',
+ const calculationReady=r.readiness.disclosure&&(!irrbb.active||irrbb.ready);
+ return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,irrbb,
+  coverage:buildCoverage(sections,lines,calculationReady,r.details.rulebook),
+  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions],
+  calculationReady,regulatoryStatus:'Draft − regulatory coverage and Board approval pending',
   metrics:{cet1:c?.cet1??null,rwa:c?.totalRwa??null,capitalRatio:c?.ratio??null,leverageRatio:l?.ratio??null},
   projections:r.stress.map(p=>({year:p.year,baseRwa:p.baseRwa??p.rwa,stressRwa:p.rwa,baseCapital:p.baseCapital,stressCapital:p.stressedCapital,baseRatio:p.baseRatio,stressRatio:p.stressedRatio})),
   assumptions:{plan:input.plan,irs:input.irsScenario,fx:input.fxScenario},workings:r};

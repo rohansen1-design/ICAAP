@@ -1,0 +1,3 @@
+currency,baseYieldPct,upBps,downBps,assetControl,liabilityControl,curveEvidence,ledgerEvidence
+"INR","6","200","-200","544","400","INR benchmark curve snapshot","ALM-to-GL INR principal control"
+"USD","4","100","-100",".2",".1","USD benchmark curve snapshot","ALM-to-GL USD principal control"

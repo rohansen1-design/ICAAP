@@ -98,3 +98,21 @@ export function forwardCase(count=2){
  d.balance.glAssets=String(570.7+gl);
  return d;
 }
+
+export function irrbbCase(){
+ const d=forwardCase();
+ d.irrbbScope='PARALLEL_PILOT';
+ d.bankingBook=[
+  {id:'BB-LOANS',currency:'INR',side:'ASSET',principal:'544',maturityYears:'3',rateType:'FIXED',couponPct:'8',evidence:'Synthetic ALM ladder: INR loan principal reconciled to CBS'},
+  {id:'BB-FUNDING',currency:'INR',side:'LIABILITY',principal:'400',maturityYears:'2',rateType:'FLOAT',couponPct:'5',firstResetYears:'.5',evidence:'Synthetic contractual term funding, six-month reset'},
+  {id:'BB-USD-LOAN',currency:'USD',side:'ASSET',principal:'.2',maturityYears:'2',rateType:'FLOAT',couponPct:'6',firstResetYears:'.25',evidence:'Synthetic USD facility represented in local currency crore'},
+  {id:'BB-USD-FUNDING',currency:'USD',side:'LIABILITY',principal:'.1',maturityYears:'1',rateType:'FIXED',couponPct:'3',evidence:'Synthetic USD term funding'}
+ ];
+ d.irrbbCurves=[
+  {currency:'INR',baseYieldPct:'6',upBps:'200',downBps:'-200',assetControl:'544',liabilityControl:'400',curveEvidence:'INR benchmark curve snapshot',ledgerEvidence:'ALM-to-GL INR principal control'},
+  {currency:'USD',baseYieldPct:'4',upBps:'100',downBps:'-100',assetControl:'.2',liabilityControl:'.1',curveEvidence:'USD benchmark curve snapshot',ledgerEvidence:'ALM-to-GL USD principal control'}
+ ];
+ d.irrbbPolicy={scopeEvidence:'Synthetic banking-book loan and term funding inventory; trading instruments excluded',scenarioApproval:'ALCO synthetic parallel shocks by currency',
+  modelApproval:'ALCO synthetic flat-curve contractual runoff and constant opening book NII',frequency:'Monthly',nmdTreatment:'EXCLUDED_NONE',prepaymentTreatment:'EXCLUDED_NONE'};
+ return d;
+}

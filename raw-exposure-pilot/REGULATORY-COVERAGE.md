@@ -45,3 +45,7 @@ The integrated extension adds gross CEM and unhedged CVA (¶85), spot plus forwa
 ## Pilot 10 report mapping
 
 The Section D report follows the eight headings in paragraph 238(2) of the supplied edition. Section D narrative prompts and the computed outputs populate the HTML report. The Annex III extract maps selected DF-2, DF-7, DF-10, DF-11, DF-17 and DF-18 rows. It flags missing publication-scope, consolidation, policy and product evidence and undisclosed or unsupported rows. The DF-18 results bridge includes the posted-margin receivable in on-balance-sheet exposure and deducts it in the derivative section. Separate CCR/CVA and other RWA remain traceable in the calculation evidence. The in-tool review applies to the scoped pilot snapshot. Formal Board approval and full disclosure readiness are separate.
+
+## Pilot 11 IRRBB and coverage
+
+The report includes a register for Section D paragraph 238(2) and all DF-1 to DF-18 table families under the supplied October 2026 rulebook, with selected row mappings and evidence gaps. DF-9 includes the prototype's upward and downward EVE and 12-month NII movements per currency. The prototype uses dated flat yields, annual contractual amortisation at maturity, one-for-one coupon sensitivity after the first floating reset and no replacement or growth. These settings support a synthetic benchmark. Production behavioural modelling, material currency assessment, prescribed scenario compliance, bank validation and Board approval remain open.

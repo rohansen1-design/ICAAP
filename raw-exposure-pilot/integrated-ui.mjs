@@ -1,8 +1,9 @@
+import {irrbbFields,calculateIrrbb} from './irrbb.mjs';
 import {prompts,reportPack,newReview,submitReview,decideReview,verifySubmission} from './report-pack.mjs';
 import {example,reportBody,exportHtml} from './report-view.mjs';
 import {fields} from './engine.mjs';
 import {runIntegrated,integrationFields} from './integrated.mjs';
-import {integratedDerivativeCase,twoSwapCase,multiSetCase,forwardCase} from './integrated-demo.mjs';
+import {integratedDerivativeCase,twoSwapCase,multiSetCase,forwardCase,irrbbCase} from './integrated-demo.mjs';
 const $=id=>document.getElementById(id);
 const enc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=x=>typeof x==='number'?Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:4}):'—':x??'—';
@@ -10,11 +11,11 @@ const table=(h,rs)=>'<div class="table"><table><thead><tr>'+h.map(v=>'<th>'+enc(
 const card=(title,html)=>'<article class="card"><h2>'+enc(title)+'</h2>'+html+'</article>';
 const groups={
  facilities:[...fields.facilities,'currency'],guarantees:fields.guarantees,finance:fields.finance.filter(k=>!['paidUp','eligibleReserves','deductions'].includes(k)).concat('forwardScope'),
- plan:fields.plan,controls:Object.keys(integratedDerivativeCase.controls),...integrationFields
+ plan:fields.plan,controls:Object.keys(integratedDerivativeCase.controls),...integrationFields,...irrbbFields
 };
-const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls',derivatives:'Open OTC trade and valuation',irsTerms:'Swap terms and curve',netting:'Legal netting opinion',margin:'Margin statement',irsScenario:'Interest-rate stress approval',secondIrsTerms:'Second swap terms and curve',nettingSet:'Two-trade legal netting review',marginSet:'Netting set margin and settlement',marginSets:'Set margin statements',nettingSets:'Legal set register',marginLedger:'Finance margin accounting',portfolioTerms:'Swap confirmations and curves',forwards:'Open USD/INR forward trades',forwardControls:'Independent forward controls',forwardCurve:'FX forward discount curves',fxScenario:'Approved currency shock'};
-let d=forwardCase(),sourceFiles={},changes=[],result,tab='inputs';
-const reviewKey='icaap-report-pilot-10';
+const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls',derivatives:'Open OTC trade and valuation',irsTerms:'Swap terms and curve',netting:'Legal netting opinion',margin:'Margin statement',irsScenario:'Interest-rate stress approval',secondIrsTerms:'Second swap terms and curve',nettingSet:'Two-trade legal netting review',marginSet:'Netting set margin and settlement',marginSets:'Set margin statements',nettingSets:'Legal set register',marginLedger:'Finance margin accounting',portfolioTerms:'Swap confirmations and curves',forwards:'Open USD/INR forward trades',forwardControls:'Independent forward controls',forwardCurve:'FX forward discount curves',fxScenario:'Approved currency shock',bankingBook:'IRRBB banking-book positions',irrbbCurves:'IRRBB curves and GL controls',irrbbPolicy:'IRRBB policy evidence'};
+let d=irrbbCase(),sourceFiles={},changes=[],result,tab='inputs';
+const reviewKey='icaap-report-pilot-11';
 let review=newReview(),narrative={},role='Maker',busy=false;
 try{
  const saved=JSON.parse(localStorage.getItem(reviewKey));
@@ -65,7 +66,8 @@ function render(){
   const rows=Array.isArray(d[g])?d[g]:[d[g]];
   return card(sections[g],'<div class="actions"><button data-csv="'+g+'">Download CSV</button><label>Import CSV<input type="file" accept=".csv,text/csv" data-file="'+g+'"></label></div>'+rows.map((r,i)=>'<details><summary>'+enc(r.id||r.setId||r.tradeId||'Fields')+'</summary>'+controls(g,i,r,keys)+'</details>').join(''));
  }).join('');
- $('questions').innerHTML=result.questions.length?result.questions.map(q=>{
+ const questions=[...result.questions,...calculateIrrbb(d).questions];
+ $('questions').innerHTML=questions.length?questions.map(q=>{
   const rows=d[q.section],idx=typeof q.row==='number'?q.row:0,record=Array.isArray(rows)?rows[idx]:rows;
   const field=record&&groups[q.section]?.includes(q.field)?controls(q.section,idx,record,[q.field]):'<p>Review the relevant extract under Source extracts.</p>';
   return card(q.effect+' · '+(q.row===null?q.section:q.row),'<p>'+enc(q.message)+'</p>'+field);
@@ -141,7 +143,7 @@ document.addEventListener('change',async e=>{
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.tab){tab=b.dataset.tab;for(const x of document.querySelectorAll('nav button'))x.classList.toggle('active',x===b);render();}
- if(b.id==='reset'&&editable()){const mode=$('case-mode').value;d=mode==='FX_TWO'?forwardCase(2):mode==='FX_ONE'?forwardCase(1):mode==='PORTFOLIO'?multiSetCase():mode==='SINGLE'?structuredClone(integratedDerivativeCase):twoSwapCase(mode);sourceFiles={};changes=[];persist();render();$('message').textContent='Synthetic case restored.';}
+ if(b.id==='reset'&&editable()){const mode=$('case-mode').value;d=mode==='IRRBB'?irrbbCase():mode==='FX_TWO'?forwardCase(2):mode==='FX_ONE'?forwardCase(1):mode==='PORTFOLIO'?multiSetCase():mode==='SINGLE'?structuredClone(integratedDerivativeCase):twoSwapCase(mode);sourceFiles={};changes=[];persist();render();$('message').textContent='Synthetic case restored.';}
  if(b.dataset.csv)save(b.dataset.csv+'.csv',csv(b.dataset.csv));
  if(b.id==='disclosure'&&result.disclosure)save('ICAAP_Synthetic_Disclosure.csv','Measure,Value\r\n'+disclosureRows(result).map(r=>r.map(quote).join(',')).join('\r\n'));
  if(b.id==='load-narrative'&&editable()){
