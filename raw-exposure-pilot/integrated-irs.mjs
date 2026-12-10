@@ -76,7 +76,7 @@ function tradeMarket(trade,terms,reset){
   const matched=Math.min(Math.abs(fixedWeighted),Math.abs(floatingWeighted));
   const disallowance=matched*.4;
   const net=Math.abs(fixedWeighted+floatingWeighted);
-  return {fixed,floating,fixedChange,floatingChange:.01,fixedWeighted,floatingWeighted,matched,disallowance,net,charge:net+disallowance,rwa:(net+disallowance)/.09,proxyValue:direction*(floating.pv-fixed.pv)};
+  return {fixed,floating,fixedChange,floatingChange:.01,fixedWeighted,floatingWeighted,matched,disallowance,net,charge:net+disallowance,rwa:(net+disallowance)*12.5,proxyValue:direction*(floating.pv-fixed.pv)};
  };
 }
 
@@ -157,5 +157,5 @@ function combineMarkets(markets,shift){
  const vertical=.05*(matched('fixedWeighted')+matched('floatingWeighted'));
  const horizontal=fixedWeighted*floatingWeighted<0?.4*Math.min(Math.abs(fixedWeighted),Math.abs(floatingWeighted)):0;
  const net=Math.abs(fixedWeighted+floatingWeighted),charge=net+vertical+horizontal;
- return {legs,fixedWeighted,floatingWeighted,vertical,horizontal,disallowance:vertical+horizontal,net,charge,rwa:charge/.09,proxyValue:netWeight('proxyValue')};
+ return {legs,fixedWeighted,floatingWeighted,vertical,horizontal,disallowance:vertical+horizontal,net,charge,rwa:charge*12.5,proxyValue:netWeight('proxyValue')};
 }

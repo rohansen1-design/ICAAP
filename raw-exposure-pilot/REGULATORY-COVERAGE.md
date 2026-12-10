@@ -92,3 +92,6 @@ The scoped equity position classes use ¶195–196 and ¶198 Table 39, with ¶21
 
 ## Pilot 28 Annex IV liquidity
 The scoped INR liquidity ladder implements selected ¶65(2)–(6) timing, minimum horizons, runoff and haircut categories. Institution, market-wide and combined scenarios have distinct approved timing and severity parameters. It excludes encumbered assets and rejects repeated source IDs. Look-back cash margin stresses are reconciled as supplied inputs. Multiple currencies, behavioural or operational modelling of inflows, look-back models and feedback into earnings and capital remain open.
+
+## Pilot 29 capital and liquidity management actions
+The synthetic combined scenario adds sequenced approved whole-lot sales and secured borrowing to the existing ¶65 cash ladder, including losses, accrual and derecognition of sold equity RWA. Interest-rate trading RWA now implements the ¶185 and ¶212 12.5 conversion. Paragraph 199 FX risk weight and its Table 45 comparison are disclosed as an outstanding interpretation. Non-pilot asset classes, incremental secured financing counterparty exposure and CVA methods remain open.

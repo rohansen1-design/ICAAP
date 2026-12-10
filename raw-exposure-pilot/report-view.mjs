@@ -105,9 +105,20 @@ export function reportBody(pack){
    table(['Date','Inflows','Outflows','Daily net flow','Cumulative cash'],x.ladder.map(y=>[y.date,y.inflow,y.outflow,y.net,y.balance]))+
    table(['Source','Category','Date','Base amount','Recognised/runoff %','Inflow','Outflow'],x.working.map(y=>[y.id,y.category,y.date,y.opening,y.rate,y.inflow,y.outflow]))+'</details>').join(''):
   '<p>Liquidity scenarios withheld pending the required source controls.</p>'):'';
+ const cl=pack.capitalLiquidity;
+ const actions=cl.active?'<h4>Combined capital–liquidity stress and management actions</h4>'+
+ (cl.ready?'<p>'+escape(cl.method)+'</p>'+table(['Case','First shortfall','Peak funding gap','Closing cash','CET1','RWA','Capital ratio %'],
+  [['Without actions',cl.without],['With actions',cl.with]].map(([name,x])=>[name,x.firstShortfall??'None',x.peakFundingGap,x.closingBalance,x.cet1,x.rwa,x.capitalRatio]))+
+  table(['Asset','Action','Settlement','Proceeds','Cash repayment','Sale loss','Accrued funding cost','RWA removed'],
+   cl.working.map(x=>[x.assetId,x.action,x.settlement,x.proceeds,x.repayment,x.loss,x.cost,x.removedRwa]))+
+  '<details><summary>Daily cash comparison</summary>'+table(['Date','Without actions','Action cash flow','With actions'],cl.ladder.map(x=>[x.date,x.balance,x.actionFlow,x.withActions]))+'</details>':
+  '<p>Management action scenario withheld pending source evidence.</p>'):'';
+ const mc=pack.marketConversion;
+ const conversion='<h4>Market RWA conversion</h4>'+table(['Risk','Pilot RWA','Table 45 comparison','Basis'],
+  [['Interest rate',mc.ir.rwa,mc.ir.rwa,mc.ir.reference],['FX',mc.fx.pilotRwa,mc.fx.table45Rwa,mc.fx.reference]]);
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr+equity+liquidity];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible+conversion,assumptions+irrbb+npa+collateral+downgrade+defaults+annexFx+annexIr+equity+liquidity+actions];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+

@@ -123,5 +123,5 @@ export function withForwardMarket(irsMarket,forwards){
  const crossZone=fixed*floating<0?.4*Math.min(Math.abs(fixed),Math.abs(floating)):0;
  const usd=forwards.map(t=>t.usdWeight),usdNet=sum(usd,x=>x),usdVertical=.05*matched(usd,usdNet);
  const inrCharge=Math.abs(fixed+floating)+inrVertical+crossZone,usdCharge=Math.abs(usdNet)+usdVertical;
- return {inrCharge,usdCharge,inrVertical,usdVertical,crossZone,inrFloating:floating,inrFixed:fixed,usdNet,rwa:(inrCharge+usdCharge)/.09};
+ return {inrCharge,usdCharge,inrVertical,usdVertical,crossZone,inrFloating:floating,inrFixed:fixed,usdNet,rwa:(inrCharge+usdCharge)*12.5};
 }

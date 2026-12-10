@@ -66,7 +66,7 @@ test('open INR swap reconciles capital, leverage, stress and disclosure',()=>{
  const fixedSensitivity=(5/1.06+2*5/1.06**2+3*105/1.06**3)/1.06*.008;
  const t=92/365, floatPv=100*(1+.06*t)/1.06**t;
  const floatSensitivity=floatPv*t/1.06*.01;
- near(x.market.rwa,(fixedSensitivity-.6*floatSensitivity)/.09);
+ near(x.market.rwa,(fixedSensitivity-.6*floatSensitivity)*12.5);
  near(r.disclosure.totalRwa,r.disclosure.creditRwa+r.disclosure.operationalRwa+r.disclosure.fxRwa+x.ccr.defaultRwa+x.ccr.cvaRwa+x.market.rwa);
  near(r.leverage.denominator,557.7-5-1.9+2+2.5);
  near(r.disclosure.leverageRatio,195/555.3*100);
@@ -176,7 +176,7 @@ test('six-swap results reconcile against independent trade-to-bank benchmark',()
   const fixed=(.05/(1+yieldRate)+.1/(1+yieldRate)**2+3.15/(1+yieldRate)**3)/(1+yieldRate)*.008;
   const floating=flpv*t/(1+yieldRate)*.01;
   // Receive-float notional 220, pay-float notional 180.
-  return {pnlValue:40*(flpv-fpv),rwa:(40*Math.abs(fixed-floating)+16*floating+9*(fixed+floating))/.09};
+  return {pnlValue:40*(flpv-fpv),rwa:(40*Math.abs(fixed-floating)+16*floating+9*(fixed+floating))*12.5};
  };
  near(market.rwa,calc(.06).rwa);near(stressed.rwa,calc(.04).rwa);
  near(r.stress[0].derivativePnl,calc(.04).pnlValue-calc(.06).pnlValue);

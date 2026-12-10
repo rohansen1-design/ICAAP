@@ -13,8 +13,8 @@ test('Section D, derivative disclosure and leverage tie to validated calculation
  assert.match(p.regulatoryStatus,/Draft/);
  const get=id=>p.lines.find(x=>x.id===id);
  const value=id=>get(id).value;
- near(p.metrics.rwa,814.2473239652452);
- near(p.projections.at(-1).stressRatio,19.084494726560262);
+ near(p.metrics.rwa,815.6554033390544);
+ near(p.projections.at(-1).stressRatio,19.052487541617225);
  near(value('DF-18 3')+value('DF-18 11')+value('DF-18 19'),value('DF-18 21'));
  near(value('DF-18 21'),566.0325454541552);
  near(value('DF-18 7'),-1);

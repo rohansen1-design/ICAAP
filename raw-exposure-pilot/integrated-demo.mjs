@@ -379,3 +379,18 @@ export function liquidityAnnexCase(){
  d.liquidityReconciliation=values.map(([,category,amount])=>({category,amount:String(amount),records:'1',evidence:'Synthetic independent source control'}));
  return d;
 }
+
+export function capitalLiquidityCase(){
+ const d=liquidityAnnexCase();
+ for(const [id,q] of [['EQ-SALE',5000000],['EQ-PLEDGE',4000000]])
+  d.equityPositions.push({...d.equityPositions[0],id,quantity:String(q),inrPrice:'100',evidence:'Synthetic separately controlled freely available security lot'});
+ d.equityControls.fairValue='110';
+ d.balance.glAssets=String(Number(d.balance.glAssets)+90);
+ d.liquidityActionControls={severity:'SEVERE',fundingTreatment:'SECURED_LOAN_NO_INCREMENTAL_RWA',
+  approval:'Synthetic approvals for separate sale and secured borrowing, modelled without incremental counterparty RWA on the borrowing liability'};
+ d.liquidityActions=[
+  {assetId:'EQ-SALE',action:'SALE',settlement:'2026-10-08',proceeds:'40',evidence:'Synthetic approved full-lot sale with 20% implied discount'},
+  {assetId:'EQ-PLEDGE',action:'PLEDGE',settlement:'2026-10-09',proceeds:'32',haircutPct:'20',annualRatePct:'12',repaymentDate:'2026-11-20',evidence:'Synthetic committed secured facility, 20% collateral haircut, net new cash and ACT/365 cost'}
+ ];
+ return d;
+}
