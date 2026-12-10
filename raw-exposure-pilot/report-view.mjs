@@ -62,9 +62,19 @@ export function reportBody(pack){
    table(['Facility','Borrower','Opening RW %','Stressed RW %','Opening RWA','Stressed RWA'],x.facilities.map(y=>[y.id,y.borrower,y.openingRw,y.stressedRw,y.openingRwa,y.stressedRwa]))+
    table(['Counterparty','Opening CVA weight','Stressed CVA weight','CVA exposure','Stressed discounted weighted exposure'],x.cvaBridge.map(y=>[y.borrower,y.openingWeight,y.stressedWeight,y.exposure,y.weighted]))+'</details>').join(''):
   '<p>Shock 6 withheld pending evidence or a supported downgrade treatment.</p>'):'';
+ const nameShock=pack.singleNameShock;
+ const defaults=nameShock.active?'<h4>Annex IV Shock 7 · largest borrower default</h4>'+
+ (nameShock.ready?'<p>'+escape(nameShock.method)+'</p>'+table(['Severity','Selected borrowers','Default provisions','Credit RWA change','Total RWA','Stressed CET1','Capital ratio %'],
+  nameShock.scenarios.map(x=>[x.key,x.borrowers.map(y=>y.borrower).join(', '),x.loss,x.delta,x.rwa,x.cet1,x.capitalRatio]))+
+  '<details><summary>Opening ranking and tie controls</summary>'+table(['Borrower','Drawn','Gross undrawn','Gross derivative exposure','Ranking exposure','Tie priority'],
+   nameShock.ranking.map(x=>[x.borrower,x.loan,x.undrawn,x.treasury,x.exposure,x.priority]))+'</details>'+
+  nameShock.scenarios.map(x=>'<details><summary>'+escape(x.key)+' borrower and facility workings</summary>'+
+   table(['Facility','Borrower','Gross','Provision','Net exposure','Borrower provision %','Opening RW %','Stressed RW %','Opening RWA','Stressed RWA'],
+    x.facilityWork.map(w=>[w.id,w.borrower,w.gross,w.provision,w.netExposure,w.provisionPct,w.openingRw,w.stressedRw,w.openingRwa,w.stressedRwa]))+'</details>').join(''):
+  '<p>Shock 7 withheld pending evidence or a supported default treatment.</p>'):'';
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade+defaults];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+

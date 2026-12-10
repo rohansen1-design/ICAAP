@@ -74,3 +74,6 @@ Paragraph 63(6) is implemented as a scoped physical collateral value sensitivity
 
 ## Pilot 22 Annex IV Shock 6
 Paragraph 63(7) is implemented for supported externally rated performing borrowers. Grade-based targeting, borrower deduplication, rounding and named selection are recorded. The shocked grades are recalculated through credit and the scoped treasury treatments. Internal-rating mapping and unsupported stress floor or default grades remain open.
+
+## Pilot 23 Annex IV Shock 7
+Paragraph 63(8) is implemented for default of the largest individual borrowers in a controlled credit sensitivity. Named opening ranking balances and priority are independently reconciled. Selected supported financed assets flow through a loss, specific provision and default credit RWA bridge, with the Tier 2 provision cap recalculated. Defaults involving guarantees, collateral, uncancelled commitments or treasury exposure require other treatment and are withheld. Group and sector concentration tests remain open.

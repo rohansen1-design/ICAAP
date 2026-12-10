@@ -264,3 +264,27 @@ export function ratingShockCase(){
   approval:'Synthetic approved external scale, ascending source priority per grade, rounding up and static capital assumptions'};
  return d;
 }
+
+export function singleNameShockCase(){
+ const d=eligibleCapitalCase();
+ const nbfc=d.facilities.find(x=>x.id==='NBFC-01');
+ nbfc.drawn='40';
+ d.guarantees[0].amount='40';
+ const names=[['LARGEST-A','A1',65,25],['LARGEST-A','A2',45,35],['LARGEST-B','B1',100,35],['LARGEST-C','C1',90,45],['LARGEST-D','D1',90,45]];
+ for(const [borrower,id,gross] of names)d.facilities.push({id,borrower,class:'CORPORATE',status:'PERFORMING',currency:'INR',
+  drawn:String(gross),undrawn:'0',commitment:'none',ratingStatus:'RATED',rating:'BBB',ratingEvidence:'Synthetic performing issuer rating'});
+ const netChange=names.reduce((x,a)=>x+a[2],0)-460;
+ d.controls.drawn=String(Number(d.controls.drawn)+netChange);
+ d.balance.glAssets=String(Number(d.balance.glAssets)+netChange);
+ d.singleNameLosses=names.map(([,facilityId,,lossPct])=>({facilityId,lossPct:String(lossPct),evidence:'Synthetic independently approved facility recovery assumption'}));
+ const evidence='Synthetic independent gross borrower exposure control';
+ d.singleNameBorrowers=[
+  ...[['LARGEST-A',110],['LARGEST-B',100],['LARGEST-C',90],['LARGEST-D',90],['Synthetic NBFC',40],['Synthetic household',.8],
+   ['Synthetic corporate',64.18284039513581],['Synthetic second corporate',11.577705059019465]]
+   .map(([borrower,openingExposureControl],i)=>({borrower,openingExposureControl:String(openingExposureControl),tiePriority:String(i+1),evidence}))
+ ];
+ d.singleNameControls={severities:'BASELINE,MEDIUM,SEVERE',borrowerCount:'8',exposureControl:String(d.singleNameBorrowers.reduce((a,x)=>a+Number(x.openingExposureControl),0)),
+  scopeEvidence:'Synthetic gross funded, commitments and gross derivative exposure bridge and approved cutoff tie priority',
+  approval:'Synthetic single-name defaults with approved pre-tax facility losses, no management actions and fixed debt maturities'};
+ return d;
+}
