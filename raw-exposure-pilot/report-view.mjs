@@ -1,0 +1,38 @@
+import {prompts} from './report-pack.mjs';
+const escape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=x=>typeof x==='number'?x.toLocaleString('en-IN',{maximumFractionDigits:4}):x??'—';
+const table=(headers,rows)=>'<div class="table"><table><thead><tr>'+headers.map(x=>'<th>'+escape(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+escape(fmt(x))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+
+export const example={
+ entity:'Synthetic domestic commercial bank on a solo basis. The pilot covers loans, commitments, cash and guarantees, CET1, spot FX, IRS and USD/INR forwards.',
+ conclusion:'Use the calculated capital and leverage metrics to review the scenario. A bank capital target, complete material risk assessment and Board approval are pending.',
+ risk:'The pilot includes loan, counterparty, market and operational risk. Residual CRM sensitivity is modelled. Additional material Pillar 2 quantification and evidence are pending.',
+ actions:'The synthetic scenario assumes no new issuance or contingent management actions. In a bank run, document action triggers, owners, timing and feasibility.',
+ aggregation:'Pillar 1 RWA components are added. The residual CRM effect is included in the weaker recovery scenario. No diversification benefit is taken.',
+ validation:'The pilot results can be reproduced from the saved snapshot. Independent bank model validation, exceptions and calibration evidence are pending.',
+ use:'Synthetic committee review illustrates how capital and scenario figures could inform limits and capital plans. Bank oversight, reporting cadence and Board approval are pending.'
+};
+export function reportBody(pack){
+ const metrics=table(['Measure','Value'],[['CET1 (₹ crore)',pack.metrics.cet1],['Total RWA (₹ crore)',pack.metrics.rwa],['Total capital ratio (%)',pack.metrics.capitalRatio],['Leverage ratio (%)',pack.metrics.leverageRatio]]);
+ const projection=table(['Year','Base RWA','Stress RWA','Base capital','Stress capital','Base ratio (%)','Stress ratio (%)'],pack.projections.map(p=>[p.year,p.baseRwa,p.stressRwa,p.baseCapital,p.stressCapital,p.baseRatio,p.stressRatio]));
+ const assumptions=table(['Scenario input','Value'],[
+  ['Business plan approval',pack.assumptions.plan?.approval],['Annual RWA growth (%)',pack.assumptions.plan?.rwaGrowth],
+  ['Annual profit (₹ crore)',pack.assumptions.plan?.profit],['Stress default rate (%)',pack.assumptions.plan?.defaultRate],
+  ['INR rate shock (bp)',pack.assumptions.irs?.shockBps],['USD/INR change (%)',pack.assumptions.fx?.usdShockPct]
+ ]);
+ const extras=[metrics,'',projection,table(['Metric','Value'],[
+  ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]]),assumptions];
+ return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
+ pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
+ '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless marked as percentages. Calculated rows are scoped to the pilot.</p>'+
+ table(['Template row','Measure','Value','Status','Workings or evidence'],pack.lines.map(x=>[x.id,x.label,x.value,x.status,x.source]))+
+ '<h2>Review evidence</h2>'+table(['Open item','Details'],[
+  ...pack.missing.map(k=>[prompts[k],'Maker input required']),
+  ...pack.questions.map(q=>[q.section,q.message])
+ ]);
+}
+export function exportHtml(pack,status,events,hash){
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>ICAAP pilot report</title><style>body{font:15px system-ui;max-width:1100px;margin:2rem auto;padding:0 1rem}table{border-collapse:collapse;width:100%;margin-bottom:1em}td,th{border:1px solid #bcc7ce;text-align:left;padding:.4em}h2{margin-top:1.5em}p{white-space:pre-wrap;overflow-wrap:anywhere}@media print{h2,h3{break-after:avoid}tr{break-inside:avoid}}</style><h1>ICAAP report pack</h1><p>'+escape(status)+'</p>'+reportBody(pack)+
+ '<p>Snapshot digest '+escape(hash)+'</p>'+table(['Action','Role','Comment','UTC time','Snapshot'],events.map(x=>[x.action,x.role,x.comment,x.at,x.hash]))+'</html>';
+}

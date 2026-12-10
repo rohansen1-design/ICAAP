@@ -1,6 +1,6 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
-const files=new Map([['/','index.html'],['/style.css','style.css'],['/ui.mjs','ui.mjs'],['/engine.mjs','engine.mjs'],['/demo.mjs','demo.mjs'],['/capital-buffer.mjs','capital-buffer.mjs'],['/fx.mjs','fx.mjs'],['/ccr.mjs','ccr.mjs'],['/integrated.html','integrated.html'],['/integrated-ui.mjs','integrated-ui.mjs'],['/integrated.mjs','integrated.mjs'],['/integrated-irs.mjs','integrated-irs.mjs'],['/irs-set.mjs','irs-set.mjs'],['/irs-portfolio.mjs','irs-portfolio.mjs'],['/integrated-forward.mjs','integrated-forward.mjs'],['/integrated-demo.mjs','integrated-demo.mjs']]);
+const files=new Map([['/','index.html'],['/style.css','style.css'],['/ui.mjs','ui.mjs'],['/engine.mjs','engine.mjs'],['/demo.mjs','demo.mjs'],['/capital-buffer.mjs','capital-buffer.mjs'],['/fx.mjs','fx.mjs'],['/ccr.mjs','ccr.mjs'],['/integrated.html','integrated.html'],['/integrated-ui.mjs','integrated-ui.mjs'],['/integrated.mjs','integrated.mjs'],['/report-pack.mjs','report-pack.mjs'],['/report-view.mjs','report-view.mjs'],['/integrated-irs.mjs','integrated-irs.mjs'],['/irs-set.mjs','irs-set.mjs'],['/irs-portfolio.mjs','irs-portfolio.mjs'],['/integrated-forward.mjs','integrated-forward.mjs'],['/integrated-demo.mjs','integrated-demo.mjs']]);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};
 createServer(async(req,res)=>{
  const path=(req.url||'/').split('?')[0],file=files.get(path);
@@ -10,4 +10,4 @@ createServer(async(req,res)=>{
   res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});
   res.end(req.method==='HEAD'?undefined:data);
  }catch{res.writeHead(500).end();}
-}).listen(8799,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8799/'));
+}).listen(8800,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8800/'));

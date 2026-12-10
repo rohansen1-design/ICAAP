@@ -1,3 +1,5 @@
+import {prompts,reportPack,newReview,submitReview,decideReview,verifySubmission} from './report-pack.mjs';
+import {example,reportBody,exportHtml} from './report-view.mjs';
 import {fields} from './engine.mjs';
 import {runIntegrated,integrationFields} from './integrated.mjs';
 import {integratedDerivativeCase,twoSwapCase,multiSetCase,forwardCase} from './integrated-demo.mjs';
@@ -12,6 +14,30 @@ const groups={
 };
 const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls',derivatives:'Open OTC trade and valuation',irsTerms:'Swap terms and curve',netting:'Legal netting opinion',margin:'Margin statement',irsScenario:'Interest-rate stress approval',secondIrsTerms:'Second swap terms and curve',nettingSet:'Two-trade legal netting review',marginSet:'Netting set margin and settlement',marginSets:'Set margin statements',nettingSets:'Legal set register',marginLedger:'Finance margin accounting',portfolioTerms:'Swap confirmations and curves',forwards:'Open USD/INR forward trades',forwardControls:'Independent forward controls',forwardCurve:'FX forward discount curves',fxScenario:'Approved currency shock'};
 let d=forwardCase(),sourceFiles={},changes=[],result,tab='inputs';
+const reviewKey='icaap-report-pilot-10';
+let review=newReview(),narrative={},role='Maker',busy=false;
+try{
+ const saved=JSON.parse(localStorage.getItem(reviewKey));
+ if(saved){review=saved.review;narrative=saved.narrative;d=saved.input;sourceFiles=saved.sourceFiles;changes=saved.changes;}
+}catch{}
+const persist=()=>localStorage.setItem(reviewKey,JSON.stringify({review,narrative,input:d,sourceFiles,changes}));
+const editable=()=>role==='Maker'&&['Draft','Returned'].includes(review.status)&&!busy;
+function renderReview(){
+ const current=review.submissions.at(-1);
+ const useSnapshot=!!current&&['Submitted','Approved pilot snapshot'].includes(review.status);
+ const pack=useSnapshot?current.payload.pack:reportPack(d,narrative);
+ const inputs=Object.entries(prompts).map(([key,label])=>'<label>'+enc(label)+'<textarea data-narrative="'+key+'" '+(editable()?'':'disabled')+'>'+enc(narrative[key])+'</textarea></label>').join('');
+ const controls='<label>Review role <select id="report-role"><option '+(role==='Maker'?'selected':'')+'>Maker</option><option '+(role==='Approver'?'selected':'')+'>Approver</option></select></label>'+
+ '<p>Local demo roles. Pilot approval records the review decision. The regulatory pack stays in draft.</p>'+
+ '<label>Review comment <input id="report-comment"></label>';
+ const actions=(editable()?'<button id="load-narrative">Load sample narrative</button> <button id="submit-report">Submit pilot snapshot</button> ':'')+
+ (role==='Approver'&&review.status==='Submitted'?'<button id="return-report">Return</button> <button id="approve-report">Approve pilot snapshot</button> ':'')+
+ (useSnapshot?'<button id="verify-report">Reproduce snapshot</button> ':'')+
+ (review.status==='Approved pilot snapshot'?'<button id="html-report">Download approved pilot report</button> <button id="json-report">Download replay evidence</button> ':'<button id="draft-report">Download draft report</button> ');
+ $('report').innerHTML=card('Review · '+review.status,controls+'<div class="actions">'+actions+'</div>'+(!useSnapshot?'<div class="fields">'+inputs+'</div>':'<p>Frozen revision '+review.submissions.length+' · SHA-256 '+enc(current.hash)+'</p>'))+
+ card('Review history',table(['Action','Role','Comment','UTC time','Snapshot'],review.events.map(x=>[x.action,x.role,x.comment,x.at,x.hash])))+
+ card('Report preview',reportBody(pack));
+}
 const save=(name,text)=>{const url=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
 function csv(group){const cols=groups[group],rows=Array.isArray(d[group])?d[group]:[d[group]];return [cols.join(','),...rows.map(r=>cols.map(k=>quote(r[k])).join(','))].join('\r\n')+'\r\n';}
@@ -82,30 +108,71 @@ function render(){
  card('Stress',result.stress.length?table(['Year','Base RWA','Stressed RWA','Swap P&L','Stress loss','Stressed capital','Stressed capital ratio %'],result.stress.map(x=>[x.year,x.baseRwa??x.rwa,x.rwa,x.derivativePnl??0,x.stressLoss,x.stressedCapital,x.stressedRatio])):'Withheld. See Questions.');
  $('outputs').innerHTML=card('Synthetic disclosure extract',result.disclosure?table(['Measure','Value'],disclosureRows(result))+'<button id="disclosure">Download disclosure CSV</button>':'Withheld until capital, leverage and stress inputs are resolved.')+
  card('Run evidence','<p>Exports source snapshots, imported CSV text, edited fields, approval references, issues, rule version and complete workings. It is a local evidence export and does not represent regulatory approval.</p><button id="audit">Download evidence JSON</button>');
+ renderReview();
+ for(const el of document.querySelectorAll('#inputs input,#questions input,#reset,#case-mode'))el.disabled=!editable();
  for(const el of document.querySelectorAll('main>section'))el.hidden=el.id!==tab;
 }
 document.addEventListener('change',async e=>{
  const x=e.target;
  try{
- if(x.dataset.group){const {group,i,key}=x.dataset,record=Array.isArray(d[group])?d[group][Number(i)]:d[group];changes.push({group,row:Number(i)+1,field:key,before:record[key]??'',after:x.value,at:new Date().toISOString()});record[key]=x.value;render();}
+ if(x.id==='report-role'){role=x.value;render();return;}
+ if(x.dataset.narrative){
+  if(!editable())return;
+  const key=x.dataset.narrative;
+  changes.push({group:'report narrative',field:key,before:narrative[key]??'',after:x.value,role,at:new Date().toISOString()});
+  narrative[key]=x.value;persist();
+  $('report').querySelector('.card:last-child').innerHTML='<h2>Report preview</h2>'+reportBody(reportPack(d,narrative));
+  return;
+ }
+ if(!editable())return;
+ if(x.dataset.group){const {group,i,key}=x.dataset,record=Array.isArray(d[group])?d[group][Number(i)]:d[group];changes.push({group,row:Number(i)+1,field:key,before:record[key]??'',after:x.value,at:new Date().toISOString()});record[key]=x.value;persist();render();}
  if(x.dataset.file&&x.files[0]){
   const g=x.dataset.file,f=x.files[0];if(f.size>2e6)throw Error('The synthetic workbench supports files up to 2 MB.');
-  const raw=await f.text(),all=parse(raw.replace(/^\uFEFF/,'')),head=all.shift();const expected=groups[g];
+  const raw=await f.text();if(!editable())return;const all=parse(raw.replace(/^\uFEFF/,'')),head=all.shift();const expected=groups[g];
   const legacyFinance=g==='finance'&&!d.finance.forwardScope&&head?.join(',')===expected.slice(0,-1).join(',');
   const legacyBalance=g==='balance'&&!d.nettingSet&&head?.join(',')===expected.slice(0,-2).join(',');
   if(!head||(!legacyFinance&&!legacyBalance&&head.join(',')!==expected.join(','))||!all.length||all.length>500||all.some(r=>r.length!==head.length))throw Error('Use the exact template headers and 1–500 valid rows.');
   if(!Array.isArray(d[g])&&all.length!==1)throw Error('This extract requires one row.');
   const rows=all.map(r=>Object.fromEntries(head.map((k,i)=>[k,r[i].trim()])));
-  sourceFiles[g]={name:f.name,raw};d[g]=Array.isArray(d[g])?rows:rows[0];render();$('message').textContent='Imported '+f.name+'.';
+  sourceFiles[g]={name:f.name,raw};d[g]=Array.isArray(d[g])?rows:rows[0];persist();render();$('message').textContent='Imported '+f.name+'.';
  }
  }catch(err){$('message').textContent=err.message;}
 });
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.tab){tab=b.dataset.tab;for(const x of document.querySelectorAll('nav button'))x.classList.toggle('active',x===b);render();}
- if(b.id==='reset'){const mode=$('case-mode').value;d=mode==='FX_TWO'?forwardCase(2):mode==='FX_ONE'?forwardCase(1):mode==='PORTFOLIO'?multiSetCase():mode==='SINGLE'?structuredClone(integratedDerivativeCase):twoSwapCase(mode);sourceFiles={};changes=[];render();$('message').textContent='Synthetic case restored.';}
+ if(b.id==='reset'&&editable()){const mode=$('case-mode').value;d=mode==='FX_TWO'?forwardCase(2):mode==='FX_ONE'?forwardCase(1):mode==='PORTFOLIO'?multiSetCase():mode==='SINGLE'?structuredClone(integratedDerivativeCase):twoSwapCase(mode);sourceFiles={};changes=[];persist();render();$('message').textContent='Synthetic case restored.';}
  if(b.dataset.csv)save(b.dataset.csv+'.csv',csv(b.dataset.csv));
  if(b.id==='disclosure'&&result.disclosure)save('ICAAP_Synthetic_Disclosure.csv','Measure,Value\r\n'+disclosureRows(result).map(r=>r.map(quote).join(',')).join('\r\n'));
+ if(b.id==='load-narrative'&&editable()){
+  changes.push({group:'report narrative',field:'sample',before:structuredClone(narrative),after:structuredClone(example),role,at:new Date().toISOString()});
+  narrative=structuredClone(example);persist();render();return;
+ }
+ if(['submit-report','approve-report','return-report','verify-report','html-report','json-report','draft-report'].includes(b.id)){
+  if(busy)return;
+  busy=true;
+  try{
+   const comment=$('report-comment').value;
+   const current=review.submissions.at(-1);
+   if(b.id==='submit-report')review=await submitReview(review,role,{input:d,narrative,sourceFiles,changes},comment);
+   if(b.id==='approve-report'||b.id==='return-report')review=await decideReview(review,role,b.id==='approve-report'?'Approve':'Return',comment);
+   if(b.id==='verify-report')await verifySubmission(current);
+   if(b.id==='html-report'&&review.status==='Approved pilot snapshot')
+    save('ICAAP_Approved_Pilot_Report.html',exportHtml(await verifySubmission(current),review.status,review.events,current.hash));
+   if(b.id==='json-report'&&review.status==='Approved pilot snapshot'){
+    await verifySubmission(current);
+    save('ICAAP_Report_Evidence.json',JSON.stringify(review,null,2));
+   }
+   if(b.id==='draft-report'){
+    const frozen=review.status==='Submitted';
+    const pack=frozen?await verifySubmission(current):reportPack(d,narrative);
+    save('ICAAP_Draft_Report.html',exportHtml(pack,frozen?'Submitted pilot snapshot':'Draft',review.events,frozen?current.hash:''));
+   }
+   persist();$('message').textContent=b.id==='verify-report'?'Snapshot integrity and all calculations reproduced.':review.status;
+  }catch(err){$('message').textContent=err.message;}
+  finally{busy=false;render();}
+  return;
+ }
  if(b.id==='audit'){
   const body=JSON.stringify({at:new Date().toISOString(),input:d,sourceFiles,changes,result},null,2);
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))).map(x=>x.toString(16).padStart(2,'0')).join('');

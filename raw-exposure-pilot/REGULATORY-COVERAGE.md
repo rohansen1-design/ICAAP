@@ -41,3 +41,7 @@ The supplied 7 October 2026 edition remains the basis. CEM and margin inputs are
 
 ## Pilot 9 USD/INR forwards
 The integrated extension adds gross CEM and unhedged CVA (¶85), spot plus forward NOOP (¶199), separate USD and INR duration ladder treatment (¶194 and ¶206–207), and gross RC plus PFE for leverage (¶267). The references are to the supplied 7 October 2026 edition. Legal evidence confirms these contracts are outside recognised close-out netting and margin. The synthetic valuation uses discounted single cash flows, and the scenario combines USD/INR translation with the INR rate shock, with fixed USD yields and credit RWA. The export is a draft disclosure extract.
+
+## Pilot 10 report mapping
+
+The Section D report follows the eight headings in paragraph 238(2) of the supplied edition. Section D narrative prompts and the computed outputs populate the HTML report. The Annex III extract maps selected DF-2, DF-7, DF-10, DF-11, DF-17 and DF-18 rows. It flags missing publication-scope, consolidation, policy and product evidence and undisclosed or unsupported rows. The DF-18 results bridge includes the posted-margin receivable in on-balance-sheet exposure and deducts it in the derivative section. Separate CCR/CVA and other RWA remain traceable in the calculation evidence. The in-tool review applies to the scoped pilot snapshot. Formal Board approval and full disclosure readiness are separate.
