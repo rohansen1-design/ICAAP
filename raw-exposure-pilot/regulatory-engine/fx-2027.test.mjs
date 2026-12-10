@@ -48,3 +48,54 @@ test('uses net shorts when larger and requires both guarantee inclusion decision
  input.positions.at(-1).likelyIrrecoverable='NO';
  assert.equal(calculateFx2027(input).result.nop,455);
 });
+
+function structuralDemo() {
+ const input=demo();
+ input.positions[1]={...input.positions[1],type:'OVERSEAS_CAPITAL',quantity:3000000,
+  entityId:'FR-1',operation:'SUBSIDIARY',positionQuarter:'2027-03-31',structuralStatus:'NON_DEALING'};
+ input.positions[2].quantity=2000000;
+ input.structural={quarter:'2027-03-31',capitalScope:'SOLO',cet1:160,totalRwa:1000,
+  capitalEvidence:'Finance quarter return',currencies:{EUR:{election:'EXCLUDE_TO_CAP',fxRwa:300,
+   rwaBasis:'ALL_EXCEPT_FX_MARKET',rwaEvidence:'EUR source RWA',policyEvidence:'Approved policy',
+   decisionEvidence:'EUR decision',minimumSixMonths:'YES',lifeConsistency:'YES'}}};
+ return input;
+}
+
+test('structural FX exclusion reproduces the regulatory example and feeds the shorthand calculation',()=>{
+ const input=structuralDemo();
+ const calc=calculateFx2027(input);
+ assert.deepEqual(calc.questions,[]);
+ assert.equal(calc.structuralAdjustments[0].sensitivityCap,48);
+ assert.equal(calc.structuralAdjustments[0].exclusion,48);
+ assert.equal(calc.result.perCurrency.EUR,52);
+ assert.equal(calc.result.nop,287);
+ input.structural.currencies.EUR.election='INCLUDE_ALL';
+ assert.equal(calculateFx2027(input).result.nop,335);
+});
+
+test('structural FX applies the eligible position cap by currency and keeps ineligible balances',()=>{
+ const input=structuralDemo();
+ input.positions[1].quantity=400000;
+ input.positions.push({...input.positions[1],id:'added',quantity:100000,structuralStatus:'NOT_ELIGIBLE'});
+ input.controls.rowCount++;
+ const calc=calculateFx2027(input);
+ assert.equal(calc.structuralAdjustments[0].exclusion,40);
+ assert.equal(calc.result.perCurrency.EUR,-190);
+});
+
+test('withholds FX when structural evidence, election or quarter-end data is missing',()=>{
+ for (const [change,field] of [
+  [x=>delete x.structural.currencies.EUR,'structuralElection'],
+  [x=>delete x.structural.currencies.EUR.policyEvidence,'structuralPolicy'],
+  [x=>x.structural.capitalScope='CONSOLIDATED','structuralCapital'],
+  [x=>x.structural.quarter='2026-12-31','structuralCapital'],
+  [x=>delete x.structural.currencies.EUR.rwaEvidence,'structuralRwa'],
+  [x=>delete x.positions[1].positionQuarter,'structuralPosition']
+ ]) {
+  const input=structuralDemo();
+  change(input);
+  const calc=calculateFx2027(input);
+  assert.equal(calc.result,null);
+  assert.ok(calc.questions.some(question=>question.field===field));
+ }
+});
