@@ -38,7 +38,7 @@ const residentialBusiness=[[.50,20],[.60,25],[.80,30],[.90,40]];
 const residentialProperty=[[.50,30],[.60,35],[.80,45],[.90,60],[1,75]];
 const commercialProperty=[[.60,70],[.80,90],[1,110]];
 
-export function finishedPropertyWeight(row,ask,counterpartyWeight){
+export function finishedPropertyWeight(row,ask,counterpartyWeight,sharedGross=null){
  if(!present(row.propertyId)||!['RESIDENTIAL','COMMERCIAL'].includes(row.finishedPropertyType)||
     !['PURCHASE','EXISTING_PROPERTY'].includes(row.propertyPurpose)||row.qualifyingProperty!=='YES'||
     !present(row.propertyEvidence)||Number(row.undrawn)!==0||row.guaranteeId||row.collateralId||row.financialCollateralId){
@@ -51,7 +51,7 @@ export function finishedPropertyWeight(row,ask,counterpartyWeight){
  if(!amount(periodicDebtService)||Number(periodicDebtService)<=0||!amount(propertyCashFlows)||!present(row.repaymentEvidence))
   return ask('propertyRepayment','Provide the debt-service amount and property rent, lease or sale cash flows measured on a consistent basis.');
  const propertyValue=Math.min(...valuations.map(Number));
- const ead=Number(row.drawn);
+ const ead=sharedGross??Number(row.drawn);
  const ltv=ead/propertyValue;
  if(ead>propertyValue)return ask('propertyLtv','Supply evidence for the applicable treatment of an exposure above 100% LTV.');
  const propertyDependent=Number(propertyCashFlows)>.5*Number(periodicDebtService);
@@ -59,7 +59,7 @@ export function finishedPropertyWeight(row,ask,counterpartyWeight){
  const commercial=row.finishedPropertyType==='COMMERCIAL';
  if(!propertyDependent&&!present(row.economicActivityEvidence))
   return ask('propertyRepayment','Document the qualifying economic activity expected to service the loan.');
- const working={propertyValue,ltv,propertyCashFlowShare,propertyDependent};
+ const working={propertyValue,ltv,propertyCashFlowShare,propertyDependent,...(sharedGross!==null?{sharedGross}: {})};
  if(commercial&&!propertyDependent){
   if(row.propertyCounterpartyClass!=='GENERAL_DOMESTIC_CORPORATE')
    return ask('propertyCounterparty','Confirm the applicable general domestic corporate counterparty treatment.');
@@ -157,4 +157,19 @@ export function mixedPropertyWeight(row,ask,counterpartyWeight,ccf=0){
   parts.push({propertyId:item.propertyId,share,drawn,undrawn,ead,ccf,propertyValue:values[i],...mapped,rwa:ead*mapped.riskWeight/100});
  }
  return {riskWeight:parts.reduce((sum,p)=>sum+p.share*p.riskWeight,0),clause:'16(7)(ii), Tables 12–15',mixedPropertyWorking:{total,parts}};
+}
+
+export function sharedFinishedPropertyWeight(row,group,ask,counterpartyWeight){
+ const fields=['borrowerId','finishedPropertyType','propertyPurpose','qualifyingProperty','originationValue','currentRealisableValue','purchasePrice'];
+ if(group.length<2||!group.every(x=>x.classification==='FINISHED_PROPERTY'&&
+   x.sharedPropertyStatus==='VERIFIED_SAME_BANK_SEQUENTIAL'&&present(x.sharedPropertyEvidence)&&
+   x.sharedPropertyEvidence===row.sharedPropertyEvidence&&x.sharedPropertyFacilityCount===group.length&&
+   amount(x.drawn)&&Number(x.undrawn)===0&&!x.guaranteeId&&!x.collateralId&&!x.financialCollateralId&&
+   fields.every(f=>String(x[f]??'')===String(row[f]??''))))
+  return ask('propertyLink','Reconcile the complete same-bank sequential funded facility group, common valuations and legal evidence.');
+ const gross=group.reduce((sum,x)=>sum+Number(x.drawn),0);
+ if(!Number.isFinite(gross))return ask('propertyLink','Resolve shared gross exposure overflow.');
+ const mapped=finishedPropertyWeight(row,ask,counterpartyWeight,gross);
+ if(!mapped)return undefined;
+ return {...mapped,propertyWorking:{...mapped.propertyWorking,sharedFacilityIds:group.map(x=>x.id),sharedPropertyEvidence:row.sharedPropertyEvidence}};
 }
