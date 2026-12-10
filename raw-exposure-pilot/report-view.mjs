@@ -13,8 +13,12 @@ export const example={
  use:'Synthetic committee review illustrates how capital and scenario figures could inform limits and capital plans. Bank oversight, reporting cadence and Board approval are pending.'
 };
 export function reportBody(pack){
- const metrics=table(['Measure','Value'],[['CET1 (₹ crore)',pack.metrics.cet1],['Total RWA (₹ crore)',pack.metrics.rwa],['Total capital ratio (%)',pack.metrics.capitalRatio],['Leverage ratio (%)',pack.metrics.leverageRatio]]);
+ const metrics=table(['Measure','Value'],[['CET1 (₹ crore)',pack.metrics.cet1],['Tier 1 (₹ crore)',pack.metrics.tier1],['Total capital (₹ crore)',pack.metrics.totalCapital],['Total RWA (₹ crore)',pack.metrics.rwa],['Total capital ratio (%)',pack.metrics.capitalRatio],['Leverage ratio (%)',pack.metrics.leverageRatio]]);
  const projection=table(['Year','Base RWA','Stress RWA','Base capital','Stress capital','Base ratio (%)','Stress ratio (%)'],pack.projections.map(p=>[p.year,p.baseRwa,p.stressRwa,p.baseCapital,p.stressCapital,p.baseRatio,p.stressRatio]));
+ const runoff=pack.projections.some(p=>p.capitalStack)?table(['Projection date','Scenario','CET1','Tier 1','Tier 2 debt','Capped provisions','Tier 2','Total capital'],pack.projections.flatMap(p=>{
+  const x=p.capitalStack, debt=x.debt.reduce((a,t)=>a+t.recognised,0);
+  return [['Base',x.base],['Stress',x.stress]].map(([name,y])=>[x.asOf,name,y.cet1,y.tier1,debt,x.provisions,y.tier2,y.total]);
+ }))+table(['Projection date','Instrument','Maturity','Recognition (%)','Recognised debt'],pack.projections.flatMap(p=>p.capitalStack.debt.map(x=>[p.capitalStack.asOf,x.id,x.maturityDate,100*x.factor,x.recognised]))):'';
  const assumptions=table(['Scenario input','Value'],[
   ['Business plan approval',pack.assumptions.plan?.approval],['Annual RWA growth (%)',pack.assumptions.plan?.rwaGrowth],
   ['Annual profit (₹ crore)',pack.assumptions.plan?.profit],['Stress default rate (%)',pack.assumptions.plan?.defaultRate],
@@ -27,11 +31,11 @@ export function reportBody(pack){
    [x.currency,'Down',x.down.shockBps,x.base.eve,x.base.nii,x.down.deltaEve,x.down.deltaNii]
   ])):'<p>IRRBB figures withheld. Resolve the evidence questions.</p>'):'';
  const e=pack.eligibleCapital;
- const eligible=e.active?'<h4>Expanded current capital assessment</h4><p>Separate current-position assessment on the same RWA. The existing leverage, projected capital and disclosure rows use the original CET1-only pilot perimeter.</p>'+
+ const eligible=e.active?'<h4>Expanded current capital assessment</h4><p>This capital stack feeds opening capital, the leverage numerator, projected capital and the mapped disclosures.</p>'+
  (e.ready?table(['Measure','₹ crore or %'],[
   ['CET1',e.cet1],['CET1 deductions',e.deducted],['AT1',e.at1],['Tier 1',e.tier1],['Recognised Tier 2 debt',e.tier2Debt],['General provision cap',e.provisionCap],['Recognised provisions',e.provisions],['Tier 2',e.tier2],['Total capital',e.total],['Total capital ratio (%)',e.conservation.ratios.total],['CET1 available for buffer',e.conservation.freeCet1],['CCB requirement',e.conservation.bufferRequirement],['CCB shortfall',e.conservation.bufferShortfall]
  ])+table(['Source ID','Class','Gross','Eligible DTL','Recognised amount or deduction','Rule','Evidence'],e.working.map(x=>[x.id,x.kind,x.gross,x.dtl,x.recognised,x.reference,x.evidence])):'<p>Expanded capital assessment withheld. Resolve the source and controls questions.</p>'):'';
- const extras=[metrics,'',projection,table(['Metric','Value'],[
+ const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
   ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+

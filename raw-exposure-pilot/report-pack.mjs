@@ -1,9 +1,8 @@
-import {assessEligibleCapital} from './regulatory-engine/eligible-capital.mjs';
 import {calculateIrrbb} from './irrbb.mjs';
 import {buildCoverage} from './coverage-register.mjs';
 import {runIntegrated} from './integrated.mjs';
 
-export const reportVersion='2.0-pilot.14';
+export const reportVersion='2.0-pilot.15';
 export const prompts={
  entity:'Legal entity, assessment scope and business profile',
  conclusion:'Management conclusion, capital target rationale and material uncertainties',
@@ -22,8 +21,7 @@ export function reportPack(input,narrative){
  const irrbb=calculateIrrbb(input);
  const r=runIntegrated(input),l=r.leverage, c=r.readiness.capital?r.capital:null;
  const f=r.working.forwards, i=r.working.irs;
- const creditRwa=r.creditRwa===null?null:r.creditRwa+(i.ccr?.defaultRwa??0)+(i.ccr?.postedReceivableRwa??0)+(f.defaultRwa??0);
- const eligibleCapital=assessEligibleCapital(input,{totalRwa:c?.totalRwa,creditRwa});
+ const eligibleCapital=r.working.eligibleCapital;
  const line=(id,label,value,source)=>mapped(id,label,value,source);
  const cash=i.cashAsset??0;
  const df18=(id,label,value,source)=>line('DF-18 '+id,label,l?value:null,source);
@@ -59,13 +57,23 @@ export function reportPack(input,narrative){
   line('DF-10 b(5)','Current credit exposure after collateral',c?(i.ccr?.set?.rc??i.ccr?.working[0]?.rc??0)+total(f.details??[],x=>x.row.rc)-cash:null,'Net replacement cost less eligible cash'),
   line('DF-10 b(6)','CEM exposure after collateral and incurred CVA',c?(i.ccr?.set?.eadDefault??i.ccr?.working[0]?.eadDefault??0)+total(f.details??[],x=>x.row.eadDefault):null,'CCR default EAD workings'),
   gap('DF-10 a–c balance','CCR qualitative, product breakdown and hedge disclosures','Bank evidence or engine coverage required','Supply policies, wrong-way risk and applicable remaining disclosures.'),
-  line('DF-11 1','Qualifying common share capital',c?total(r.working.capital.filter(x=>x.category==='COMMON_EQUITY'),x=>Number(x.amount)):null,'Capital source register'),
-  line('DF-11 8','Goodwill net of related tax liability',c?total(r.working.capital.filter(x=>x.category==='GOODWILL'),x=>Number(x.amount)):null,'Capital source register'),
+  line('DF-11 1','Qualifying common share capital',c?(eligibleCapital.ready?total(eligibleCapital.working.filter(x=>x.kind==='COMMON_EQUITY'),x=>x.recognised):total(r.working.capital.filter(x=>x.category==='COMMON_EQUITY'),x=>Number(x.amount))):null,'Capital source register'),
+  line('DF-11 8','Goodwill net of related tax liability',c?(eligibleCapital.ready?total(eligibleCapital.working.filter(x=>x.kind==='GOODWILL'),x=>x.recognised):total(r.working.capital.filter(x=>x.category==='GOODWILL'),x=>Number(x.amount))):null,'Capital source register'),
+  ...(eligibleCapital.active?[
+   line('DF-11 29','CET1',c?.cet1,'Eligible capital register'),
+   line('DF-11 44','AT1',c?.at1,'Eligible capital register'),
+   line('DF-11 45','Tier 1',c?.tier1,'CET1 plus AT1'),
+   line('DF-11 58','Tier 2',c?.tier2,'Tier 2 debt and capped provisions'),
+   line('DF-11 59','Total capital',c?.totalCapital,'Tier 1 plus Tier 2'),
+   line('DF-11 61','CET1 ratio (%)',c?r.details.conservation.ratios.cet1:null,'CET1 / total RWA'),
+   line('DF-11 62','Tier 1 ratio (%)',c?r.details.conservation.ratios.tier1:null,'Tier 1 / total RWA'),
+   line('DF-11 63','Total capital ratio (%)',c?.ratio,'Total capital / total RWA')
+  ]:[]),
   gap('DF-11 remaining','Remaining capital composition and reserve disaggregation','Bank evidence or engine coverage required','Map capital ledger and reserves to the remaining template rows.'),
   gap('DF-17 1–7','Published assets and regulatory reconciliation','Bank evidence required','Supply published consolidated assets and reconciling adjustments; pilot GL is a control only.'),
   line('DF-17 8','Pilot leverage exposure',l?.denominator,'DF-18 row 21; confirm regulatory scope'),
   df18(1,'On-balance-sheet items excluding derivatives and SFTs',l&&l.onBalance+l.deductedAsset+l.postedReceivable,'Finance GL and leverage bridge'),
-  df18(2,'Tier 1 asset deductions',l&&-l.deductedAsset,'Goodwill deduction'),
+  df18(2,'Tier 1 asset deductions',l&&-l.deductedAsset,'Tier 1 deductions removed from on-balance-sheet exposure'),
   df18(3,'On-balance-sheet exposure',l&&l.onBalance+l.postedReceivable,'Rows 1 and 2'),
   df18(4,'Derivative replacement cost after eligible VM',rc,'Derivative leverage less PFE'),
   df18(5,'Derivative PFE',pfe,'Trade and set add-on workings'),
@@ -90,10 +98,10 @@ export function reportPack(input,narrative){
  const calculationReady=r.readiness.disclosure&&(!irrbb.active||irrbb.ready)&&(!eligibleCapital.active||eligibleCapital.ready);
  return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,irrbb,eligibleCapital,
   coverage:buildCoverage(sections,lines,calculationReady,r.details.rulebook),
-  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions,...eligibleCapital.questions],
+  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions],
   calculationReady,regulatoryStatus:'Draft − regulatory coverage and Board approval pending',
-  metrics:{cet1:c?.cet1??null,rwa:c?.totalRwa??null,capitalRatio:c?.ratio??null,leverageRatio:l?.ratio??null},
-  projections:r.stress.map(p=>({year:p.year,baseRwa:p.baseRwa??p.rwa,stressRwa:p.rwa,baseCapital:p.baseCapital,stressCapital:p.stressedCapital,baseRatio:p.baseRatio,stressRatio:p.stressedRatio})),
+  metrics:{tier1:c?.tier1??c?.cet1??null,totalCapital:c?.totalCapital??c?.cet1??null,cet1:c?.cet1??null,rwa:c?.totalRwa??null,capitalRatio:c?.ratio??null,leverageRatio:l?.ratio??null},
+  projections:r.stress.map(p=>({year:p.year,capitalStack:p.capitalStack,baseRwa:p.baseRwa??p.rwa,stressRwa:p.rwa,baseCapital:p.baseCapital,stressCapital:p.stressedCapital,baseRatio:p.baseRatio,stressRatio:p.stressedRatio})),
   assumptions:{plan:input.plan,irs:input.irsScenario,fx:input.fxScenario},workings:r};
 }
 

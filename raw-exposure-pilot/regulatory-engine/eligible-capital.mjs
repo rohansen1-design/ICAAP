@@ -3,7 +3,7 @@ import {capitalConservation} from '../capital-buffer.mjs';
 export const capitalFields={
  capitalInstruments:['id','kind','gross','issueDate','maturityDate','paidUp','rupee','perpetual','subordinated','unsecured','noFunding','lossAbsorption','noRedemptionIncentive','discretionaryPayments','eligibleTerms','evidence'],
  capitalAdjustments:['id','kind','gross','dtl','dtlExtinguished','notAlreadyReflected','evidence'],
- capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence']
+ capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence']
 };
 const treatment={
  COMMON_EQUITY:['commonEquity','¶12'],
@@ -22,7 +22,7 @@ const yes=(r,keys)=>keys.every(k=>r[k]==='YES');
 const date=x=>/^\d{4}-\d\d-\d\d$/.test(x??'')&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const near=(a,b)=>Math.abs(a-b)<1e-7;
 
-function anniversary(iso,years){
+export function anniversary(iso,years){
  const [y,m,d]=iso.split('-').map(Number);
  const end=new Date(Date.UTC(y+years,m,0)).getUTCDate();
  return new Date(Date.UTC(y+years,m-1,Math.min(d,end))).toISOString().slice(0,10);
@@ -100,4 +100,24 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa}){
  const tier2=tier2Debt+provisions,tier1=cet1+at1,total=tier1+tier2;
  return {active:true,ready:true,questions,working,cet1,at1,tier1,tier2Debt,tier2,total,deducted,provisions,provisionCap,
   totalRwa,creditRwa,conservation:capitalConservation(totalRwa,cet1,at1,tier2)};
+}
+
+export function projectEligibleCapital(input,capital,point,openingCet1,loanCreditRwa){
+ const asOf=anniversary(input.asOf,point.year);
+ const creditRwa=loanCreditRwa*point.growth+(capital.creditRwa-loanCreditRwa);
+ const provisionCap=.0125*creditRwa;
+ const grossProvisions=capital.working.filter(x=>x.kind==='GENERAL_PROVISION').reduce((a,x)=>a+x.gross,0);
+ const provisions=Math.min(grossProvisions,provisionCap);
+ const debt=input.capitalInstruments.filter(x=>x.kind==='TIER2_DEBT').map(x=>{
+  const factor=tier2Recognition(asOf,x.maturityDate);
+  return {id:x.id,maturityDate:x.maturityDate,factor,recognised:n(x.gross)*factor};
+ });
+ const tier2=provisions+debt.reduce((a,x)=>a+x.recognised,0);
+ const scenario=(previous,rwa)=>{
+  const cet1=capital.cet1+(previous-openingCet1),at1=capital.at1;
+  const tier1=cet1+at1,total=tier1+tier2;
+  return {cet1,at1,tier1,tier2,total,conservation:capitalConservation(rwa,cet1,at1,tier2)};
+ };
+ return {asOf,creditRwa,provisionCap,provisions,debt,
+  base:scenario(point.baseCapital,point.baseRwa??point.rwa),stress:scenario(point.stressedCapital,point.rwa)};
 }

@@ -120,6 +120,7 @@ export function irrbbCase(){
 export function eligibleCapitalCase(){
  const d=irrbbCase();
  d.capitalEngineScope='SOLO_CAPITAL';
+ d.balance.glAssets=String(Number(d.balance.glAssets)+6);
  const terms={paidUp:'YES',rupee:'YES',subordinated:'YES',unsecured:'YES',noFunding:'YES',lossAbsorption:'YES',noRedemptionIncentive:'YES',eligibleTerms:'YES',evidence:'Synthetic reviewed terms, eligibility and finance classification'};
  d.capitalInstruments=[
   {...terms,id:'RC-EQ',kind:'COMMON_EQUITY',gross:'100'},
@@ -135,6 +136,8 @@ export function eligibleCapitalCase(){
  ];
  d.capitalControls={asOf:d.asOf,scope:'DOMESTIC_SOLO',scopeEvidence:'Synthetic solo perimeter and completeness certification for this alternative capital register',bufferScope:'DOMESTIC_CCB_ONLY',
   commonEquity:'100',reserves:'100',at1Debt:'12',tier2Debt:'20',generalProvisions:'11',grossGoodwill:'5',grossIntangible:'4',lossDta:'2',eligibleDtl:'1',
+  projectionApproval:'Synthetic plan: no new capital, hold AT1 and gross provisions and deductions fixed, mature Tier 2 debt contractually and reapply the credit cap',
+  leverageAssetEvidence:'Synthetic gross accounting assets include goodwill 5, intangibles 4 and loss DTA 2; net capital deduction 10',
   controlEvidence:'Independent synthetic GL control extract',creditRwaEvidence:'Synthetic SA credit RWA bridge includes loans, CCR default and the separately risk-weighted posted margin receivable'};
  return d;
 }

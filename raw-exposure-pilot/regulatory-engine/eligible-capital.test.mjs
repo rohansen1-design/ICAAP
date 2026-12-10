@@ -59,5 +59,42 @@ test('report reads integrated RWA, withholds bad evidence and reproduces the rev
  const blocked=reportPack(input,example);
  assert.equal(blocked.calculationReady,false);
  assert.equal(blocked.eligibleCapital.ready,false);
- near(blocked.metrics.rwa,p.metrics.rwa);
+ near(blocked.workings.capital.totalRwa,p.metrics.rwa);
+ assert.equal(blocked.metrics.cet1,null);
+});
+
+test('one approved stack supplies leverage, capital disclosures and all scenario years',()=>{
+ const d=eligibleCapitalCase();
+ const p=reportPack(d,example),r=p.workings;
+ assert.ok(Object.values(r.readiness).every(Boolean));
+ const line=id=>p.lines.find(x=>x.id===id).value;
+ near(r.leverage.tier1,202);
+ near(r.leverage.denominator,566.0325454541552+11-10);
+ near(r.leverage.ratio,202/r.leverage.denominator*100);
+ near(line('DF-18 3')+line('DF-18 11')+line('DF-18 19'),line('DF-18 21'));
+ near(line('DF-18 20'),202);
+ near(line('DF-11 29'),190);
+ near(line('DF-11 59'),222.86484130810064);
+ assert.deepEqual(r.stress.map(x=>x.capitalStack.debt[0].recognised),[8,4,0]);
+ for(const [i,x] of r.stress.entries()){
+  const baseCET1=190+13.5*(i+1),stack=x.capitalStack;
+  const provision=Math.min(11,.0125*(707.88*1.04**(i+1)+1.3073046480505));
+  near(stack.base.cet1,baseCET1);near(stack.base.tier1,baseCET1+12);
+  near(stack.base.total,baseCET1+12+[8,4,0][i]+provision);
+  near(x.stressedRatio,100*(stack.stress.cet1+12+[8,4,0][i]+provision)/x.rwa);
+ }
+});
+
+test('missing projection approval or leverage bridge withholds the dependent outputs',()=>{
+ const d=eligibleCapitalCase();delete d.capitalControls.projectionApproval;
+ assert.deepEqual(reportPack(d,example).workings.readiness,{capital:true,leverage:true,stress:false,disclosure:false});
+ const missing=eligibleCapitalCase();delete missing.capitalControls.leverageAssetEvidence;
+ assert.deepEqual(reportPack(missing,example).workings.readiness,{capital:true,leverage:false,stress:true,disclosure:false});
+});
+
+test('stress with a potential AT1 trigger withholds projected metrics',()=>{
+ const d=eligibleCapitalCase();d.plan.profit='-70';
+ const r=reportPack(d,example).workings;
+ assert.equal(r.readiness.capital,true);assert.equal(r.readiness.stress,false);
+ assert.ok(r.questions.some(q=>q.message.includes('loss absorption')));
 });

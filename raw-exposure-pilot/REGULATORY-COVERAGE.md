@@ -53,3 +53,6 @@ The report includes a register for Section D paragraph 238(2) and all DF-1 to DF
 ## Pilot 14 current eligible capital
 
 The optional capital assessment in report evidence supports selected ¶12, ¶16, ¶20, ¶21, ¶24 Table 2, ¶26, ¶28(1) and ¶28(2)(i) treatments with independently controlled inputs. Domestic simple CCB follows ¶11 and ¶251. Gross instrument amounts are reconciled before eligibility and haircut calculations. This scope excludes threshold deductions and additional buffers. Existing integrated leverage and projected ratios use the CET1-only capital register.
+
+## Pilot 15 integrated eligible capital
+The optional expanded capital register supplies opening capital, Tier 1 and adjusted leverage assets (¶266), annual Tier 2 progression (¶24 Table 2), conservation headroom, and selected DF-11 and DF-18 lines. The projected provision cap follows scoped standardised credit RWA. Approved scenario assumptions and a guardrail for possible AT1 loss absorption are recorded. Production loss-absorption, refinancing, supervisory overlays and the other unmapped returns remain open.
