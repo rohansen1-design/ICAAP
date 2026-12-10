@@ -1,4 +1,4 @@
-import {adcWeight} from './real-estate-2027.mjs';
+import {adcWeight,finishedPropertyWeight} from './real-estate-2027.mjs';
 import {specialisedWeight} from './specialised-lending-2027.mjs';
 import {retailPortfolio,retailWeight,msmeRetailWeight} from './retail-2027.mjs';
 import {financialCrm} from './financial-crm-2027.mjs';
@@ -124,8 +124,8 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   if(!facilities.some(row=>row.id===entry.facilityId&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)))
    ask('ratingRegister','Link the rating record to a supported facility using the rating register.',entry.facilityId);
  }
- const useSplitCrm=['SPLIT_CRM','SOVEREIGN','BANK','RETAIL','MSME','SPECIALISED','ADC'].includes(useRegister);
- const useSovereigns=['SOVEREIGN','BANK','RETAIL','MSME','SPECIALISED','ADC'].includes(useRegister);
+ const useSplitCrm=['SPLIT_CRM','SOVEREIGN','BANK','RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY'].includes(useRegister);
+ const useSovereigns=['SOVEREIGN','BANK','RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY'].includes(useRegister);
  const useFinancialCrm=useRegister==='CRM'||useSplitCrm||useSovereigns;
  if(useFinancialCrm)for(const record of financialCollateral){
   if(!present(record.id)||financialCollateral.filter(x=>x.id===record.id).length!==1||
@@ -133,9 +133,9 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
      facilities.filter(x=>x.financialCollateralId===record.id).length!==1)
    ask('financialCollateralLink','Reconcile the unique collateral allocation to its linked exposure.',record.facilityId);
  }
- const needsRetail=['RETAIL','MSME','SPECIALISED','ADC'].includes(useRegister)&&facilities.some(row=>
+ const needsRetail=['RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY'].includes(useRegister)&&facilities.some(row=>
   row.classification==='INDIVIDUAL_RETAIL'&&row.retailProduct==='EDUCATION_TERM'||
-  ['MSME','SPECIALISED','ADC'].includes(useRegister)&&row.classification==='DOMESTIC_MSME'&&row.ratingStatus==='UNRATED'&&
+  ['MSME','SPECIALISED','ADC','FINISHED_PROPERTY'].includes(useRegister)&&row.classification==='DOMESTIC_MSME'&&row.ratingStatus==='UNRATED'&&
    money(row.systemExposure)&&Number(row.systemExposure)<=500&&money(row.msmeGroupTurnover)&&Number(row.msmeGroupTurnover)<=500);
  const retail=needsRetail?retailPortfolio({asOf,scope,retailUniverse,retailControls},ask):null;
  const ids=new Set();
@@ -143,7 +143,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   const question=(field,message)=>ask(field,message,row.id);
   if (!present(row.id)||ids.has(row.id)||!present(row.borrowerId)||!present(row.source)||
       row.currency!=='INR'||row.status!=='PERFORMING'||row.domesticScope!=='VERIFIED'||
-      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[]),...(['BANK','RETAIL','MSME','SPECIALISED','ADC'].includes(useRegister)?['DOMESTIC_BANK']:[]),...(['RETAIL','MSME','SPECIALISED','ADC'].includes(useRegister)?['INDIVIDUAL_RETAIL']:[]),...(['MSME','SPECIALISED','ADC'].includes(useRegister)?['DOMESTIC_MSME']:[]),...(['SPECIALISED','ADC'].includes(useRegister)?['SPECIALISED_LENDING']:[]),...(useRegister==='ADC'?['CRE_ADC']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
+      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[]),...(['BANK','RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY'].includes(useRegister)?['DOMESTIC_BANK']:[]),...(['RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY'].includes(useRegister)?['INDIVIDUAL_RETAIL']:[]),...(['MSME','SPECIALISED','ADC','FINISHED_PROPERTY'].includes(useRegister)?['DOMESTIC_MSME']:[]),...(['SPECIALISED','ADC','FINISHED_PROPERTY'].includes(useRegister)?['SPECIALISED_LENDING']:[]),...(['ADC','FINISHED_PROPERTY'].includes(useRegister)?['CRE_ADC']:[]),...(useRegister==='FINISHED_PROPERTY'?['FINISHED_PROPERTY']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
    question('facility','Provide a unique, evidenced domestic INR performing exposure in a supported class.');
    continue;
   }
@@ -167,7 +167,11 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    question('msmeEvidence','Confirm MSME classification, general funded term-loan treatment and applicable standard weights. Other rating, real-estate, specialised and capital-market treatments require separate review.');
    continue;
   }
-  let mapped=row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+  if(row.classification==='FINISHED_PROPERTY'&&facilities.filter(item=>item.classification==='FINISHED_PROPERTY'&&item.propertyId===row.propertyId).length!==1){
+   question('propertyLink','Reconcile all facilities secured by the same property before applying this single-facility LTV treatment.');
+   continue;
+  }
+  let mapped=row.classification==='FINISHED_PROPERTY'?finishedPropertyWeight(row,question,weight):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
   if(msme&&mapped) mapped=row.ratingStatus==='UNRATED'?msmeRetailWeight(row,retail,question,mapped):
    {...mapped,clause:"15(1)(iii), "+mapped.clause};

@@ -557,3 +557,26 @@ test('CRE ADC uses the residential FSI and borrower contribution boundaries and 
  assert.equal(blocked.credit.creditRwa,null);
  assert.ok(blocked.credit.questions.some(q=>q.field==='adcRera'));
 });
+
+test('finished property selects the repayment and LTV tables and gates missing repayments',()=>{
+ const data=aprilDemo();
+ Object.assign(data.facilities[0],{classification:'FINISHED_PROPERTY',propertyId:'RE-1',propertyPurpose:'PURCHASE',
+  finishedPropertyType:'RESIDENTIAL',propertyCounterpartyClass:'GENERAL_DOMESTIC_CORPORATE',qualifyingProperty:'YES',propertyEvidence:'Synthetic eligibility',
+  originationValue:140,currentRealisableValue:130,purchasePrice:125,periodicDebtService:10,
+  propertyCashFlows:5,repaymentEvidence:'Synthetic cash flow review',economicActivityEvidence:'Synthetic business repayment'});
+ data.facilities=readUpload('facilities',csvTemplate('facilities',data));
+ const row=data.facilities[0];
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,30);
+ row.propertyCashFlows=5.01;
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,45);
+ row.finishedPropertyType='COMMERCIAL';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,90);
+ row.propertyCashFlows=5;
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,100);
+ row.originationValue=row.currentRealisableValue=row.purchasePrice=170;
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,60);
+ delete row.repaymentEvidence;
+ const missing=calculateApril(data);
+ assert.equal(missing.credit.creditRwa,null);
+ assert.ok(missing.credit.questions.some(q=>q.field==='propertyRepayment'));
+});

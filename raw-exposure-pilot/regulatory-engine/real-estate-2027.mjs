@@ -31,3 +31,46 @@ export function adcWeight(row,ask){
  if(contribution<.25*projectCost)return other('Borrower contribution below 25%',workings);
  return {...base,riskWeight:100,adcWorking:{...base.adcWorking,category:'CRE_RH_ADC',...workings}};
 }
+
+export const finishedPropertyFields='propertyId finishedPropertyType propertyPurpose economicActivityEvidence periodicDebtService propertyCashFlows repaymentEvidence propertyCounterpartyClass';
+const residentialBusiness=[[.50,20],[.60,25],[.80,30],[.90,40]];
+const residentialProperty=[[.50,30],[.60,35],[.80,45],[.90,60],[1,75]];
+const commercialProperty=[[.60,70],[.80,90],[1,110]];
+
+export function finishedPropertyWeight(row,ask,counterpartyWeight){
+ if(!present(row.propertyId)||!['RESIDENTIAL','COMMERCIAL'].includes(row.finishedPropertyType)||
+    !['PURCHASE','EXISTING_PROPERTY'].includes(row.propertyPurpose)||row.qualifyingProperty!=='YES'||
+    !present(row.propertyEvidence)||Number(row.undrawn)!==0||row.guaranteeId||row.collateralId||row.financialCollateralId){
+  return ask('finishedProperty','Provide one finished property, documented paragraph 16(2) eligibility and the funded loan and property purpose.');
+ }
+ const {originationValue,currentRealisableValue,purchasePrice,periodicDebtService,propertyCashFlows}=row;
+ const valuations=[originationValue,currentRealisableValue,...(row.propertyPurpose==='PURCHASE'?[purchasePrice]:[])];
+ if(!valuations.every(value=>amount(value)&&Number(value)>0))
+  return ask('propertyValuation','Supply the origination and current realisable values, and the effective purchase price where applicable.');
+ if(!amount(periodicDebtService)||Number(periodicDebtService)<=0||!amount(propertyCashFlows)||!present(row.repaymentEvidence))
+  return ask('propertyRepayment','Provide the debt-service amount and property rent, lease or sale cash flows measured on a consistent basis.');
+ const propertyValue=Math.min(...valuations.map(Number));
+ const ead=Number(row.drawn);
+ const ltv=ead/propertyValue;
+ if(ead>propertyValue)return ask('propertyLtv','Supply evidence for the applicable treatment of an exposure above 100% LTV.');
+ const propertyDependent=Number(propertyCashFlows)>.5*Number(periodicDebtService);
+ const propertyCashFlowShare=Number(propertyCashFlows)/Number(periodicDebtService);
+ const commercial=row.finishedPropertyType==='COMMERCIAL';
+ if(!propertyDependent&&!present(row.economicActivityEvidence))
+  return ask('propertyRepayment','Document the qualifying economic activity expected to service the loan.');
+ const working={propertyValue,ltv,propertyCashFlowShare,propertyDependent};
+ if(commercial&&!propertyDependent){
+  if(row.propertyCounterpartyClass!=='GENERAL_DOMESTIC_CORPORATE')
+   return ask('propertyCounterparty','Confirm the applicable general domestic corporate counterparty treatment.');
+  const counterparty=counterpartyWeight(row,ask);
+  if(!counterparty)return undefined;
+  const low=ead<=.6*propertyValue;
+  return {riskWeight:low?Math.min(60,counterparty.riskWeight):counterparty.riskWeight,
+   clause:'16(7)(iv)(c), Table 14',propertyWorking:{...working,counterparty}};
+ }
+ const bands=commercial?commercialProperty:propertyDependent?residentialProperty:residentialBusiness;
+ const band=bands.find(([limit])=>ead<=limit*propertyValue);
+ if(!band)return ask('propertyLtv','The LTV exceeds the supported table. Resolve the applicable alternative treatment.');
+ return {riskWeight:band[1],clause:commercial?'16(7)(iv)(d), Table 15':
+  propertyDependent?'16(7)(iv)(b), Table 13':'16(7)(iv)(a), Table 12',propertyWorking:{...working,ltvCeiling:band[0]}};
+}
