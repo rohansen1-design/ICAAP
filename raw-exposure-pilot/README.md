@@ -313,3 +313,7 @@ Load the quarter-end disclosure case in the April workbench and download the dra
 ### Approved comparative LR2 periods
 
 Approve the June quarter-end case, then sign in as Maker and choose **Start next reporting period** with a note. Load the September quarter-end case, save, submit and approve it. Download the comparative LR2 draft from the approved review card. The service replays the immediately preceding approved quarter of the same perimeter, populates both columns, and reconciles movements. Existing approvals remain in history. The quantitative export includes both snapshot hashes. Publication still requires the comparative narrative and applicable consolidated disclosure.
+
+### April sovereign guarantee substitution
+
+Load the guaranteed NBFC case. The facility CSV carries the guarantee ID and rating withdrawal decision. The guarantee CSV carries allocated INR coverage and legal evidence. The supported treatment is a single direct central or state guarantee covering a performing funded corporate or NBFC facility on a pro-rata basis, without maturity or currency mismatch or other protection. Workings show the protected and unprotected RWA separately. The engine retains the unprotected counterparty risk weight in derivative CCR. Review layout 13 replays earlier snapshots. Multiple ratings and rating substitution, non-sovereign guarantees and other CRM treatments remain separate coverage items.

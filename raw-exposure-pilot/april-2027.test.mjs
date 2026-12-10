@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {replayApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aprilDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {aprilDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -292,4 +292,29 @@ test('quarter rollover preserves approvals and reconciles comparative LR2 exposu
  assert.ok(Math.abs(row.change-(paired.movement['7']+paired.movement['13']+paired.movement['18']+paired.movement['22']))<1e-9);
  assert.deepEqual(review.submissions.map(item=>item.hash),[paired.priorHash,paired.currentHash]);
  assert.equal(review.audit.at(-1).action,'compare');
+});
+
+test('partially guaranteed NBFC uses underlying unrated treatment and sovereign substitution',()=>{
+ const data=guaranteedNbfcDemo();
+ for(const group of ['facilities','guarantees'])data[group]=readUpload(group,csvTemplate(group,data));
+ const run=calculateApril(data);
+ const nbfc=run.credit.workings.find(row=>row.id==='NBFC-1');
+ assert.equal(nbfc.riskWeight,150);
+ assert.equal(nbfc.guarantee.protectedRwa,20);
+ assert.equal(nbfc.guarantee.unprotectedRwa,375);
+ assert.equal(nbfc.rwa,395);
+ assert.equal(run.credit.creditRwa,511.24);
+ assert.equal(run.ccr.rwa,calculateApril(aprilDemo()).ccr.rwa);
+ for(const [change,field] of [
+  [x=>delete x.facilities[1].withdrawalReason,'withdrawalReview'],
+  [x=>delete x.guarantees[0].evidence,'guaranteeEvidence'],
+  [x=>x.guarantees=[],'guaranteeEvidence'],
+  [x=>x.guarantees.push({...x.guarantees[0]}),'guaranteeLink']
+ ]){
+  const incomplete=guaranteedNbfcDemo();change(incomplete);
+  const result=calculateApril(incomplete);
+  assert.equal(result.credit.creditRwa,null);
+  assert.equal(result.bridge.coveredSubtotal,null);
+  assert.ok(result.credit.questions.some(q=>q.id==='NBFC-1'&&q.field===field));
+ }
 });

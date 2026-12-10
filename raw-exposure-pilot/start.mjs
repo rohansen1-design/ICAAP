@@ -37,6 +37,7 @@ files.set('/regulatory-engine/equity-2027.mjs','regulatory-engine/equity-2027.mj
 files.set('/regulatory-engine/ir-market-2027.mjs','regulatory-engine/ir-market-2027.mjs');
 files.set('/regulatory-engine/leverage-2027.mjs','regulatory-engine/leverage-2027.mjs');
 files.set('/regulatory-engine/leverage-disclosure-2027.mjs','regulatory-engine/leverage-disclosure-2027.mjs');
+files.set('/regulatory-engine/guarantee-2027.mjs','regulatory-engine/guarantee-2027.mjs');
 const origin='http://127.0.0.1:8822';
 const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v32/',import.meta.url)),origin);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};

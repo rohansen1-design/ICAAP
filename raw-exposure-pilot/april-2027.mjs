@@ -1,3 +1,4 @@
+import {applyGuarantees,guaranteeFields} from './regulatory-engine/guarantee-2027.mjs';
 import {leverageDisclosure} from './regulatory-engine/leverage-disclosure-2027.mjs';
 import {calculateLeverage,leverageFields} from './regulatory-engine/leverage-2027.mjs';
 import {assessEligibleCapital,capitalFields} from './regulatory-engine/eligible-capital.mjs';
@@ -11,6 +12,7 @@ import {calculateFx2027} from './regulatory-engine/fx-2027.mjs';
 import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
 export const inputs = {
+ guarantees:guaranteeFields,
  ...leverageFields,
  disclosureControls:'asOf scope regime policyEvidence statementEvidence adjustmentNarrative',
  ...Object.fromEntries(Object.entries(capitalFields).map(([key,fields])=>[key,fields.join(' ')])),
@@ -18,7 +20,7 @@ export const inputs = {
  ...cvaFields,
  ...equityFields,
  ...irMarketFields,
- facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence commitmentType commitmentEvidence collateralId',
+ facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
  positions:'id tradeId currency type quantity unit evidence certainCall likelyIrrecoverable entityId operation positionQuarter structuralStatus',
@@ -92,7 +94,7 @@ export function aprilDemo() {
  const leverageMargins=[{setId:'SET-1',asOf,treatment:'NO_VM_OFFSET',evidence:'Synthetic no VM relief and no posted margin adjustment'}];
  const disclosureControls={asOf,scope,regime:'DOMESTIC_NON_DSIB_NO_OVERLAYS',policyEvidence:'Synthetic scope and minimum review',
   statementEvidence:'Synthetic published accounting assets',adjustmentNarrative:'Derivative fair values are replaced by leverage exposure. Deducted goodwill and converted commitments explain the remaining movements.'};
- return {...credit,disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
+ return {...credit,guarantees:[],disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'},
    {id:'FX-2',currency:'USD',type:'LIABILITY',quantity:12500000,unit:'USD',evidence:'Synthetic USD funding position'},
@@ -251,9 +253,30 @@ export function aprilQuarterEndDemo(to='2027-06-30') {
  return data;
 }
 
-export function calculateApril(data) {
+export function calculateAprilV12(data) {
  const previous=calculateAprilV11(data);
  return {...previous,leverageDisclosure:leverageDisclosure(data,previous.leverage)};
+}
+
+export function guaranteedNbfcDemo() {
+ const data=aprilDemo();
+ const facility=data.facilities.find(row=>row.id==='NBFC-1');
+ Object.assign(facility,{guaranteeId:'GOV-1',ratingHistory:'WITHDRAWN',historyEvidence:'Synthetic ECRA withdrawal notice',
+  withdrawalReason:'Mandate ended',withdrawalReview:'CONFIRMED_UNRATED'});
+ data.guarantees=[{id:'GOV-1',facilityId:facility.id,asOf:data.asOf,scope:data.scope,
+  guarantorType:'STATE_GOVT',currency:'INR',coveredAmount:100,coverage:'PRO_RATA_ALL_PAYMENTS',
+  direct:'YES',irrevocable:'YES',unconditional:'YES',timelyPayment:'YES',enforceability:'YES',
+  noMismatch:'YES',noMaterialityThreshold:'YES',evidence:'Synthetic direct state guarantee and documented legal review'}];
+ return data;
+}
+
+export function calculateApril(data) {
+ const previous=calculateAprilV12(data);
+ const credit=applyGuarantees(data,previous.credit);
+ const rows=previous.bridge.rows.map(row=>row.id==='credit'?{...row,rwa:credit.creditRwa}:row);
+ const coveredSubtotal=previous.bridge.coveredSubtotal===null||credit.creditRwa===null?null:
+  previous.bridge.coveredSubtotal+(credit.creditRwa-previous.credit.creditRwa);
+ return {...previous,credit,bridge:{...previous.bridge,rows,coveredSubtotal:Number.isFinite(coveredSubtotal)?coveredSubtotal:null}};
 }
 
 export function leverageDisclosureCsv(disclosure) {
