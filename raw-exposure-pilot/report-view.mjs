@@ -52,9 +52,19 @@ export function reportBody(pack){
     table(['Facility','Opening value','Stressed value','Stressed special eligible value','Opening LTV %','Stressed LTV %','Opening RW %','Stressed RW %','Opening RWA','Stressed RWA','Treatment'],
      x.working.map(y=>[y.id,y.openingValue,y.stressedValue,y.stressedEligibleValue,y.openingLtv,y.stressedLtv,y.openingRw,y.stressedRw,y.openingRwa,y.stressedRwa,y.treatment]))+'</details>').join(''):
   '<p>Shock 5 withheld pending evidence or stressed treatment.</p>'):'';
+ const rating=pack.ratingShock;
+ const downgrade=rating.active?'<h4>Annex IV Shock 6 · counterparty rating downgrade</h4>'+
+ (rating.ready?'<p>'+escape(rating.method)+'</p>'+table(['Severity','Target %','Effective %','Credit facility RWA change','CCR RWA change','CVA RWA change','Posted receivable RWA change','Total RWA change','Capital ratio %'],
+  rating.scenarios.map(x=>[x.key,x.requestedPct,x.actualPct,x.after.loan-x.before.loan,x.after.ccr-x.before.ccr,x.after.cva-x.before.cva,x.after.posted-x.before.posted,x.rwaChange,x.capitalRatio]))+
+  rating.scenarios.map(x=>'<details><summary>'+escape(x.key)+' rating workings</summary>'+
+   table(['Opening grade','Borrowers','Unrounded target','Selected','Actual share %'],x.allocations.map(y=>[y.grade,y.borrowers,y.target,y.selected,y.share]))+
+   table(['Borrower','Opening rating','Stressed rating','Approved rank'],x.chosen.map(y=>[y.borrower,y.grade,y.stressedRating,y.priority]))+
+   table(['Facility','Borrower','Opening RW %','Stressed RW %','Opening RWA','Stressed RWA'],x.facilities.map(y=>[y.id,y.borrower,y.openingRw,y.stressedRw,y.openingRwa,y.stressedRwa]))+
+   table(['Counterparty','Opening CVA weight','Stressed CVA weight','CVA exposure','Stressed discounted weighted exposure'],x.cvaBridge.map(y=>[y.borrower,y.openingWeight,y.stressedWeight,y.exposure,y.weighted]))+'</details>').join(''):
+  '<p>Shock 6 withheld pending evidence or a supported downgrade treatment.</p>'):'';
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral+downgrade];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+

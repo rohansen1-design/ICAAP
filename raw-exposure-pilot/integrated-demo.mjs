@@ -244,3 +244,23 @@ export function collateralShockCase(){
   cashTreatment:'NOMINAL_INR',npaMortgageTreatment:'HOLD_ELIGIBILITY'};
  return d;
 }
+
+export function ratingShockCase(){
+ const d=eligibleCapitalCase();
+ const ratings={'Synthetic corporate':'AA-','Synthetic second corporate':'A-'};
+ for(const f of d.facilities)if(ratings[f.borrower])f.rating=ratings[f.borrower];
+ // A twenty-name band demonstrates exact 5/10/20% selection.
+ for(let i=1;i<=20;i++){
+  const id=String(i).padStart(2,'0');
+  d.facilities.push({id:'RATING-'+id,borrower:'Synthetic rated '+id,class:'CORPORATE',status:'PERFORMING',currency:'INR',
+   drawn:'2',undrawn:'0',commitment:'none',ratingStatus:'RATED',rating:'BBB-',ratingEvidence:'Synthetic agency long-term equivalent'});
+ }
+ d.controls.drawn=String(Number(d.controls.drawn)+40);
+ d.balance.glAssets=String(Number(d.balance.glAssets)+40);
+ d.ratingShockBorrowers=Object.entries(ratings).map(([borrower,openingRating])=>({borrower,openingRating,priority:'1',evidence:'Synthetic agency rating and approved rank'}));
+ for(let i=1;i<=20;i++)d.ratingShockBorrowers.push({borrower:'Synthetic rated '+String(i).padStart(2,'0'),openingRating:'BBB-',priority:String(i),evidence:'Synthetic agency rating and approved rank'});
+ d.ratingShockControls={severities:'BASELINE,MEDIUM,SEVERE',ratedBorrowers:'22',excludedBorrowers:'2',
+  controlEvidence:'Independent synthetic borrower control: 22 rated performing names and two out of scope',
+  approval:'Synthetic approved external scale, ascending source priority per grade, rounding up and static capital assumptions'};
+ return d;
+}

@@ -1,0 +1,2 @@
+severities,ratedBorrowers,excludedBorrowers,controlEvidence,approval
+"BASELINE,MEDIUM,SEVERE","22","2","Independent synthetic borrower control: 22 rated performing names and two out of scope","Synthetic approved external scale, ascending source priority per grade, rounding up and static capital assumptions"

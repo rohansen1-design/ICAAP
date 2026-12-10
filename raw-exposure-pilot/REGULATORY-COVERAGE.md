@@ -71,3 +71,6 @@ Paragraph 63(5) is implemented for scoped funded restructured standard assets. R
 
 ## Pilot 21 Annex IV Shock 5
 Paragraph 63(6) is implemented as a scoped physical collateral value sensitivity. The existing loan RWA engine re-evaluates affected mortgages and NPA treatments with stressed values. Provisioning, cash valuations and non-credit effects are fixed under the approved assumptions. Unsupported post-shock loan bands are withheld. The full collateral universe and subsequent Annex IV shocks are outside current scope.
+
+## Pilot 22 Annex IV Shock 6
+Paragraph 63(7) is implemented for supported externally rated performing borrowers. Grade-based targeting, borrower deduplication, rounding and named selection are recorded. The shocked grades are recalculated through credit and the scoped treasury treatments. Internal-rating mapping and unsupported stress floor or default grades remain open.
