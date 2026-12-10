@@ -174,3 +174,15 @@ export function npaCollateralCase(){
  d.balance.glAssets=String(Number(d.balance.glAssets)+34);
  return d;
 }
+
+export function npaShockCase(){
+ const d=npaCollateralCase();
+ d.facilities.push({id:'SHOCK-POOL',borrower:'Synthetic migration borrower',class:'CORPORATE',status:'PERFORMING',currency:'INR',drawn:'300',undrawn:'0',commitment:'none',ratingStatus:'RATED',rating:'BBB',ratingEvidence:'Synthetic ranked and reconciled pool'});
+ d.controls.drawn=String(Number(d.controls.drawn)+300);
+ d.balance.glAssets=String(Number(d.balance.glAssets)+300);
+ d.npaShockPositions=d.facilities.map(f=>({facilityId:f.id,classification:f.status==='NPA'?(f.id==='NPA-PLANT'?'DOUBTFUL':'SUBSTANDARD'):'STANDARD',
+  standardProvision:f.status==='NPA'?'0':String(Number(f.drawn)*.004),migrationCapacity:f.id==='SHOCK-POOL'?'300':'0',evidence:'Synthetic asset-quality control'}));
+ d.npaShockControls={severities:'BASELINE,MEDIUM,SEVERE',netNpa:'66',standardProvisions:String(d.npaShockPositions.reduce((a,x)=>a+Number(x.standardProvision),0)),doubtfulPct:'5',
+  approval:'Synthetic approved one-year loss and migration assumptions',controlEvidence:'Synthetic independent finance reconciliation'};
+ return d;
+}

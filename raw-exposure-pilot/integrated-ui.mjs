@@ -1,3 +1,4 @@
+import {shockFields} from './regulatory-engine/npa-shock.mjs';
 import {npaFields,specialNpaFields} from './regulatory-engine/npa.mjs';
 import {capitalFields} from './regulatory-engine/eligible-capital.mjs';
 import {irrbbFields} from './irrbb.mjs';
@@ -5,7 +6,7 @@ import {prompts,reportPack,newReview,submitReview,decideReview,verifySubmission}
 import {example,reportBody,exportHtml} from './report-view.mjs';
 import {fields} from './engine.mjs';
 import {runIntegrated,integrationFields} from './integrated.mjs';
-import {integratedDerivativeCase,twoSwapCase,multiSetCase,forwardCase,irrbbCase,eligibleCapitalCase,npaCase,npaCollateralCase} from './integrated-demo.mjs';
+import {integratedDerivativeCase,twoSwapCase,multiSetCase,forwardCase,irrbbCase,eligibleCapitalCase,npaCase,npaCollateralCase,npaShockCase} from './integrated-demo.mjs';
 const $=id=>document.getElementById(id);
 const enc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=x=>typeof x==='number'?Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:4}):'—':x??'—';
@@ -13,11 +14,11 @@ const table=(h,rs)=>'<div class="table"><table><thead><tr>'+h.map(v=>'<th>'+enc(
 const card=(title,html)=>'<article class="card"><h2>'+enc(title)+'</h2>'+html+'</article>';
 const groups={
  facilities:[...fields.facilities,'currency'],guarantees:fields.guarantees,finance:fields.finance.filter(k=>!['paidUp','eligibleReserves','deductions'].includes(k)).concat('forwardScope'),
- plan:fields.plan,controls:Object.keys(integratedDerivativeCase.controls),...integrationFields,...irrbbFields,...capitalFields
+ plan:fields.plan,controls:Object.keys(integratedDerivativeCase.controls),...integrationFields,...irrbbFields,...capitalFields,...shockFields
 };
-const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls',derivatives:'Open OTC trade and valuation',irsTerms:'Swap terms and curve',netting:'Legal netting opinion',margin:'Margin statement',irsScenario:'Interest-rate stress approval',secondIrsTerms:'Second swap terms and curve',nettingSet:'Two-trade legal netting review',marginSet:'Netting set margin and settlement',marginSets:'Set margin statements',nettingSets:'Legal set register',marginLedger:'Finance margin accounting',portfolioTerms:'Swap confirmations and curves',forwards:'Open USD/INR forward trades',forwardControls:'Independent forward controls',forwardCurve:'FX forward discount curves',fxScenario:'Approved currency shock',bankingBook:'IRRBB banking-book positions',irrbbCurves:'IRRBB curves and GL controls',irrbbPolicy:'IRRBB policy evidence',capitalInstruments:'Capital instrument and provision register',capitalAdjustments:'Regulatory deduction register',capitalControls:'Independent regulatory capital controls'};
-let d=npaCollateralCase(),sourceFiles={},changes=[],result,tab='inputs';
-const reviewKey='icaap-report-pilot-17';
+const sections={facilities:'CBS facilities and commitments',guarantees:'Guarantee evidence',finance:'Finance and perimeter',plan:'Approved stress assumptions',controls:'Independent source controls',protection:'Collateral register',capital:'Capital source records',positions:'Treasury opening positions',spotTrades:'Settled spot trades',balance:'Balance-sheet and capital controls',derivatives:'Open OTC trade and valuation',irsTerms:'Swap terms and curve',netting:'Legal netting opinion',margin:'Margin statement',irsScenario:'Interest-rate stress approval',secondIrsTerms:'Second swap terms and curve',nettingSet:'Two-trade legal netting review',marginSet:'Netting set margin and settlement',marginSets:'Set margin statements',nettingSets:'Legal set register',marginLedger:'Finance margin accounting',portfolioTerms:'Swap confirmations and curves',forwards:'Open USD/INR forward trades',forwardControls:'Independent forward controls',forwardCurve:'FX forward discount curves',fxScenario:'Approved currency shock',bankingBook:'IRRBB banking-book positions',irrbbCurves:'IRRBB curves and GL controls',irrbbPolicy:'IRRBB policy evidence',capitalInstruments:'Capital instrument and provision register',capitalAdjustments:'Regulatory deduction register',capitalControls:'Independent regulatory capital controls',npaShockPositions:'Shock 1 asset-quality inputs',npaShockControls:'Shock 1 selection and controls'};
+let d=npaShockCase(),sourceFiles={},changes=[],result,tab='inputs';
+const reviewKey='icaap-report-pilot-18';
 let review=newReview(),narrative={},role='Maker',busy=false;
 try{
  const saved=JSON.parse(localStorage.getItem(reviewKey));
@@ -152,7 +153,7 @@ document.addEventListener('change',async e=>{
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.tab){tab=b.dataset.tab;for(const x of document.querySelectorAll('nav button'))x.classList.toggle('active',x===b);render();}
- if(b.id==='reset'&&editable()){const mode=$('case-mode').value;d=mode==='NPA_COLLATERAL'?npaCollateralCase():mode==='NPA'?npaCase():mode==='CAPITAL'?eligibleCapitalCase():mode==='IRRBB'?irrbbCase():mode==='FX_TWO'?forwardCase(2):mode==='FX_ONE'?forwardCase(1):mode==='PORTFOLIO'?multiSetCase():mode==='SINGLE'?structuredClone(integratedDerivativeCase):twoSwapCase(mode);sourceFiles={};changes=[];persist();render();$('message').textContent='Synthetic case restored.';}
+ if(b.id==='reset'&&editable()){const mode=$('case-mode').value;d=mode==='NPA_SHOCK'?npaShockCase():mode==='NPA_COLLATERAL'?npaCollateralCase():mode==='NPA'?npaCase():mode==='CAPITAL'?eligibleCapitalCase():mode==='IRRBB'?irrbbCase():mode==='FX_TWO'?forwardCase(2):mode==='FX_ONE'?forwardCase(1):mode==='PORTFOLIO'?multiSetCase():mode==='SINGLE'?structuredClone(integratedDerivativeCase):twoSwapCase(mode);sourceFiles={};changes=[];persist();render();$('message').textContent='Synthetic case restored.';}
  if(b.dataset.csv)save(b.dataset.csv+'.csv',csv(b.dataset.csv));
  if(b.id==='disclosure'&&result.disclosure)save('ICAAP_Synthetic_Disclosure.csv','Measure,Value\r\n'+disclosureRows(result).map(r=>r.map(quote).join(',')).join('\r\n'));
  if(b.id==='load-narrative'&&editable()){
