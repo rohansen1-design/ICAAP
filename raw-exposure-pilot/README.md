@@ -267,3 +267,7 @@ Run the local server and choose **Open the April 2027 credit and FX workbench** 
 Activate named Maker and Approver accounts through the pilot access page, then return to the April workbench. The Maker saves the inputs and submits the saved revision with a note. The Approver can load, reproduce, return or approve the frozen snapshot. Approved evidence downloads include calculations, saved revisions and named audit events. The existing local pilot data file now holds a separate April review record. Back up the pilot data directory for retention. This workflow approves credit and FX module outputs only.
 
 The April 2027 workbench shows the FX RWA conversion and a covered credit-plus-FX subtotal. It withholds total Pillar 1 RWA until the remaining treatments are implemented and calculated. April review schema 2 freezes the reconciliation with the snapshot. Existing schema 1 snapshots replay using their original calculation output layout.
+
+### Operational risk finance inputs
+
+The April workbench adds Excel-compatible CSVs for three years of mapped finance source data and operational-risk scope controls. The engine calculates the Business Indicator and operational-risk RWA for the supported standalone bucket 1 case. The finance fields are mapped according to amended Table 8 and must link to independent statement reconciliations. Group allocation, corporate actions, and buckets 2 and 3 require separate coverage. Snapshot review version 3 includes the operational-risk workings and the earlier snapshot layouts remain replayable.

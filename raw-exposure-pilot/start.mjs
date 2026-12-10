@@ -30,6 +30,7 @@ files.set('/credit-2027-samples/portfolio.mjs','credit-2027-samples/portfolio.mj
 files.set('/regulatory-engine/credit-2027.mjs','regulatory-engine/credit-2027.mjs');
 files.set('/regulatory-engine/fx-2027.mjs','regulatory-engine/fx-2027.mjs');
 files.set('/regulatory-engine/fx-options-2027.mjs','regulatory-engine/fx-options-2027.mjs');
+files.set('/regulatory-engine/op-risk-2027.mjs','regulatory-engine/op-risk-2027.mjs');
 const origin='http://127.0.0.1:8822';
 const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v32/',import.meta.url)),origin);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};

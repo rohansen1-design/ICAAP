@@ -1,6 +1,6 @@
 import {aprilDemo,calculateApril,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
 
-const labels={facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
+const labels={finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
  positions:'Treasury positions',benchmarks:'Spot benchmarks',fxControls:'FX reconciliation controls',options:'Purchased FX options'};
 const get=id=>document.getElementById(id);
 const status=message=>{get('status').textContent=message;};
@@ -19,8 +19,8 @@ function render() {
  result=calculateApril(data);
  get('questions').replaceChildren();
  const list=document.createElement('ul');
- for (const [module,output] of Object.entries(result)) {
-  for (const item of output.questions) {
+ for (const module of ['credit','fx','operational']) {
+  for (const item of result[module].questions) {
    const li=document.createElement('li');
    li.textContent=[module.toUpperCase(),item.id??item.row??item.field,item.question].join(' · ');
    list.append(li);
@@ -30,6 +30,7 @@ function render() {
  get('results').replaceChildren();
  for (const [name,value,workings] of [
   ['Credit RWA',result.credit.creditRwa,result.credit.workings],
+  ['Operational risk RWA',result.operational.result?.rwa,result.operational.result??[]],
   ['FX capital charge',result.fx.result?.capitalCharge,[...result.fx.workings,...result.fx.structuralAdjustments,...result.fx.optionWorkings]]
  ]) {
   const heading=document.createElement('h3');
@@ -48,7 +49,7 @@ function render() {
  for(const row of [...result.bridge.rows,{label:'Covered subtotal',rwa:result.bridge.coveredSubtotal}]){
   const line=document.createElement('li');
   const value=row.rwa===null?'Withheld':'₹'+row.rwa.toLocaleString('en-IN',{maximumFractionDigits:6})+' crore';
-  line.textContent=row.label+' · '+value+(row.multiplier?' · FX charge × '+row.multiplier:'');
+  line.textContent=row.label+' · '+value+(row.multiplier?' · Capital charge × '+row.multiplier:'');
   bridge.append(line);
  }
  const pending=document.createElement('p');

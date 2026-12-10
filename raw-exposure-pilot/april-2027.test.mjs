@@ -35,7 +35,7 @@ test('reconciles FX capital to market RWA and withholds complete Pillar 1 RWA',(
  const input=aprilDemo();
  let run=calculateApril(input);
  assert.equal(run.bridge.rows[1].rwa,9);
- assert.equal(run.bridge.coveredSubtotal,650.24);
+ assert.equal(run.bridge.coveredSubtotal,703.49);
  assert.equal(run.bridge.totalRwa,null);
  delete input.facilities[1].ratingHistory;
  run=calculateApril(input);
@@ -51,4 +51,19 @@ test('replays an existing review v1 snapshot using its original output format',(
   submittedAt:'2026-12-10T10:00:00.000Z'};
  const hash=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
  assert.deepEqual(replayApril({payload,hash}),result);
+});
+
+test('operational risk reconciles the three-year indicator and withholds for a missing finance year',()=>{
+ const input=aprilDemo();
+ const {operational}=calculateApril(input);
+ assert.equal(operational.result.ildc,23.5);
+ assert.equal(operational.result.sc,9);
+ assert.equal(operational.result.fc,3);
+ assert.equal(operational.result.businessIndicator,35.5);
+ assert.equal(operational.result.rwa,53.25);
+ input.finance.pop();
+ const missing=calculateApril(input);
+ assert.equal(missing.operational.result,null);
+ assert.equal(missing.bridge.coveredSubtotal,null);
+ assert.equal(missing.credit.creditRwa,641.24);
 });

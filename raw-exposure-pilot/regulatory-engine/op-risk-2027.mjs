@@ -1,0 +1,59 @@
+import {reportingRegime} from './rule-applicability.mjs';
+
+export const financeFields='yearEnd scope interestIncome interestExpense interestAssets dividendIncome feeIncome feeExpense otherIncome otherExpense tradingPnl bankingPnl mappingEvidence reconciliationEvidence';
+const amounts=financeFields.split(' ').slice(2,-2);
+const present=x=>typeof x==='string'&&x.trim()!=='';
+const numeric=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x));
+const mean=values=>values.reduce((sum,x)=>sum+x,0)/values.length;
+
+export function calculateOperationalRisk({asOf,scope,finance=[],opControls={}}) {
+ const questions=[];
+ const ask=(field,question,row=null)=>questions.push({field,question,row});
+ const rule={clause:'Chapter IV, 24–35 and amended Table 8',
+  base:'https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13137',
+  source:'https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13744&Mode=0'};
+ const withheld=()=>({rule,questions,result:null});
+ if(reportingRegime(asOf).id!=='APRIL_2027') {
+  ask('asOf','Supply an applicable reporting date from 1 April 2027.');
+  return withheld();
+ }
+ if(scope!=='SOLO'||opControls.standaloneBucket1!=='YES'||opControls.noScopeAdjustments!=='YES'||!present(opControls.evidence)) {
+  ask('opControls','Confirm standalone bucket 1 applicability, group allocation and scope adjustments. Supply the approved scope evidence.');
+ }
+ const y=Number(asOf.slice(0,4))-(asOf.slice(5)<'03-31'?1:0);
+ const expected=[0,1,2].map(i=>(y-i)+'-03-31');
+ if(finance.length!==3||expected.some(date=>finance.filter(row=>row.yearEnd===date).length!==1)) {
+  ask('finance','Supply one mapped finance record for each year end: '+expected.join(', ')+'.');
+ }
+ for(const row of finance) {
+  if(row.scope!==scope||!present(row.mappingEvidence)||!present(row.reconciliationEvidence)) {
+   ask('financeEvidence','Provide the same-perimeter amended Table 8 mapping and financial-statement reconciliation references.',row.yearEnd);
+  }
+  for(const field of amounts) {
+   if(!numeric(row[field])||(!field.endsWith('Pnl')&&Number(row[field])<0)) {
+    ask(field,'Enter the reconciled INR crore amount, including explicit zero where applicable.',row.yearEnd);
+   }
+  }
+ }
+ if(questions.length)return withheld();
+ const annual=expected.map(date=>{
+  const row=finance.find(item=>item.yearEnd===date);
+  const values=Object.fromEntries(amounts.map(key=>[key,Number(row[key])]));
+  return {yearEnd:date,...values,absoluteNetInterest:Math.abs(values.interestIncome-values.interestExpense),
+   absoluteTradingPnl:Math.abs(values.tradingPnl),absoluteBankingPnl:Math.abs(values.bankingPnl),
+   mappingEvidence:row.mappingEvidence,reconciliationEvidence:row.reconciliationEvidence};
+ });
+ const avg=key=>mean(annual.map(row=>row[key]));
+ const interestCap=.0225*avg('interestAssets');
+ const ildc=Math.min(avg('absoluteNetInterest'),interestCap)+avg('dividendIncome');
+ const sc=Math.max(avg('feeIncome'),avg('feeExpense'))+Math.max(avg('otherIncome'),avg('otherExpense'));
+ const fc=avg('absoluteTradingPnl')+avg('absoluteBankingPnl');
+ const businessIndicator=ildc+sc+fc;
+ if(!Number.isFinite(businessIndicator)||businessIndicator>8000) {
+  ask('businessIndicator','The calculated business indicator requires bucket 2 or 3 treatment, including loss-data and supervisory evidence.');
+  return withheld();
+ }
+ const capitalCharge=businessIndicator*.12;
+ return {rule,questions,result:{annual,interestCap,ildc,sc,fc,businessIndicator,
+  bic:capitalCharge,ilm:1,capitalCharge,multiplier:12.5,rwa:capitalCharge*12.5}};
+}
