@@ -321,3 +321,7 @@ Load the guaranteed NBFC case. The facility CSV carries the guarantee ID and rat
 ### External rating register
 
 For supported domestic performing corporates and NBFCs, set facility ratingStatus to REGISTER and supply the external ratings CSV with eligibility, status and ODR evidence. Use ISSUE for multiple assessments of the same issue, or SUBSTITUTE for a single eligible issuer or other long-term issue. Document seniority, liability class and applicable maturity in substitution cases. The working retains the full input inventory, chosen candidates, withdrawn and INC status evidence, and the weight used. Short-term and conflicting substitution cases require separate coverage. Review version 14 retains rating workings and prior layout replay.
+
+### Financial collateral under the comprehensive approach
+
+Load the financial collateral case. Link one financial collateral ID to the funded facility and provide the allocation, INR-equivalent valuation, legal and custody evidence and effective maturities. Supported collateral is an INR Central or State Government security or eligible term deposit with the lending bank. The tool uses the secured-lending holding period, revaluation interval and ACT/365 fixed maturity fractions. It applies the standard maturity-mismatch treatment without claiming the own-bank deposit renewal exception. Multiple protection types, other financial collateral and special treatments require further implementation. Review version 15 freezes the haircut working; earlier snapshots retain their original layout.

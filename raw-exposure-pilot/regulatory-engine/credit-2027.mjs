@@ -1,3 +1,4 @@
+import {financialCrm} from './financial-crm-2027.mjs';
 import {registerWeight} from './rating-register-2027.mjs';
 import {reportingRegime} from './rule-applicability.mjs';
 
@@ -64,7 +65,7 @@ function weight(row, ask) {
   ratingHistory:row.ratingHistory,clause:'12(3), notes (a)–(c), Chapter IV'};
 }
 
-export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],controls={},ratingRegister=[]},useRegister=false) {
+export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],controls={},ratingRegister=[],financialCollateral=[]},useRegister=false) {
  const questions=[], workings=[];
  const ask=(field,question,id=null)=>{questions.push({field,question,id});};
  if (reportingRegime(asOf).id!=='APRIL_2027') ask('asOf','Supply a valid April 2027 or later reporting date.');
@@ -85,6 +86,13 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
  if(useRegister)for(const entry of ratingRegister){
   if(!facilities.some(row=>row.id===entry.facilityId&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)))
    ask('ratingRegister','Link the rating record to a supported facility using the rating register.',entry.facilityId);
+ }
+ const useFinancialCrm=useRegister==='CRM';
+ if(useFinancialCrm)for(const record of financialCollateral){
+  if(!present(record.id)||financialCollateral.filter(x=>x.id===record.id).length!==1||
+     facilities.filter(x=>x.financialCollateralId===record.id&&x.id===record.facilityId).length!==1||
+     facilities.filter(x=>x.financialCollateralId===record.id).length!==1)
+   ask('financialCollateralLink','Reconcile the unique collateral allocation to its linked exposure.',record.facilityId);
  }
  const ids=new Set();
  for (const row of facilities) {
@@ -122,14 +130,28 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    cashValue=Number(cash.amount);
    cashEvidence=cash.evidence;
   }
-  const netEad=Math.max(0,ead-cashValue);
+  let crm;
+  if(useFinancialCrm&&present(row.financialCollateralId)){
+   if(mapped.ratingWorking?.applied.some(entry=>entry.crmReflected!=='NO')){
+    question('ratingCrm','Resolve whether the financial collateral is already reflected in the selected rating.');
+    continue;
+   }
+   const matched=financialCollateral.filter(x=>x.id===row.financialCollateralId);
+   if(matched.length!==1||facilities.filter(x=>x.financialCollateralId===row.financialCollateralId).length!==1){
+    question('financialCollateralLink','Supply a single, uniquely allocated financial collateral record.');
+    continue;
+   }
+   crm=financialCrm(row,matched[0],asOf,ead,question);
+   if(!crm)continue;
+  }
+  const netEad=Math.max(0,ead-cashValue-(crm?.eligibleCollateral??0));
   const rwa=netEad*mapped.riskWeight/100;
   if (![ead,rwa].every(Number.isFinite)) {
    question('facility','Resolve numeric overflow in the exposure working.');
    continue;
   }
   workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,...mapped,ccf,
-   ccfClause:'22, Table 19',convertedUndrawn,ead,cashValue,cashEvidence,crmClause:cashEvidence?'37(6)–(8)':null,netEad,rwa,evidence:{...row}});
+   ccfClause:'22, Table 19',convertedUndrawn,ead,cashValue,cashEvidence,crmClause:cashEvidence?'37(6)–(8)':null,netEad,rwa,evidence:{...row},...(crm?{financialCrm:crm}:{})});
  }
  const creditRwa=workings.reduce((sum,row)=>sum+row.rwa,0);
  if (!Number.isFinite(creditRwa)) ask('controls','Resolve numeric overflow in total credit RWA.');

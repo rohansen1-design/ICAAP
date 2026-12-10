@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {replayApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aprilDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {aprilDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -373,4 +373,31 @@ test('substitutes an eligible issue rating and blocks potential credit enhanceme
  const blocked=calculateApril(data);
  assert.equal(blocked.credit.creditRwa,null);
  assert.ok(blocked.credit.questions.some(q=>q.field==='ratingCrm'));
+});
+
+test('financial CRM scales government security haircuts and adjusts protection maturity',()=>{
+ const input=financialCrmDemo();
+ input.financialCollateral=readUpload('financialCollateral',csvTemplate('financialCollateral',input));
+ const run=calculateApril(input);
+ const row=run.credit.workings.find(row=>row.id==='CORP-1');
+ const expected=20*(1-.02*Math.sqrt(2))*((731/365-.25)/(1461/365-.25));
+ assert.ok(Math.abs(row.financialCrm.eligibleCollateral-expected)<1e-9);
+ assert.ok(Math.abs(row.rwa-(100-expected))<1e-9);
+ assert.ok(Math.abs(run.credit.creditRwa-(641.24-expected))<1e-9);
+ input.financialCollateral[0].protectionEnd='2027-07-01';
+ assert.equal(calculateApril(input).credit.workings[0].financialCrm.eligibleCollateral,0);
+});
+
+test('applies a currency haircut to a matched-maturity foreign currency deposit and gates evidence',()=>{
+ const input=financialCrmDemo();
+ const record=input.financialCollateral[0];
+ Object.assign(record,{type:'OWN_BANK_TERM_DEPOSIT',currency:'USD',instrumentMaturity:'2031-04-01',
+  protectionEnd:'2031-04-01',fxEvidence:'Synthetic FX translation',revaluationDays:6});
+ const run=calculateApril(input);
+ const {financialCrm:crm}=run.credit.workings[0];
+ assert.equal(crm.maturityFactor,1);
+ assert.ok(Math.abs(crm.eligibleCollateral-17.470177871865296)<1e-9);
+ delete record.fxEvidence;
+ assert.equal(calculateApril(input).credit.creditRwa,null);
+ assert.ok(calculateApril(input).credit.questions.some(q=>q.field==='financialValuation'));
 });

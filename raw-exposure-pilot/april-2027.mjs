@@ -1,3 +1,4 @@
+import {financialCrmFields} from './regulatory-engine/financial-crm-2027.mjs';
 import {ratingRegisterFields} from './regulatory-engine/rating-register-2027.mjs';
 import {applyGuarantees,guaranteeFields} from './regulatory-engine/guarantee-2027.mjs';
 import {leverageDisclosure} from './regulatory-engine/leverage-disclosure-2027.mjs';
@@ -13,6 +14,7 @@ import {calculateFx2027} from './regulatory-engine/fx-2027.mjs';
 import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
 export const inputs = {
+ financialCollateral:financialCrmFields,
  ratingRegister:ratingRegisterFields,
  guarantees:guaranteeFields,
  ...leverageFields,
@@ -22,7 +24,7 @@ export const inputs = {
  ...cvaFields,
  ...equityFields,
  ...irMarketFields,
- facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingRoute registerEvidence substitutionEvidence facilityMaturity ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId commitmentType commitmentEvidence collateralId',
+ facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingRoute registerEvidence substitutionEvidence facilityMaturity ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId financialCollateralId crmRatingReview commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
  positions:'id tradeId currency type quantity unit evidence certainCall likelyIrrecoverable entityId operation positionQuarter structuralStatus',
@@ -96,7 +98,7 @@ export function aprilDemo() {
  const leverageMargins=[{setId:'SET-1',asOf,treatment:'NO_VM_OFFSET',evidence:'Synthetic no VM relief and no posted margin adjustment'}];
  const disclosureControls={asOf,scope,regime:'DOMESTIC_NON_DSIB_NO_OVERLAYS',policyEvidence:'Synthetic scope and minimum review',
   statementEvidence:'Synthetic published accounting assets',adjustmentNarrative:'Derivative fair values are replaced by leverage exposure. Deducted goodwill and converted commitments explain the remaining movements.'};
- return {...credit,ratingRegister:[],guarantees:[],disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
+ return {...credit,financialCollateral:[],ratingRegister:[],guarantees:[],disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'},
    {id:'FX-2',currency:'USD',type:'LIABILITY',quantity:12500000,unit:'USD',evidence:'Synthetic USD funding position'},
@@ -281,8 +283,24 @@ export function calculateAprilV13(data,useRegister=false) {
  return {...previous,credit,bridge:{...previous.bridge,rows,coveredSubtotal:Number.isFinite(coveredSubtotal)?coveredSubtotal:null}};
 }
 
-export function calculateApril(data) {
+export function calculateAprilV14(data) {
  return calculateAprilV13(data,true);
+}
+
+export function financialCrmDemo() {
+ const data=aprilDemo();
+ const facility=data.facilities.find(row=>row.id==='CORP-1');
+ Object.assign(facility,{financialCollateralId:'SEC-1',crmRatingReview:'NOT_REFLECTED',facilityMaturity:'2031-04-01'});
+ data.financialCollateral=[{id:'SEC-1',facilityId:facility.id,asOf:data.asOf,type:'INR_GOVT_SECURITY',
+  currency:'INR',marketValueInr:20,instrumentMaturity:'2029-04-01',protectionStart:'2026-04-01',
+  protectionEnd:'2029-04-01',revaluationDays:1,valuationEvidence:'Synthetic price verification',
+  maturityEvidence:'Synthetic contractual maturity and option review',legalEvidence:'Synthetic enforceable pledge',
+  custodyEvidence:'Synthetic custody and liquidation control',eligible:'YES'}];
+ return data;
+}
+
+export function calculateApril(data) {
+ return calculateAprilV13(data,'CRM');
 }
 
 export function leverageDisclosureCsv(disclosure) {
