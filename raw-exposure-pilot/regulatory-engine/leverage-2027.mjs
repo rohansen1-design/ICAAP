@@ -1,0 +1,73 @@
+const rule='https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13743&Mode=0';
+const factors={ORDINARY_UP_TO_ONE_YEAR:.4,ORDINARY_OVER_ONE_YEAR:.4,UNCONDITIONALLY_CANCELLABLE:.1,CC_OD_LARGE_WORKING_CAPITAL:.2};
+const present=x=>typeof x==='string'&&x.trim()!=='';
+const amount=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x))&&Number(x)>=0;
+const near=(a,b)=>Math.abs(a-Number(b))<1e-7;
+export const leverageFields={
+ leverageControls:'asOf scope grossAccountingAssets loanAssets otherAssets derivativeAssets assetDeduction evidence noSftEvidence obsScopeEvidence derivativePolicyEvidence',
+ leverageMargins:'setId asOf treatment evidence'
+};
+
+export function calculateLeverage(data,{capital,credit,ccr}){
+ const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
+ const questions=[];
+ const ask=(field,question,row=null)=>questions.push({field,question,row});
+ const fields=['grossAccountingAssets','loanAssets','otherAssets','derivativeAssets','assetDeduction'];
+ if(c.asOf!==asOf||c.scope!==scope||scope!=='SOLO'||fields.some(key=>!amount(c[key]))||
+    !present(c.evidence)||!present(c.noSftEvidence)||!present(c.obsScopeEvidence)||!present(c.derivativePolicyEvidence)){
+  ask('leverageControls','Supply the dated domestic solo accounting controls, confirm zero SFTs and other unsupported OBS items, and evidence the derivative accounting and leverage treatment.');
+ }
+ if(!capital.ready)ask('leverageCapital','Resolve the eligible Tier 1 numerator and supported asset deductions.');
+ if(credit.creditRwa===null)ask('leverageObs','Resolve the linked CBS inventory and commitment terms.');
+ if(ccr.rwa===null)ask('leverageDerivatives','Resolve the linked SA-CCR treasury inventory.');
+ const loans=(data.facilities??[]).reduce((s,r)=>s+Number(r.drawn),0);
+ const grossPositiveMtm=(data.ccrTrades??[]).reduce((s,r)=>s+Math.max(0,Number(r.mtm)),0);
+ if(!near(loans,c.loanAssets)||!near(grossPositiveMtm,c.derivativeAssets)||
+    !near(Number(c.loanAssets)+Number(c.otherAssets)+Number(c.derivativeAssets),c.grossAccountingAssets)){
+  ask('leverageAssets','Reconcile gross accounting assets to drawn CBS, other GL assets and positive derivative fair values. The supported case has no other accounting offsets.');
+ }
+ if(capital.ready&&(!near(capital.deducted,c.assetDeduction)||Number(c.assetDeduction)>Number(c.otherAssets))){
+  ask('leverageDeduction','Reconcile qualifying Tier 1 asset deductions included in other assets to the capital working.');
+ }
+ const commitments=[];
+ for(const row of data.facilities??[]){
+  if(!(Number(row.undrawn)>0))continue;
+  const factor=Object.hasOwn(factors,row.commitmentType)?factors[row.commitmentType]:null;
+  if(factor===null||!present(row.commitmentEvidence)){
+   ask('leverageObs','Supply a supported commitment classification and evidence.',row.id);
+   continue;
+  }
+  commitments.push({id:row.id,notional:Number(row.undrawn),factor,exposure:Number(row.undrawn)*factor});
+ }
+ for(const row of leverageMargins){
+  if(!(data.ccrSets??[]).some(set=>set.id===row.setId))
+   ask('leverageMargin','Link the margin treatment to a unique source netting set.',row.setId);
+ }
+ const derivatives=[];
+ for(const set of ccr.workings){
+  const decisions=leverageMargins.filter(row=>row.setId===set.setId);
+  const [decision]=decisions;
+  if(decisions.length!==1||decision.asOf!==asOf||decision.treatment!=='NO_VM_OFFSET'||
+     !present(decision.evidence)||Number(set.evidence.variationMargin??0)<0){
+   ask('leverageMargin','Provide dated leverage-specific evidence of unadjusted fair values, no posted margin adjustment and no claimed cash variation margin relief.',set.setId);
+   continue;
+  }
+  for(const trade of set.trades){
+   const replacementCost=Math.max(0,Number(trade.mtm));
+   const pfe=trade.addon;
+   derivatives.push({id:trade.id,setId:set.setId,product:trade.product,replacementCost,pfe,
+    multiplier:1,alpha:1.4,exposure:1.4*(replacementCost+pfe),evidence:decision.evidence});
+  }
+ }
+ const onBalance=Number(c.grossAccountingAssets)-Number(c.derivativeAssets)-Number(c.assetDeduction);
+ const obs=commitments.reduce((s,r)=>s+r.exposure,0);
+ const derivative=derivatives.reduce((s,r)=>s+r.exposure,0);
+ const exposure=onBalance+obs+derivative;
+ if(!Number.isFinite(exposure)||exposure<=0)ask('leverageExposure','Supply a reconciled positive exposure denominator.');
+ const quarterEnd=/(03-31|06-30|09-30|12-31)$/.test(asOf??'');
+ const ready=!questions.length;
+ const ratio=ready?100*capital.tier1/exposure:null;
+ return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,quarterEnd,
+  result:ready?{onBalance,obs,derivative,sft:0,exposure,tier1:capital.tier1,
+   indicativeRatioPct:ratio,quarterEndRatioPct:quarterEnd?ratio:null}:null};
+}

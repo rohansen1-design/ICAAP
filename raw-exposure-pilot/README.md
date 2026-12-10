@@ -301,3 +301,7 @@ RBI paragraphs 39–40 use scalars of 1.30 for IR, 3.50 for equity and 1.20 for 
 ### April eligible capital numerator
 
 Upload the instrument and reserve, regulatory deductions, and independent finance controls CSVs for the same domestic solo date. The supported calculation reconciles gross source balances, applies the eligible DTL deduction treatment and Tier 2 instrument run-off, and shows CET1, Tier 1, Tier 2 and total capital. Nonzero general provisions require the final standardised credit RWA basis and are gated. Capital and leverage ratios remain withheld pending their respective denominators. Review version 10 records the numerator and retains prior replay versions.
+
+### April 2027 leverage exposure
+
+Upload the leverage accounting and scope controls and leverage margin decisions. The supported domestic solo case reconciles drawn CBS loans, other accounting assets and gross positive derivative marks to accounting assets, subtracts the evidenced Tier 1 asset deduction and removes derivative assets before adding the regulatory exposure. It uses derivative add-ons with multiplier one and no cash variation margin relief, and uses unphased CCFs for supported commitments. It requires evidence of no SFT or other unsupported exposure. The April 1 synthetic snapshot shows an indicative ratio. Quarter-end snapshots can report the quarter-end ratio for the supported scope. Full leverage disclosures and additional exposure treatments remain pending. Review version 11 stores the leverage workings and supports earlier replay layouts.

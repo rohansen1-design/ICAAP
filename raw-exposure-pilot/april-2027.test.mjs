@@ -223,3 +223,23 @@ test('withholds capital numerator if general provisions require an unresolved fi
  assert.equal(capital.ready,false);
  assert.ok(capital.questions.some(q=>q.field==='generalProvisions'&&q.question.includes('cap basis')));
 });
+
+test('leverage reconciles capital, gross assets, unscaled derivative add-ons and non-transitional OBS',()=>{
+ const data=aprilDemo();
+ const run=calculateApril(data);
+ const {leverage}=run;
+ assert.deepEqual(leverage.questions,[]);
+ assert.equal(leverage.result.tier1,131);
+ assert.ok(Math.abs(leverage.result.onBalance-666.8)<1e-9);
+ assert.equal(leverage.result.obs,8);
+ assert.equal(run.credit.workings.find(row=>row.id==='CASH-1').convertedUndrawn,6);
+ const expectedDerivatives=1.4*(3+.3*(4+.5*(1-Math.exp(-.05))/.05));
+ assert.ok(Math.abs(leverage.result.derivative-expectedDerivatives)<1e-9);
+ assert.equal(leverage.result.quarterEndRatioPct,null);
+ assert.ok(Math.abs(leverage.result.indicativeRatioPct-13100/(674.8+expectedDerivatives))<1e-9);
+ delete data.leverageMargins[0].evidence;
+ const incomplete=calculateApril(data);
+ assert.equal(incomplete.leverage.result,null);
+ assert.ok(incomplete.leverage.questions.some(q=>q.row==='SET-1'));
+ assert.equal(incomplete.capital.tier1,131);
+});

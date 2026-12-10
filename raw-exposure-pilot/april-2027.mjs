@@ -1,3 +1,4 @@
+import {calculateLeverage,leverageFields} from './regulatory-engine/leverage-2027.mjs';
 import {assessEligibleCapital,capitalFields} from './regulatory-engine/eligible-capital.mjs';
 import {calculateIrMarket,irMarketFields} from './regulatory-engine/ir-market-2027.mjs';
 import {calculateEquity,equityFields} from './regulatory-engine/equity-2027.mjs';
@@ -9,6 +10,7 @@ import {calculateFx2027} from './regulatory-engine/fx-2027.mjs';
 import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
 export const inputs = {
+ ...leverageFields,
  ...Object.fromEntries(Object.entries(capitalFields).map(([key,fields])=>[key,fields.join(' ')])),
  ...ccrFields,
  ...cvaFields,
@@ -24,7 +26,7 @@ export const inputs = {
  opControls:'standaloneBucket1 noScopeAdjustments evidence',
  options:'id currency quoteCurrency direction side style quantity strike maturity evidence hedgeStatus marketValueInrCrore valuationDate valuationEvidence hedgeId hedgeEvidence forwardRate forwardDate forwardEvidence forwardUnavailable'
 };
-export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls','irMarketControls','capitalControls']);
+export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls','irMarketControls','capitalControls','leverageControls']);
 
 export function aprilDemo() {
  const {controls,...credit}=creditPortfolio();
@@ -82,7 +84,11 @@ export function aprilDemo() {
  const capitalControls={asOf,scope:'DOMESTIC_SOLO',scopeEvidence:'Synthetic domestic solo review',
   commonEquity:100,reserves:25,at1Debt:10,tier2Debt:20,generalProvisions:0,grossGoodwill:5,
   grossIntangible:0,lossDta:0,eligibleDtl:1,controlEvidence:'Synthetic independent GL and debt register'};
- return {...credit,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
+ const leverageControls={asOf,scope,grossAccountingAssets:673.8,loanAssets:470.8,otherAssets:200,
+  derivativeAssets:3,assetDeduction:4,evidence:'Synthetic balance sheet bridge',noSftEvidence:'Synthetic zero SFT register',
+  obsScopeEvidence:'Synthetic commitment control and zero other OBS',derivativePolicyEvidence:'Synthetic gross unadjusted fair values'};
+ const leverageMargins=[{setId:'SET-1',asOf,treatment:'NO_VM_OFFSET',evidence:'Synthetic no VM relief and no posted margin adjustment'}];
+ return {...credit,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'},
    {id:'FX-2',currency:'USD',type:'LIABILITY',quantity:12500000,unit:'USD',evidence:'Synthetic USD funding position'},
@@ -209,7 +215,7 @@ export function calculateAprilV9(data) {
  return {...previous,bridge,market};
 }
 
-export function calculateApril(data) {
+export function calculateAprilV10(data) {
  const previous=calculateAprilV9(data);
  const assessment=assessEligibleCapital({...data,capitalControls:data.capitalControls??{}},
   {totalRwa:null,creditRwa:null,numeratorOnly:true});
@@ -217,6 +223,11 @@ export function calculateApril(data) {
   questions:assessment.questions.map(item=>({...item,row:data[item.section]?.[item.row]?.id??item.row,question:item.message})),
   capitalRatio:null,leverageRatio:null};
  return {...previous,capital};
+}
+
+export function calculateApril(data) {
+ const previous=calculateAprilV10(data);
+ return {...previous,leverage:calculateLeverage(data,previous)};
 }
 
 export function csvTemplate(group,data) {
