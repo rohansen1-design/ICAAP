@@ -1,4 +1,4 @@
-import {adcWeight,finishedPropertyWeight,otherPropertyWeight} from './real-estate-2027.mjs';
+import {adcWeight,finishedPropertyWeight,otherPropertyWeight,mixedPropertyWeight} from './real-estate-2027.mjs';
 import {specialisedWeight} from './specialised-lending-2027.mjs';
 import {retailPortfolio,retailWeight,msmeRetailWeight} from './retail-2027.mjs';
 import {financialCrm} from './financial-crm-2027.mjs';
@@ -146,7 +146,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   const question=(field,message)=>ask(field,message,row.id);
   if (!present(row.id)||ids.has(row.id)||!present(row.borrowerId)||!present(row.source)||
       row.currency!=='INR'||row.status!=='PERFORMING'||row.domesticScope!=='VERIFIED'||
-      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[]),...(['BANK','RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['DOMESTIC_BANK']:[]),...(['RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['INDIVIDUAL_RETAIL']:[]),...(['MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['DOMESTIC_MSME']:[]),...(['SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['SPECIALISED_LENDING']:[]),...(['ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['CRE_ADC']:[]),...(['FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['FINISHED_PROPERTY']:[]),...(useRegister==='OTHER_PROPERTY'?['OTHER_PROPERTY']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
+      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[]),...(['BANK','RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['DOMESTIC_BANK']:[]),...(['RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['INDIVIDUAL_RETAIL']:[]),...(['MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['DOMESTIC_MSME']:[]),...(['SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['SPECIALISED_LENDING']:[]),...(['ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['CRE_ADC']:[]),...(['FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)?['FINISHED_PROPERTY']:[]),...(useRegister==='OTHER_PROPERTY'?['OTHER_PROPERTY','MIXED_PROPERTY']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
    question('facility','Provide a unique, evidenced domestic INR performing exposure in a supported class.');
    continue;
   }
@@ -174,7 +174,15 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    question('propertyLink','Reconcile all facilities secured by the same property before applying this single-facility LTV treatment.');
    continue;
   }
-  let mapped=row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight,retail):row.classification==='FINISHED_PROPERTY'?finishedPropertyWeight(row,question,weight):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+  if(['MIXED_PROPERTY','FINISHED_PROPERTY','OTHER_PROPERTY','HOUSING'].includes(row.classification)){
+   const links=x=>[...(x.propertyId?[x.propertyId]:[]),...(Array.isArray(x.propertyItems)?x.propertyItems.map(p=>p.propertyId):[])];
+   const own=links(row);
+   if(own.some(id=>facilities.filter(x=>links(x).includes(id)).length>1)){
+    question('propertyLink','Shared property requires reconciled allocation before recognition.');
+    continue;
+   }
+  }
+  let mapped=row.classification==='MIXED_PROPERTY'?mixedPropertyWeight(row,question,weight):row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight,retail):row.classification==='FINISHED_PROPERTY'?finishedPropertyWeight(row,question,weight):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
   if(msme&&mapped) mapped=row.ratingStatus==='UNRATED'?msmeRetailWeight(row,retail,question,mapped):
    {...mapped,clause:"15(1)(iii), "+mapped.clause};

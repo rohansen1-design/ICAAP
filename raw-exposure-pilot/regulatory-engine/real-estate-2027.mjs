@@ -131,3 +131,30 @@ export function otherPropertyWeight(row,ask,counterpartyWeight,retail){
  return {riskWeight:row.otherPropertyBorrowerType==='MSME'?Math.min(85,counterparty.riskWeight):counterparty.riskWeight,
   clause:'16(7)(iv)(e), (g), Table 16',propertyWorking:{...propertyWorking,counterparty}};
 }
+
+export function mixedPropertyWeight(row,ask,counterpartyWeight){
+ const items=row.propertyItems;
+ if(!Array.isArray(items)||items.length!==2||new Set(items.map(x=>x.finishedPropertyType)).size!==2||
+    !items.every(x=>['RESIDENTIAL','COMMERCIAL'].includes(x.finishedPropertyType)&&present(x.propertyId))||
+    new Set(items.map(x=>x.propertyId)).size!==2||!present(row.mixedPropertyEvidence)||
+    Number(row.undrawn)!==0||row.guaranteeId||row.collateralId||row.financialCollateralId)
+  return ask('mixedProperty','Supply two uniquely identified finished properties, allocation evidence and a funded-only exposure without additional protection.');
+ const values=items.map(x=>{
+  const v=[x.originationValue,x.currentRealisableValue,...(x.propertyPurpose==='PURCHASE'?[x.purchasePrice]:[])];
+  return v.every(y=>amount(y)&&Number(y)>0)?Math.min(...v.map(Number)):NaN;
+ });
+ const total=values.reduce((a,b)=>a+b,0);
+ if(!Number.isFinite(total)||total<=0)return ask('mixedPropertyValue','Reconcile positive prudent property values.');
+ const parts=[];
+ for(let i=0;i<items.length;i++){
+  const item=items[i],share=values[i]/total,drawn=Number(row.drawn)*share;
+  const mapped=finishedPropertyWeight({...row,propertyId:item.propertyId,finishedPropertyType:item.finishedPropertyType,
+   propertyPurpose:item.propertyPurpose,qualifyingProperty:item.qualifyingProperty,propertyEvidence:item.propertyEvidence,
+   originationValue:item.originationValue,currentRealisableValue:item.currentRealisableValue,purchasePrice:item.purchasePrice,
+   periodicDebtService:item.periodicDebtService,propertyCashFlows:item.propertyCashFlows,repaymentEvidence:item.repaymentEvidence,
+   drawn},ask,counterpartyWeight);
+  if(!mapped)return undefined;
+  parts.push({propertyId:item.propertyId,share,drawn,propertyValue:values[i],...mapped,rwa:drawn*mapped.riskWeight/100});
+ }
+ return {riskWeight:parts.reduce((sum,p)=>sum+p.share*p.riskWeight,0),clause:'16(7)(ii), Tables 12–15',mixedPropertyWorking:{total,parts}};
+}
