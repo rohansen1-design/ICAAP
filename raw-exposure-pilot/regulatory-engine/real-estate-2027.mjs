@@ -41,7 +41,7 @@ const commercialProperty=[[.60,70],[.80,90],[1,110]];
 export function finishedPropertyWeight(row,ask,counterpartyWeight,sharedGross=null){
  if(!present(row.propertyId)||!['RESIDENTIAL','COMMERCIAL'].includes(row.finishedPropertyType)||
     !['PURCHASE','EXISTING_PROPERTY'].includes(row.propertyPurpose)||row.qualifyingProperty!=='YES'||
-    !present(row.propertyEvidence)||Number(row.undrawn)!==0||row.guaranteeId||row.collateralId||row.financialCollateralId){
+    !present(row.propertyEvidence)||(sharedGross===null&&Number(row.undrawn)!==0)||row.guaranteeId||row.collateralId||row.financialCollateralId){
   return ask('finishedProperty','Provide one finished property, documented paragraph 16(2) eligibility and the funded loan and property purpose.');
  }
  const {originationValue,currentRealisableValue,purchasePrice,periodicDebtService,propertyCashFlows}=row;
@@ -164,10 +164,10 @@ export function sharedFinishedPropertyWeight(row,group,ask,counterpartyWeight){
  if(group.length<2||!group.every(x=>x.classification==='FINISHED_PROPERTY'&&
    x.sharedPropertyStatus==='VERIFIED_SAME_BANK_SEQUENTIAL'&&present(x.sharedPropertyEvidence)&&
    x.sharedPropertyEvidence===row.sharedPropertyEvidence&&x.sharedPropertyFacilityCount===group.length&&
-   amount(x.drawn)&&Number(x.undrawn)===0&&!x.guaranteeId&&!x.collateralId&&!x.financialCollateralId&&
+   amount(x.drawn)&&amount(x.undrawn)&&(Number(x.undrawn)===0||(['ORDINARY_UP_TO_ONE_YEAR','ORDINARY_OVER_ONE_YEAR','UNCONDITIONALLY_CANCELLABLE','CC_OD_LARGE_WORKING_CAPITAL'].includes(x.commitmentType)&&present(x.commitmentEvidence)))&&!x.guaranteeId&&!x.collateralId&&!x.financialCollateralId&&
    fields.every(f=>String(x[f]??'')===String(row[f]??''))))
-  return ask('propertyLink','Reconcile the complete same-bank sequential funded facility group, common valuations and legal evidence.');
- const gross=group.reduce((sum,x)=>sum+Number(x.drawn),0);
+  return ask('propertyLink','Reconcile the complete same-bank sequential facility group, common valuations and legal evidence.');
+ const gross=group.reduce((sum,x)=>sum+Number(x.drawn)+Number(x.undrawn),0);
  if(!Number.isFinite(gross))return ask('propertyLink','Resolve shared gross exposure overflow.');
  const mapped=finishedPropertyWeight(row,ask,counterpartyWeight,gross);
  if(!mapped)return undefined;
