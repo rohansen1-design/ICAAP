@@ -92,3 +92,87 @@ get('clear').onclick=()=>load({asOf:'2027-04-01',scope:'SOLO',...Object.fromEntr
  Object.keys(inputs).map(key=>[key,single.has(key)?{}:[]]))},'Started blank case');
 get('export').onclick=()=>download('ICAAP_April_2027_draft.json',JSON.stringify({data,result,actions},null,2),'application/json');
 load(aprilDemo(),'Loaded synthetic case');
+
+let signedIn, saved, reviewBusy=false;
+async function api(route,body) {
+ const response=await fetch('./pilot-api/'+route,body===undefined?{}:{
+  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+ });
+ const result=await response.json();
+ if(!response.ok)throw Error(result.error);
+ return result;
+}
+
+function renderReview() {
+ const panel=get('review');
+ panel.replaceChildren();
+ if(!signedIn) {
+  const link=document.createElement('a');
+  link.href='./pilot.html';
+  link.textContent='Sign in or redeem an invitation';
+  panel.append(link,' then return here to save or review a run.');
+  return;
+ }
+ const paragraph=document.createElement('p');
+ paragraph.textContent=signedIn.email+' · '+signedIn.role+' · '+saved.status+' · Revision '+saved.revision;
+ const note=document.createElement('textarea');
+ note.maxLength=4000;
+ const label=document.createElement('label');
+ label.textContent='Review note ';
+ label.append(note);
+ panel.append(paragraph,label);
+ function button(text,handler) {
+  const element=document.createElement('button');
+  element.textContent=text;
+  element.onclick=async()=>{
+   if(reviewBusy)return;
+   reviewBusy=true;
+   try {await handler();}
+   catch(error){status(error.message);}
+   finally {reviewBusy=false;}
+  };
+  panel.append(element);
+ }
+ async function update(action,extra={}) {
+  const response=await api('april/'+action,{revision:saved.revision,comment:note.value,...extra});
+  if(action==='export') {
+   download('ICAAP_April_2027_approved_modules.json',JSON.stringify(response,null,2),'application/json');
+   await refreshReview();
+  } else {
+   saved=response;
+   renderReview();
+  }
+  status(action==='decision'?'Decision recorded.':'Review action recorded.');
+ }
+ button('Refresh review',refreshReview);
+ if(signedIn.role==='Maker'&&['Draft','Returned'].includes(saved.status)) {
+  button('Save current inputs',()=>update('save',{data}));
+  if(saved.draft) {
+   button('Restore saved inputs',()=>load(structuredClone(saved.draft),'Restored saved revision'));
+   button('Submit saved revision',()=>update('submit'));
+  }
+ }
+ const submission=saved.submissions.at(-1);
+ if(submission) {
+  button('Load submitted workings',()=>load(structuredClone(submission.payload.data),'Loaded frozen submission for inspection'));
+  button('Verify submitted workings',()=>update('verify'));
+ }
+ if(signedIn.role==='Approver'&&saved.status==='Submitted') {
+  button('Approve',()=>update('decision',{decision:'Approve'}));
+  button('Return',()=>update('decision',{decision:'Return'}));
+ }
+ if(saved.status==='Approved')button('Download approved evidence',()=>update('export'));
+ const history=document.createElement('details');
+ const title=document.createElement('summary');
+ title.textContent='Review history';
+ const events=document.createElement('pre');
+ events.textContent=JSON.stringify(saved.audit,null,2);
+ history.append(title,events);
+ panel.append(history);
+}
+async function refreshReview() {
+ signedIn=(await api('session')).user;
+ saved=signedIn?await api('april/work'):null;
+ renderReview();
+}
+refreshReview().catch(error=>status(error.message));

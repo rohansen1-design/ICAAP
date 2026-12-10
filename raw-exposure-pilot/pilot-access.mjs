@@ -1,3 +1,4 @@
+import {newAprilReview,updateApril,viewApril} from './april-2027-review.mjs';
 import {randomBytes,createHash,scrypt as derive,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {mkdir,readFile,rename,writeFile} from 'node:fs/promises';
@@ -69,6 +70,7 @@ export async function createPilotAccess(directory,origin,notice=console.log){
     const u=authorize(req);
     return send(200,{revision:state.revision,review:state.review,draft:u.role==='Maker'?state.draft:null,audit:state.audit});
    }
+   if(req.method==='GET'&&url==='/pilot-api/april/work')return send(200,viewApril(state.april??newAprilReview(),authorize(req)));
    if(req.method!=='POST')fail(404,'Unknown route.');
    if(req.headers.origin!==origin)fail(403,'Open the pilot at its configured local address.');
    const body=await bodyOf(req);
@@ -89,6 +91,12 @@ export async function createPilotAccess(directory,origin,notice=console.log){
      return send(200,{ok:true},{'Set-Cookie':'icaap_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0'});
     }
     const s=structuredClone(state);
+    if(url.startsWith('/pilot-api/april/')){
+     const u=authorize(req);
+     s.april??=newAprilReview();
+     const result=updateApril(s.april,url.split('/').at(-1),u,body);
+     await persist(s);return send(200,result);
+    }
     if(url==='/pilot-api/activate'){
      guardAttempt(req);
      const e=emailOf(body.email),code=hash(String(body.code??''));
