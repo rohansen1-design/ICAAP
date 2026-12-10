@@ -135,6 +135,9 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
  }
  const needsRetail=['RETAIL','MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)&&facilities.some(row=>
   row.classification==='INDIVIDUAL_RETAIL'&&row.retailProduct==='EDUCATION_TERM'||
+  useRegister==='OTHER_PROPERTY'&&row.classification==='OTHER_PROPERTY'&&row.otherPropertyBorrowerType==='INDIVIDUAL'&&
+   row.otherPropertyRetailProduct==='QUALIFYING'&&money(row.periodicDebtService)&&money(row.propertyCashFlows)&&
+   Number(row.propertyCashFlows)<=.5*Number(row.periodicDebtService)||
   ['MSME','SPECIALISED','ADC','FINISHED_PROPERTY','OTHER_PROPERTY'].includes(useRegister)&&row.classification==='DOMESTIC_MSME'&&row.ratingStatus==='UNRATED'&&
    money(row.systemExposure)&&Number(row.systemExposure)<=500&&money(row.msmeGroupTurnover)&&Number(row.msmeGroupTurnover)<=500);
  const retail=needsRetail?retailPortfolio({asOf,scope,retailUniverse,retailControls},ask):null;
@@ -171,7 +174,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    question('propertyLink','Reconcile all facilities secured by the same property before applying this single-facility LTV treatment.');
    continue;
   }
-  let mapped=row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight):row.classification==='FINISHED_PROPERTY'?finishedPropertyWeight(row,question,weight):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+  let mapped=row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight,retail):row.classification==='FINISHED_PROPERTY'?finishedPropertyWeight(row,question,weight):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
   if(msme&&mapped) mapped=row.ratingStatus==='UNRATED'?msmeRetailWeight(row,retail,question,mapped):
    {...mapped,clause:"15(1)(iii), "+mapped.clause};

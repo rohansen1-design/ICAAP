@@ -76,7 +76,7 @@ export function finishedPropertyWeight(row,ask,counterpartyWeight){
 }
 
 export const otherPropertyFields='otherPropertyType existingOwnership otherPropertyBorrowerType otherPropertyRetailProduct otherPropertyRetailEvidence';
-export function otherPropertyWeight(row,ask,counterpartyWeight){
+export function otherPropertyWeight(row,ask,counterpartyWeight,retail){
  if(!present(row.propertyId)||!['UNFINISHED','SEMI_FINISHED','EXISTING_LAND','NON_QUALIFYING_PROPERTY',
     'BUSINESS_CONSTRUCTION_ON_EXISTING_LAND'].includes(row.otherPropertyType)||
     row.existingOwnership!=='VERIFIED'||!present(row.propertyEvidence)||
@@ -98,6 +98,17 @@ export function otherPropertyWeight(row,ask,counterpartyWeight){
  if(!present(row.economicActivityEvidence))
   return ask('propertyRepayment','Document the economic activity or other supported repayment source for the loan.');
  if(row.otherPropertyBorrowerType==='INDIVIDUAL'){
+  if(row.otherPropertyRetailProduct==='QUALIFYING'&&present(row.otherPropertyRetailEvidence)){
+   const matched=retail?.ids.get(row.id);
+   if(!retail?.ready||!matched||matched.beneficiaryId!==row.beneficiaryId||
+      matched.orientation!=='INDIVIDUAL'||matched.product!=='QUALIFYING'||matched.performing!=='YES'||
+      matched.exposureBasis!=='NON_REDRAW_TERM'||matched.value!==Number(row.drawn))
+    return ask('otherPropertyRetail','Reconcile the qualifying non-redraw loan to the complete retail eligibility population.');
+   const aggregated=retail.groups.get(row.beneficiaryId),limit=retail.denominator*.002;
+   const eligible=aggregated<=10&&retail.denominator>0&&aggregated<=limit+1e-9;
+   return {riskWeight:eligible?75:125,clause:'16(7)(iv)(e), (g), Table 16; 14(3)',
+    propertyWorking:{...propertyWorking,retailEligible:eligible,aggregated,limit,portfolioBeforeGranularity:retail.denominator}};
+  }
   if(row.otherPropertyRetailProduct!=='NON_QUALIFYING'||!present(row.otherPropertyRetailEvidence))
    return ask('otherPropertyRetail','Document the paragraph 14(3) product criterion failure; other retail eligibility cases require portfolio reconciliation.');
   return {riskWeight:125,clause:'16(7)(iv)(e), (g), Table 16; 14(3)(ii)',
