@@ -10,23 +10,23 @@ MD-8,10,Scope and policy,Finance and Compliance,Open for review,,"Review subclau
 MD-9,13,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-10,14,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-11,14,Eligible capital,Finance,Partial pilot,capital-buffer.mjs,Existing domestic baseline ratios. Add bank-level buffer stack and supervisory requirements.
-MD-12,15,Eligible capital,Finance,Partial pilot,integrated.mjs,Simple CET1 only. Implement full eligibility and reconciliation.
+MD-12,15,Eligible capital,Finance,Partial pilot,regulatory-engine/eligible-capital.mjs,Selected controlled paid-up common equity and eligible reserves. Broader categories pending.
 MD-13,17,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-14,20,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-15,22,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-16,23,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
+MD-16,23,Eligible capital,Finance,Partial pilot,regulatory-engine/eligible-capital.mjs,"AT1 debt with documented eligibility. Preference shares, subsidiary instruments and adjustments pending."
 MD-17,24,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-18,24,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-19,24,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-20,33,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-21,43,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
+MD-20,33,Eligible capital,Finance,Partial pilot,regulatory-engine/eligible-capital.mjs,Selected AT1 debt terms with legal certification. Complete instrument-by-instrument legal rule mapping pending.
+MD-21,43,Eligible capital,Finance,Partial pilot,regulatory-engine/eligible-capital.mjs,Tier 2 debt and capped general provisions. Additional Tier 2 components pending.
 MD-22,44,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-23,45,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-24,45,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
+MD-24,45,Eligible capital,Finance,Partial pilot,regulatory-engine/eligible-capital.mjs,Tier 2 original maturity and Table 2 discount for supported debt. Remaining terms require legal certification.
 MD-25,53,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-26,58,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
+MD-26,58,Eligible capital,Finance,Partial pilot,regulatory-engine/eligible-capital.mjs,Documented loss absorption. Clause-level legal verification and event modelling pending.
 MD-27,68,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
-MD-28,73,Eligible capital,Finance,Partial pilot,integrated.mjs,"Goodwill in pilot. Implement the other deductions, adjustments and thresholds."
+MD-28,73,Eligible capital,Finance,Partial pilot,regulatory-engine/eligible-capital.mjs,"Goodwill, other intangibles net of eligible DTL, and accumulated-loss DTAs. Threshold deductions and other adjustments pending."
 MD-29,93,Eligible capital,Finance,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-30,95,Risk-weighted assets,Risk and Treasury,Open for review,,"Review subclauses, thresholds, applicability, required inputs and acceptance cases."
 MD-31,95,Risk-weighted assets,Risk and Treasury,Partial pilot,engine.mjs,Central government treatment in pilot. Verify remaining cases.

@@ -1,8 +1,9 @@
+import {assessEligibleCapital} from './regulatory-engine/eligible-capital.mjs';
 import {calculateIrrbb} from './irrbb.mjs';
 import {buildCoverage} from './coverage-register.mjs';
 import {runIntegrated} from './integrated.mjs';
 
-export const reportVersion='2.0-pilot.13';
+export const reportVersion='2.0-pilot.14';
 export const prompts={
  entity:'Legal entity, assessment scope and business profile',
  conclusion:'Management conclusion, capital target rationale and material uncertainties',
@@ -21,6 +22,8 @@ export function reportPack(input,narrative){
  const irrbb=calculateIrrbb(input);
  const r=runIntegrated(input),l=r.leverage, c=r.readiness.capital?r.capital:null;
  const f=r.working.forwards, i=r.working.irs;
+ const creditRwa=r.creditRwa===null?null:r.creditRwa+(i.ccr?.defaultRwa??0)+(i.ccr?.postedReceivableRwa??0)+(f.defaultRwa??0);
+ const eligibleCapital=assessEligibleCapital(input,{totalRwa:c?.totalRwa,creditRwa});
  const line=(id,label,value,source)=>mapped(id,label,value,source);
  const cash=i.cashAsset??0;
  const df18=(id,label,value,source)=>line('DF-18 '+id,label,l?value:null,source);
@@ -84,10 +87,10 @@ export function reportPack(input,narrative){
   ['Aggregation and diversification','aggregation'],['Testing and adoption of the ICAAP','validation'],
   ['Use of the ICAAP within a bank','use']
  ].map(([title,key])=>({title,key,text:key?narrative[key]??'':''}));
- const calculationReady=r.readiness.disclosure&&(!irrbb.active||irrbb.ready);
- return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,irrbb,
+ const calculationReady=r.readiness.disclosure&&(!irrbb.active||irrbb.ready)&&(!eligibleCapital.active||eligibleCapital.ready);
+ return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,irrbb,eligibleCapital,
   coverage:buildCoverage(sections,lines,calculationReady,r.details.rulebook),
-  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions],
+  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions,...eligibleCapital.questions],
   calculationReady,regulatoryStatus:'Draft − regulatory coverage and Board approval pending',
   metrics:{cet1:c?.cet1??null,rwa:c?.totalRwa??null,capitalRatio:c?.ratio??null,leverageRatio:l?.ratio??null},
   projections:r.stress.map(p=>({year:p.year,baseRwa:p.baseRwa??p.rwa,stressRwa:p.rwa,baseCapital:p.baseCapital,stressCapital:p.stressedCapital,baseRatio:p.baseRatio,stressRatio:p.stressedRatio})),

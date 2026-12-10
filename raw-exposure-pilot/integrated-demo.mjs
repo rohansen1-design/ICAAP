@@ -116,3 +116,25 @@ export function irrbbCase(){
   modelApproval:'ALCO synthetic flat-curve contractual runoff and constant opening book NII',frequency:'Monthly',nmdTreatment:'EXCLUDED_NONE',prepaymentTreatment:'EXCLUDED_NONE'};
  return d;
 }
+
+export function eligibleCapitalCase(){
+ const d=irrbbCase();
+ d.capitalEngineScope='SOLO_CAPITAL';
+ const terms={paidUp:'YES',rupee:'YES',subordinated:'YES',unsecured:'YES',noFunding:'YES',lossAbsorption:'YES',noRedemptionIncentive:'YES',eligibleTerms:'YES',evidence:'Synthetic reviewed terms, eligibility and finance classification'};
+ d.capitalInstruments=[
+  {...terms,id:'RC-EQ',kind:'COMMON_EQUITY',gross:'100'},
+  {...terms,id:'RC-RES',kind:'RESERVES',gross:'100'},
+  {...terms,id:'RC-AT1',kind:'AT1_DEBT',gross:'12',issueDate:'2024-10-07',perpetual:'YES',discretionaryPayments:'YES'},
+  {...terms,id:'RC-T2',kind:'TIER2_DEBT',gross:'20',issueDate:'2022-10-07',maturityDate:'2029-10-07'},
+  {...terms,id:'RC-PROV',kind:'GENERAL_PROVISION',gross:'11'}
+ ];
+ d.capitalAdjustments=[
+  {id:'RC-GW',kind:'GOODWILL',gross:'5',dtl:'0',notAlreadyReflected:'YES',evidence:'Synthetic goodwill register'},
+  {id:'RC-INT',kind:'INTANGIBLE',gross:'4',dtl:'1',dtlExtinguished:'YES',notAlreadyReflected:'YES',evidence:'Synthetic intangible allocation and associated DTL memo'},
+  {id:'RC-DTA',kind:'LOSS_DTA',gross:'2',dtl:'0',notAlreadyReflected:'YES',evidence:'Synthetic accumulated-loss DTA classification'}
+ ];
+ d.capitalControls={asOf:d.asOf,scope:'DOMESTIC_SOLO',scopeEvidence:'Synthetic solo perimeter and completeness certification for this alternative capital register',bufferScope:'DOMESTIC_CCB_ONLY',
+  commonEquity:'100',reserves:'100',at1Debt:'12',tier2Debt:'20',generalProvisions:'11',grossGoodwill:'5',grossIntangible:'4',lossDta:'2',eligibleDtl:'1',
+  controlEvidence:'Independent synthetic GL control extract',creditRwaEvidence:'Synthetic SA credit RWA bridge includes loans, CCR default and the separately risk-weighted posted margin receivable'};
+ return d;
+}

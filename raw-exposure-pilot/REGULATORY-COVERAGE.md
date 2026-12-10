@@ -49,3 +49,7 @@ The Section D report follows the eight headings in paragraph 238(2) of the suppl
 ## Pilot 11 IRRBB and coverage
 
 The report includes a register for Section D paragraph 238(2) and all DF-1 to DF-18 table families under the supplied October 2026 rulebook, with selected row mappings and evidence gaps. DF-9 includes the prototype's upward and downward EVE and 12-month NII movements per currency. The prototype uses dated flat yields, annual contractual amortisation at maturity, one-for-one coupon sensitivity after the first floating reset and no replacement or growth. These settings support a synthetic benchmark. Production behavioural modelling, material currency assessment, prescribed scenario compliance, bank validation and Board approval remain open.
+
+## Pilot 14 current eligible capital
+
+The optional capital assessment in report evidence supports selected ¶12, ¶16, ¶20, ¶21, ¶24 Table 2, ¶26, ¶28(1) and ¶28(2)(i) treatments with independently controlled inputs. Domestic simple CCB follows ¶11 and ¶251. Gross instrument amounts are reconciled before eligibility and haircut calculations. This scope excludes threshold deductions and additional buffers. Existing integrated leverage and projected ratios use the CET1-only capital register.

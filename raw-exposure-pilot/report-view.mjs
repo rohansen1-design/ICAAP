@@ -26,9 +26,14 @@ export function reportBody(pack){
    [x.currency,'Up',x.up.shockBps,x.base.eve,x.base.nii,x.up.deltaEve,x.up.deltaNii],
    [x.currency,'Down',x.down.shockBps,x.base.eve,x.base.nii,x.down.deltaEve,x.down.deltaNii]
   ])):'<p>IRRBB figures withheld. Resolve the evidence questions.</p>'):'';
+ const e=pack.eligibleCapital;
+ const eligible=e.active?'<h4>Expanded current capital assessment</h4><p>Separate current-position assessment on the same RWA. The existing leverage, projected capital and disclosure rows use the original CET1-only pilot perimeter.</p>'+
+ (e.ready?table(['Measure','₹ crore or %'],[
+  ['CET1',e.cet1],['CET1 deductions',e.deducted],['AT1',e.at1],['Tier 1',e.tier1],['Recognised Tier 2 debt',e.tier2Debt],['General provision cap',e.provisionCap],['Recognised provisions',e.provisions],['Tier 2',e.tier2],['Total capital',e.total],['Total capital ratio (%)',e.conservation.ratios.total],['CET1 available for buffer',e.conservation.freeCet1],['CCB requirement',e.conservation.bufferRequirement],['CCB shortfall',e.conservation.bufferShortfall]
+ ])+table(['Source ID','Class','Gross','Eligible DTL','Recognised amount or deduction','Rule','Evidence'],e.working.map(x=>[x.id,x.kind,x.gross,x.dtl,x.recognised,x.reference,x.evidence])):'<p>Expanded capital assessment withheld. Resolve the source and controls questions.</p>'):'';
  const extras=[metrics,'',projection,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]]),assumptions+irrbb];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+
