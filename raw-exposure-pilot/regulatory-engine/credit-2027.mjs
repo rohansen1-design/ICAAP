@@ -1,3 +1,4 @@
+import {retailPortfolio,retailWeight} from './retail-2027.mjs';
 import {financialCrm} from './financial-crm-2027.mjs';
 import {registerWeight} from './rating-register-2027.mjs';
 import {reportingRegime} from './rule-applicability.mjs';
@@ -99,7 +100,7 @@ function weight(row, ask) {
   ratingHistory:row.ratingHistory,clause:'12(3), notes (a)–(c), Chapter IV'};
 }
 
-export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],controls={},ratingRegister=[],financialCollateral=[]},useRegister=false) {
+export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],controls={},ratingRegister=[],financialCollateral=[],retailUniverse=[],retailControls},useRegister=false) {
  const questions=[], workings=[];
  const ask=(field,question,id=null)=>{questions.push({field,question,id});};
  if (reportingRegime(asOf).id!=='APRIL_2027') ask('asOf','Supply a valid April 2027 or later reporting date.');
@@ -121,8 +122,8 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   if(!facilities.some(row=>row.id===entry.facilityId&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)))
    ask('ratingRegister','Link the rating record to a supported facility using the rating register.',entry.facilityId);
  }
- const useSplitCrm=['SPLIT_CRM','SOVEREIGN','BANK'].includes(useRegister);
- const useSovereigns=['SOVEREIGN','BANK'].includes(useRegister);
+ const useSplitCrm=['SPLIT_CRM','SOVEREIGN','BANK','RETAIL'].includes(useRegister);
+ const useSovereigns=['SOVEREIGN','BANK','RETAIL'].includes(useRegister);
  const useFinancialCrm=useRegister==='CRM'||useSplitCrm||useSovereigns;
  if(useFinancialCrm)for(const record of financialCollateral){
   if(!present(record.id)||financialCollateral.filter(x=>x.id===record.id).length!==1||
@@ -130,12 +131,14 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
      facilities.filter(x=>x.financialCollateralId===record.id).length!==1)
    ask('financialCollateralLink','Reconcile the unique collateral allocation to its linked exposure.',record.facilityId);
  }
+ const needsRetail=useRegister==='RETAIL'&&facilities.some(row=>row.classification==='INDIVIDUAL_RETAIL'&&row.retailProduct==='EDUCATION_TERM');
+ const retail=needsRetail?retailPortfolio({asOf,scope,retailUniverse,retailControls},ask):null;
  const ids=new Set();
  for (const row of facilities) {
   const question=(field,message)=>ask(field,message,row.id);
   if (!present(row.id)||ids.has(row.id)||!present(row.borrowerId)||!present(row.source)||
       row.currency!=='INR'||row.status!=='PERFORMING'||row.domesticScope!=='VERIFIED'||
-      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[]),...(useRegister==='BANK'?['DOMESTIC_BANK']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
+      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[]),...(['BANK','RETAIL'].includes(useRegister)?['DOMESTIC_BANK']:[]),...(useRegister==='RETAIL'?['INDIVIDUAL_RETAIL']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
    question('facility','Provide a unique, evidenced domestic INR performing exposure in a supported class.');
    continue;
   }
@@ -152,7 +155,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    question('sovereignClaim','Provide evidence of a funded direct performing claim on the Central Government, a State Government, RBI or DICGC.');
    continue;
   }
-  const mapped=sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+  const mapped=row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
   if (!mapped) continue;
   const transitional=asOf<'2030-04-01';

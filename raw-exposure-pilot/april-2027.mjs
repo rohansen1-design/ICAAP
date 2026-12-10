@@ -1,3 +1,4 @@
+import {retailFields} from './regulatory-engine/retail-2027.mjs';
 import {financialCrmFields} from './regulatory-engine/financial-crm-2027.mjs';
 import {ratingRegisterFields} from './regulatory-engine/rating-register-2027.mjs';
 import {applyGuarantees,guaranteeFields} from './regulatory-engine/guarantee-2027.mjs';
@@ -14,6 +15,7 @@ import {calculateFx2027} from './regulatory-engine/fx-2027.mjs';
 import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
 export const inputs = {
+ ...retailFields,
  financialCollateral:financialCrmFields,
  ratingRegister:ratingRegisterFields,
  guarantees:guaranteeFields,
@@ -24,7 +26,7 @@ export const inputs = {
  ...cvaFields,
  ...equityFields,
  ...irMarketFields,
- facilities:'id borrowerId source classification sovereignType directClaim sovereignEvidence bankEligibility bankEvidence bankMaturityEvidence bankRatingReview originationDate currency status domesticScope drawn undrawn ratingRoute registerEvidence substitutionEvidence facilityMaturity ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId financialCollateralId collateralExposure crmAllocationStatus crmAllocationEvidence crmRatingReview commitmentType commitmentEvidence collateralId',
+ facilities:'id borrowerId source classification retailProduct retailEvidence beneficiaryId sovereignType directClaim sovereignEvidence bankEligibility bankEvidence bankMaturityEvidence bankRatingReview originationDate currency status domesticScope drawn undrawn ratingRoute registerEvidence substitutionEvidence facilityMaturity ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence guaranteeId financialCollateralId collateralExposure crmAllocationStatus crmAllocationEvidence crmRatingReview commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
  positions:'id tradeId currency type quantity unit evidence certainCall likelyIrrecoverable entityId operation positionQuarter structuralStatus',
@@ -34,7 +36,7 @@ export const inputs = {
  opControls:'standaloneBucket1 noScopeAdjustments evidence',
  options:'id currency quoteCurrency direction side style quantity strike maturity evidence hedgeStatus marketValueInrCrore valuationDate valuationEvidence hedgeId hedgeEvidence forwardRate forwardDate forwardEvidence forwardUnavailable'
 };
-export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls','irMarketControls','capitalControls','leverageControls','disclosureControls']);
+export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls','irMarketControls','capitalControls','leverageControls','disclosureControls','retailControls']);
 
 export function aprilDemo() {
  const {controls,...credit}=creditPortfolio();
@@ -98,7 +100,7 @@ export function aprilDemo() {
  const leverageMargins=[{setId:'SET-1',asOf,treatment:'NO_VM_OFFSET',evidence:'Synthetic no VM relief and no posted margin adjustment'}];
  const disclosureControls={asOf,scope,regime:'DOMESTIC_NON_DSIB_NO_OVERLAYS',policyEvidence:'Synthetic scope and minimum review',
   statementEvidence:'Synthetic published accounting assets',adjustmentNarrative:'Derivative fair values are replaced by leverage exposure. Deducted goodwill and converted commitments explain the remaining movements.'};
- return {...credit,financialCollateral:[],ratingRegister:[],guarantees:[],disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
+ return {...credit,retailUniverse:[],retailControls:{asOf,scope,candidateCount:0,grossExposure:0},financialCollateral:[],ratingRegister:[],guarantees:[],disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'},
    {id:'FX-2',currency:'USD',type:'LIABILITY',quantity:12500000,unit:'USD',evidence:'Synthetic USD funding position'},
@@ -276,7 +278,7 @@ export function guaranteedNbfcDemo() {
 
 export function calculateAprilV13(data,useRegister=false) {
  const previous=calculateAprilV12(data,useRegister);
- const credit=applyGuarantees(data,previous.credit,['SPLIT_CRM','SOVEREIGN','BANK'].includes(useRegister));
+ const credit=applyGuarantees(data,previous.credit,['SPLIT_CRM','SOVEREIGN','BANK','RETAIL'].includes(useRegister));
  const rows=previous.bridge.rows.map(row=>row.id==='credit'?{...row,rwa:credit.creditRwa}:row);
  const coveredSubtotal=previous.bridge.coveredSubtotal===null||credit.creditRwa===null?null:
   previous.bridge.coveredSubtotal+(credit.creditRwa-previous.credit.creditRwa);
@@ -320,8 +322,12 @@ export function calculateAprilV17(data) {
  return calculateAprilV13(data,'SOVEREIGN');
 }
 
-export function calculateApril(data) {
+export function calculateAprilV18(data) {
  return calculateAprilV13(data,'BANK');
+}
+
+export function calculateApril(data) {
+ return calculateAprilV13(data,'RETAIL');
 }
 
 export function leverageDisclosureCsv(disclosure) {

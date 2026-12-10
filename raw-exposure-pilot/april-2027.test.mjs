@@ -453,3 +453,27 @@ test('bank Table 4 uses original maturity and withholds unsupported short-term c
  delete data.facilities[0].ratingEvidence;
  assert.equal(calculateApril(data).credit.creditRwa,null);
 });
+
+test('retail education RWA uses a reconciled pre-granularity inventory and the gross beneficiary group',()=>{
+ const data=aprilDemo();
+ const {asOf,scope}=data;
+ const facility=data.facilities[0];
+ Object.assign(facility,{classification:'INDIVIDUAL_RETAIL',retailProduct:'EDUCATION_TERM',beneficiaryId:'G-0',
+  drawn:1,retailEvidence:'Synthetic qualifying education term loan'});
+ data.creditControls.drawn-=99;
+ data.leverageControls.loanAssets-=99;
+ data.leverageControls.grossAccountingAssets-=99;
+ data.retailUniverse=Array.from({length:500},(_,i)=>({id:i===0?facility.id:'RET-'+i,beneficiaryId:'G-'+i,
+  asOf,scope,orientation:'INDIVIDUAL',product:'QUALIFYING',performing:'YES',exposureBasis:'NON_REDRAW_TERM',
+  outstanding:1,evidence:'Synthetic retail register'}));
+ data.retailControls={asOf,scope,candidateCount:500,grossExposure:500,evidence:'Synthetic control',
+  standardWeightEvidence:'Synthetic policy review'};
+ data.retailUniverse=readUpload('retailUniverse',csvTemplate('retailUniverse',data));
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,75);
+ data.retailUniverse[1].beneficiaryId='G-0';
+ const blocked=calculateApril(data);
+ assert.equal(blocked.credit.creditRwa,null);
+ assert.ok(blocked.credit.questions.some(q=>q.field==='retailThreshold'));
+ facility.retailProduct='UNSECURED_PERSONAL';
+ assert.equal(calculateApril(data).credit.workings[0].riskWeight,125);
+});
