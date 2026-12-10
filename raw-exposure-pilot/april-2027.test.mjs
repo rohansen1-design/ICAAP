@@ -134,3 +134,31 @@ test('computes separate specific and general equity capital by national market',
  assert.equal(incomplete.equity.baseCharge,null);
  assert.ok(incomplete.equity.questions.some(q=>q.row==='US-1'&&q.field==='equityValuation'));
 });
+
+test('calculates sovereign bond duration and ladder charges and withholds missing marks',()=>{
+ const input=aprilDemo();
+ let run=calculateApril(input);
+ assert.equal(run.irMarket.specificCharge,0);
+ assert.equal(run.irMarket.generalCharge,.1);
+ const original=input.irMarketPositions[0];
+ input.irMarketPositions.push({...original,id:'GSEC-2',instrument:'Different short bond',side:'SHORT'});
+ Object.assign(input.irMarketControls,{rowCount:2,grossDirtyValue:20});
+ run=calculateApril(input);
+ assert.ok(Math.abs(run.irMarket.generalCharge-.005)<1e-10);
+ assert.equal(run.irMarket.outright,0);
+ delete input.irMarketPositions[1].valuationEvidence;
+ run=calculateApril(input);
+ assert.equal(run.irMarket.generalCharge,null);
+ assert.ok(run.irMarket.questions.some(q=>q.field==='irValuation'&&q.row==='GSEC-2'));
+});
+
+test('charges horizontal disallowance on adjacent-zone sovereign positions',()=>{
+ const input=aprilDemo();
+ input.irMarketPositions.push({...input.irMarketPositions[0],id:'GSEC-2',instrument:'Two-year short',
+  side:'SHORT',maturity:'2029-03-31'});
+ Object.assign(input.irMarketControls,{rowCount:2,grossDirtyValue:20});
+ const {irMarket}=calculateApril(input);
+ assert.ok(Math.abs(irMarket.cross[0].charge-.04)<1e-10);
+ assert.ok(Math.abs(irMarket.outright-.06)<1e-10);
+ assert.ok(Math.abs(irMarket.generalCharge-.10)<1e-10);
+});

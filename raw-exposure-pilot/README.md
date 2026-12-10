@@ -285,3 +285,7 @@ The April workbench implements reduced BA-CVA for the supported standalone bilat
 ### April 2027 equity market risk
 
 The workbench accepts listed cash equity and reconciliation CSVs. It shows gross and absolute net exposure and the two 9% base charges by national market. Equity RWA remains pending the paragraph 40 aggregation formula verification and broader instrument coverage. Equity evidence is frozen in review version 6, with earlier layouts supported on replay.
+
+### April 2027 trading-book interest-rate risk
+
+The workbench accepts INR HFT central and state government bullet bonds with evidenced regular annual or semiannual payments. It uses ACT/365 fixed for the supported synthetic duration calculation, computes cash flows and modified duration, and shows the RBI band and zone workings. Source evidence must confirm that the bond schedule and valuation conventions fit the supported calculation. This stage calculates the base charge. Derivative market-risk legs, other issuers, broader bond conventions and final market-risk aggregation require further coverage. Prior review layouts remain supported on replay.

@@ -1,3 +1,4 @@
+import {calculateIrMarket,irMarketFields} from './regulatory-engine/ir-market-2027.mjs';
 import {calculateEquity,equityFields} from './regulatory-engine/equity-2027.mjs';
 import {calculateCva,cvaFields} from './regulatory-engine/cva-2027.mjs';
 import {calculateCcr,ccrFields} from './regulatory-engine/ccr-2027.mjs';
@@ -10,6 +11,7 @@ export const inputs = {
  ...ccrFields,
  ...cvaFields,
  ...equityFields,
+ ...irMarketFields,
  facilities:'id borrowerId source classification currency status domesticScope drawn undrawn ratingStatus rating odrPct ratingEligibility ratingEvidence odrEvidence ratingHistory historyEvidence withdrawalReason withdrawalReview ratingSubstitution systemExposure systemEvidence originationValue currentRealisableValue purchasePrice loanOrdinal qualifyingPurchase propertyEvidence commitmentType commitmentEvidence collateralId',
  collateral:'id type asOf currency amount eligibility evidence',
  creditControls:'asOf scope drawn undrawn evidence',
@@ -20,7 +22,7 @@ export const inputs = {
  opControls:'standaloneBucket1 noScopeAdjustments evidence',
  options:'id currency quoteCurrency direction side style quantity strike maturity evidence hedgeStatus marketValueInrCrore valuationDate valuationEvidence hedgeId hedgeEvidence forwardRate forwardDate forwardEvidence forwardUnavailable'
 };
-export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls']);
+export const single = new Set(['creditControls','fxControls','opControls','ccrControls','cvaControls','equityControls','irMarketControls']);
 
 export function aprilDemo() {
  const {controls,...credit}=creditPortfolio();
@@ -49,7 +51,12 @@ export function aprilDemo() {
   valuationEvidence:'Synthetic closing exchange mark'}];
  const equityControls={asOf,scope,rowCount:1,grossValue:10,perimeterEvidence:'Synthetic equity inventory scope',
   reconciliationEvidence:'Synthetic trading book control'};
- return {...credit,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:1,cutoffEvidence:'Treasury cutoff',
+ const irMarketPositions=[{id:'GSEC-1',instrument:'Synthetic INR sovereign',issuerType:'CENTRAL_GOVT',
+  currency:'INR',side:'LONG',asOf,scope,maturity:'2028-03-31',faceValue:10,couponPct:0,paymentsPerYear:1,
+  yieldPct:0,dirtyValue:10,termsEvidence:'Synthetic bullet terms',valuationEvidence:'Synthetic closing mark',book:'HFT'}];
+ const irMarketControls={asOf,scope,rowCount:1,grossDirtyValue:10,scopeEvidence:'Synthetic sovereign trading book',
+  reconciliationEvidence:'Synthetic trading-book control'};
+ return {...credit,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:1,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'}],
   opControls:{standaloneBucket1:'YES',noScopeAdjustments:'YES',evidence:'Synthetic scope and group review'},
@@ -110,10 +117,14 @@ export function calculateAprilV5(data) {
  return {credit,fx,operational,ccr,cva,bridge};
 }
 
-export function calculateApril(data) {
+export function calculateAprilV6(data) {
  const previous=calculateAprilV5(data);
  const equity=calculateEquity(data);
  return {...previous,equity};
+}
+
+export function calculateApril(data) {
+ return {...calculateAprilV6(data),irMarket:calculateIrMarket(data)};
 }
 
 export function csvTemplate(group,data) {

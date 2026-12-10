@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
-import {calculateApril,calculateAprilModules,calculateAprilV2,calculateAprilV3,calculateAprilV4,calculateAprilV5,inputs,single} from './april-2027.mjs';
+import {calculateApril,calculateAprilModules,calculateAprilV2,calculateAprilV3,calculateAprilV4,calculateAprilV5,calculateAprilV6,inputs,single} from './april-2027.mjs';
 
-const version='april-2027-review.6';
+const version='april-2027-review.7';
+const equityVersion='april-2027-review.6';
 const cvaVersion='april-2027-review.5';
 const ccrVersion='april-2027-review.4';
 const operationalVersion='april-2027-review.3';
@@ -28,8 +29,8 @@ function validate(data) {
 export function replayApril(submission) {
  if(!submission||submission.hash!==digest(submission.payload))reject(409,'Snapshot integrity check failed.');
  const {data,result,engineVersion}=submission.payload;
- if(![version,cvaVersion,ccrVersion,operationalVersion,bridgeVersion,legacyVersion].includes(engineVersion))reject(409,'Use the engine version recorded with this snapshot.');
- const recalculate=engineVersion===legacyVersion?calculateAprilModules:engineVersion===bridgeVersion?calculateAprilV2:engineVersion===operationalVersion?calculateAprilV3:engineVersion===ccrVersion?calculateAprilV4:engineVersion===cvaVersion?calculateAprilV5:calculateApril;
+ if(![version,equityVersion,cvaVersion,ccrVersion,operationalVersion,bridgeVersion,legacyVersion].includes(engineVersion))reject(409,'Use the engine version recorded with this snapshot.');
+ const recalculate=engineVersion===legacyVersion?calculateAprilModules:engineVersion===bridgeVersion?calculateAprilV2:engineVersion===operationalVersion?calculateAprilV3:engineVersion===ccrVersion?calculateAprilV4:engineVersion===cvaVersion?calculateAprilV5:engineVersion===equityVersion?calculateAprilV6:calculateApril;
  if(digest(recalculate(data))!==digest(result))reject(409,'Recalculated outputs differ from the snapshot.');
  return result;
 }
@@ -55,7 +56,7 @@ export function updateApril(review,action,actor,body) {
   if(!open(review)||!review.draft)reject(409,'Save a draft before submitting.');
   if(!comment)reject(422,'Enter a submission note.');
   const result=calculateApril(review.draft);
-  if(result.bridge.coveredSubtotal===null||result.equity.baseCharge===null)reject(422,'Resolve the credit, FX, operational-risk, counterparty credit, CVA and equity questions before submitting.');
+  if(result.bridge.coveredSubtotal===null||result.equity.baseCharge===null||result.irMarket.generalCharge===null)reject(422,'Resolve the credit, FX, operational-risk, counterparty credit, CVA, equity and interest-rate market risk questions before submitting.');
   const payload={engineVersion:version,data:review.draft,result,maker:actor.email,submittedAt:now};
   submission={payload,hash:digest(payload)};
   review.submissions.push(submission);
