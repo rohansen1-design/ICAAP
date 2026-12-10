@@ -265,3 +265,31 @@ test('quarter-end LR1 and LR2 agree to the exposure denominator with alpha appli
  assert.ok(missing.leverage.result.exposure>0);
  assert.equal(calculateApril(aprilDemo()).leverageDisclosure.currentReady,false);
 });
+
+test('quarter rollover preserves approvals and reconciles comparative LR2 exposure movements',async()=>{
+ const {newAprilReview,updateApril}=await import('./april-2027-review.mjs');
+ const review=newAprilReview();
+ const maker={email:'maker@example.test',role:'Maker'};
+ const approver={email:'approver@example.test',role:'Approver'};
+ const act=(action,actor,fields={})=>updateApril(review,action,actor,{revision:review.revision,comment:'Test evidence',...fields});
+ const june=aprilQuarterEndDemo();
+ act('save',maker,{data:june});
+ act('submit',maker);
+ act('decision',approver,{decision:'Approve'});
+ assert.throws(()=>act('compare',approver),/No approved same-perimeter prior quarter/);
+ assert.throws(()=>act('rollover',approver),/Maker access/);
+ act('rollover',maker);
+ assert.throws(()=>act('save',maker,{data:june}),/later reporting date/);
+ const september=aprilQuarterEndDemo('2027-09-30');
+ act('save',maker,{data:september});
+ act('submit',maker);
+ assert.throws(()=>act('compare',approver),/Approve the current quarter/);
+ act('decision',approver,{decision:'Approve'});
+ const paired=act('compare',approver);
+ assert.equal(paired.priorAsOf,'2027-06-30');
+ assert.equal(paired.asOf,'2027-09-30');
+ const row=paired.lr2.find(item=>item.row==='24');
+ assert.ok(Math.abs(row.change-(paired.movement['7']+paired.movement['13']+paired.movement['18']+paired.movement['22']))<1e-9);
+ assert.deepEqual(review.submissions.map(item=>item.hash),[paired.priorHash,paired.currentHash]);
+ assert.equal(review.audit.at(-1).action,'compare');
+});

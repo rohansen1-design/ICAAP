@@ -120,6 +120,7 @@ for(const [id,field] of [['date','asOf'],['scope','scope']]) {
   render();
  };
 }
+get('next-quarter-demo').onclick=()=>load(aprilQuarterEndDemo('2027-09-30'),'Loaded September quarter-end case');
 get('quarter-demo').onclick=()=>load(aprilQuarterEndDemo(),'Loaded quarter-end disclosure case');
 get('demo').onclick=()=>load(aprilDemo(),'Loaded synthetic case');
 get('clear').onclick=()=>load({asOf:'2027-04-01',scope:'SOLO',...Object.fromEntries(
@@ -169,7 +170,14 @@ function renderReview() {
  }
  async function update(action,extra={}) {
   const response=await api('april/'+action,{revision:saved.revision,comment:note.value,...extra});
-  if(action==='export') {
+  if(action==='compare'){
+   const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
+   const rows=[['LR2 comparative draft',response.asOf,response.priorAsOf,response.scope,response.method],
+    ['Current snapshot',response.currentHash],['Prior snapshot',response.priorHash],
+    ['Row','Measure','Current','Prior','Change'],...response.lr2.map(row=>[row.row,row.label,row.current,row.prior,row.change])];
+   download('LR2_comparative_draft.csv',rows.map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+   await refreshReview();
+  } else if(action==='export') {
    download('ICAAP_April_2027_approved_modules.json',JSON.stringify(response,null,2),'application/json');
    await refreshReview();
   } else {
@@ -195,7 +203,12 @@ function renderReview() {
   button('Approve',()=>update('decision',{decision:'Approve'}));
   button('Return',()=>update('decision',{decision:'Return'}));
  }
- if(saved.status==='Approved')button('Download approved evidence',()=>update('export'));
+ if(saved.status==='Approved'){
+  button('Download approved evidence',()=>update('export'));
+  if(submission?.payload.result.leverageDisclosure?.currentReady)
+   button('Download comparative LR2 draft',()=>update('compare'));
+  if(signedIn.role==='Maker')button('Start next reporting period',()=>update('rollover'));
+ }
  const history=document.createElement('details');
  const title=document.createElement('summary');
  title.textContent='Review history';

@@ -40,21 +40,60 @@ export function replayApril(submission) {
  return result;
 }
 
+function compareApprovedQuarters(review,current) {
+ if(review.status!=='Approved')reject(409,'Approve the current quarter before exporting comparative LR2.');
+ const approved=hash=>review.audit.some(event=>event.action==='Approve'&&event.hash===hash);
+ if(!current||!approved(current.hash))reject(409,'No approved current snapshot is available.');
+ const {asOf,scope}=current.payload.data;
+ const date=new Date(asOf);
+ const previousDate=new Date(Date.UTC(date.getUTCFullYear(),Math.floor(date.getUTCMonth()/3)*3,0))
+  .toISOString().slice(0,10);
+ const prior=review.submissions.findLast(item=>approved(item.hash)&&item.payload.data.asOf===previousDate&&
+  item.payload.data.scope===scope);
+ if(!prior)reject(409,'No approved same-perimeter prior quarter was found for '+previousDate+'.');
+ const currentPack=replayApril(current).leverageDisclosure;
+ const priorPack=replayApril(prior).leverageDisclosure;
+ if(!currentPack?.currentReady||!priorPack?.currentReady)reject(409,'Both approved snapshots need reconciled quarter-end LR1 and LR2 workings.');
+ const priorRows=new Map(priorPack.lr2.map(row=>[row.row,row.current]));
+ const lr2=currentPack.lr2.map(row=>{
+  const priorValue=priorRows.get(row.row);
+  if(!Number.isFinite(row.current)||!Number.isFinite(priorValue))reject(409,'Comparative LR2 row '+row.row+' is unavailable.');
+  return {...row,prior:priorValue,change:row.current-priorValue};
+ });
+ const movement=Object.fromEntries(lr2.filter(row=>['7','13','18','22','23','24','25'].includes(row.row))
+  .map(row=>[row.row,row.change]));
+ if(Math.abs(movement['7']+movement['13']+movement['18']+movement['22']-movement['24'])>1e-7)
+  reject(409,'Exposure movements do not reconcile to the total change.');
+ return {asOf,priorAsOf:previousDate,scope,method:currentPack.method,basis:currentPack.basis,
+  currentHash:current.hash,priorHash:prior.hash,lr2,movement,
+  note:'Comparative quantitative working. Confirm the period-on-period narrative before publication.'};
+}
+
 export function viewApril(review,actor) {
  return {...review,draft:actor.role==='Maker'?review.draft:null,drafts:undefined};
 }
 
 export function updateApril(review,action,actor,body) {
- const required={save:'Maker',submit:'Maker',decision:'Approver'};
+ const required={rollover:'Maker',save:'Maker',submit:'Maker',decision:'Approver'};
  if(Object.hasOwn(required,action)&&actor.role!==required[action])reject(403,'This action requires '+required[action]+' access.');
  if(body.revision!==review.revision)reject(409,'The workbench changed. Refresh before retrying.');
  const now=new Date().toISOString();
  const comment=typeof body.comment==='string'?body.comment.trim():'';
  if(comment.length>4000)reject(422,'Use a note of up to 4,000 characters.');
  let submission=review.submissions.at(-1);
- if(action==='save') {
+ let comparison;
+ if(action==='rollover'){
+  if(review.status!=='Approved'||!submission)reject(409,'Approve the current run before opening another period.');
+  if(!comment)reject(422,'Enter a note for the new period.');
+  review.status='Draft';
+  review.draft=null;
+ }else if(action==='save') {
   if(!open(review))reject(409,'The submitted revision is frozen.');
   validate(body.data);
+  const lastApproval=review.audit.findLast(event=>event.action==='Approve');
+  const lastApproved=review.submissions.find(item=>item.hash===lastApproval?.hash);
+  if(lastApproved&&(body.data.scope!==lastApproved.payload.data.scope||body.data.asOf<=lastApproved.payload.data.asOf))
+   reject(422,'The next run must have a later reporting date and use the same perimeter as the last approved snapshot.');
   review.draft=body.data;
   review.drafts.push({revision:review.revision+1,actor:actor.email,at:now,data:review.draft,comment});
  }else if(action==='submit') {
@@ -72,6 +111,8 @@ export function updateApril(review,action,actor,body) {
   if(!['Approve','Return'].includes(body.decision)||!comment)reject(422,'Choose Approve or Return and provide a reason.');
   replayApril(submission);
   review.status=body.decision==='Approve'?'Approved':'Returned';
+ }else if(action==='compare'){
+  comparison=compareApprovedQuarters(review,submission);
  }else if(action==='verify'||action==='export') {
   if(!submission||action==='export'&&review.status!=='Approved')reject(409,'An eligible submitted snapshot is required.');
   replayApril(submission);
@@ -81,5 +122,5 @@ export function updateApril(review,action,actor,body) {
  review.revision++;
  review.audit.push({action:action==='decision'?body.decision:action,actor:actor.email,at:now,
   revision:review.revision,hash:action==='save'?null:submission?.hash,comment});
- return action==='export'?review:viewApril(review,actor);
+ return comparison??(action==='export'?review:viewApril(review,actor));
 }

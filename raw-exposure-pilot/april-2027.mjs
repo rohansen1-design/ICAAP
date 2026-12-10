@@ -234,10 +234,10 @@ export function calculateAprilV11(data) {
  return {...previous,leverage:calculateLeverage(data,previous)};
 }
 
-export function aprilQuarterEndDemo() {
+export function aprilQuarterEndDemo(to='2027-06-30') {
  const data=aprilDemo();
  const from=data.asOf;
- const to='2027-06-30';
+
  for(const value of Object.values(data)){
   for(const row of Array.isArray(value)?value:[value]){
    if(!row||typeof row!=='object')continue;
@@ -246,6 +246,7 @@ export function aprilQuarterEndDemo() {
    }
   }
  }
+ if(to==='2027-09-30')data.irDerivativeTerms.find(row=>row.tradeId==='IRS-1').nextReset='2027-10-01';
  data.asOf=to;
  return data;
 }

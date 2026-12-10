@@ -309,3 +309,7 @@ Upload the leverage accounting and scope controls and leverage margin decisions.
 ### Quarter-end leverage disclosures
 
 Load the quarter-end disclosure case in the April workbench and download the draft LR1 and LR2 CSV from Results. The supported current-period domestic solo, non-D-SIB case ties both templates to the same denominator and includes the SA-CCR alpha adjustment in LR2 rows 8 and 9. The export requires quarter-end, published-assets and policy evidence. The comparative column and narrative and consolidated disclosure remain outstanding. Review layout 12 freezes the disclosure workings and retains prior replay layouts.
+
+### Approved comparative LR2 periods
+
+Approve the June quarter-end case, then sign in as Maker and choose **Start next reporting period** with a note. Load the September quarter-end case, save, submit and approve it. Download the comparative LR2 draft from the approved review card. The service replays the immediately preceding approved quarter of the same perimeter, populates both columns, and reconciles movements. Existing approvals remain in history. The quantitative export includes both snapshot hashes. Publication still requires the comparative narrative and applicable consolidated disclosure.
