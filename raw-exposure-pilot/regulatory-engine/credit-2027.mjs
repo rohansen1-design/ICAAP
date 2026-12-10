@@ -1,4 +1,4 @@
-import {retailPortfolio,retailWeight} from './retail-2027.mjs';
+import {retailPortfolio,retailWeight,msmeRetailWeight} from './retail-2027.mjs';
 import {financialCrm} from './financial-crm-2027.mjs';
 import {registerWeight} from './rating-register-2027.mjs';
 import {reportingRegime} from './rule-applicability.mjs';
@@ -122,8 +122,8 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   if(!facilities.some(row=>row.id===entry.facilityId&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)))
    ask('ratingRegister','Link the rating record to a supported facility using the rating register.',entry.facilityId);
  }
- const useSplitCrm=['SPLIT_CRM','SOVEREIGN','BANK','RETAIL'].includes(useRegister);
- const useSovereigns=['SOVEREIGN','BANK','RETAIL'].includes(useRegister);
+ const useSplitCrm=['SPLIT_CRM','SOVEREIGN','BANK','RETAIL','MSME'].includes(useRegister);
+ const useSovereigns=['SOVEREIGN','BANK','RETAIL','MSME'].includes(useRegister);
  const useFinancialCrm=useRegister==='CRM'||useSplitCrm||useSovereigns;
  if(useFinancialCrm)for(const record of financialCollateral){
   if(!present(record.id)||financialCollateral.filter(x=>x.id===record.id).length!==1||
@@ -131,14 +131,17 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
      facilities.filter(x=>x.financialCollateralId===record.id).length!==1)
    ask('financialCollateralLink','Reconcile the unique collateral allocation to its linked exposure.',record.facilityId);
  }
- const needsRetail=useRegister==='RETAIL'&&facilities.some(row=>row.classification==='INDIVIDUAL_RETAIL'&&row.retailProduct==='EDUCATION_TERM');
+ const needsRetail=['RETAIL','MSME'].includes(useRegister)&&facilities.some(row=>
+  row.classification==='INDIVIDUAL_RETAIL'&&row.retailProduct==='EDUCATION_TERM'||
+  useRegister==='MSME'&&row.classification==='DOMESTIC_MSME'&&row.ratingStatus==='UNRATED'&&
+   money(row.systemExposure)&&Number(row.systemExposure)<=500&&money(row.msmeGroupTurnover)&&Number(row.msmeGroupTurnover)<=500);
  const retail=needsRetail?retailPortfolio({asOf,scope,retailUniverse,retailControls},ask):null;
  const ids=new Set();
  for (const row of facilities) {
   const question=(field,message)=>ask(field,message,row.id);
   if (!present(row.id)||ids.has(row.id)||!present(row.borrowerId)||!present(row.source)||
       row.currency!=='INR'||row.status!=='PERFORMING'||row.domesticScope!=='VERIFIED'||
-      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[]),...(['BANK','RETAIL'].includes(useRegister)?['DOMESTIC_BANK']:[]),...(useRegister==='RETAIL'?['INDIVIDUAL_RETAIL']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
+      !['CORPORATE','NBFC','NBFC_CIC','HOUSING',...(useSovereigns?['DOMESTIC_SOVEREIGN']:[]),...(['BANK','RETAIL','MSME'].includes(useRegister)?['DOMESTIC_BANK']:[]),...(['RETAIL','MSME'].includes(useRegister)?['INDIVIDUAL_RETAIL']:[]),...(useRegister==='MSME'?['DOMESTIC_MSME']:[])].includes(row.classification)||!money(row.drawn)||!money(row.undrawn)) {
    question('facility','Provide a unique, evidenced domestic INR performing exposure in a supported class.');
    continue;
   }
@@ -155,8 +158,17 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    question('sovereignClaim','Provide evidence of a funded direct performing claim on the Central Government, a State Government, RBI or DICGC.');
    continue;
   }
-  const mapped=row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+  const msme=row.classification==='DOMESTIC_MSME';
+  if(msme&&(row.msmeTreatment!=='GENERAL_FUNDED_TERM'||!present(row.msmeEvidence)||
+     !present(row.msmePolicyEvidence)||Number(row.undrawn)!==0||row.collateralId||row.financialCollateralId||row.guaranteeId||
+     !['SINGLE_LONG_TERM','UNRATED'].includes(row.ratingStatus))){
+   question('msmeEvidence','Confirm MSME classification, general funded term-loan treatment and applicable standard weights. Other rating, real-estate, specialised and capital-market treatments require separate review.');
+   continue;
+  }
+  let mapped=row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
+  if(msme&&mapped) mapped=row.ratingStatus==='UNRATED'?msmeRetailWeight(row,retail,question,mapped):
+   {...mapped,clause:"15(1)(iii), "+mapped.clause};
   if (!mapped) continue;
   const transitional=asOf<'2030-04-01';
   const factors={ORDINARY_UP_TO_ONE_YEAR:transitional?30:40,ORDINARY_OVER_ONE_YEAR:40,

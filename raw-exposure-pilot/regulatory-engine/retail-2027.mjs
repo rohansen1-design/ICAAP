@@ -53,3 +53,21 @@ export function retailWeight(row,portfolio,ask){
   return ask('retailThreshold','This exposure fails regulatory retail eligibility. Resolve its applicable alternative treatment.');
  return {riskWeight:75,clause:'14(2)–(5)',retailWorking:{aggregated,portfolioBeforeGranularity:portfolio.denominator,limit}};
 }
+
+export function msmeRetailWeight(row,portfolio,ask,base){
+ if(base.riskWeight===150)return {...base,clause:'15(1)(iv), banking-system exposure proviso'};
+ if(!money(row.msmeGroupTurnover)||!present(row.msmeTurnoverEvidence))
+  return ask('msmeTurnover','Supply the evidenced turnover for the business or affiliated group in INR crore.');
+ if(Number(row.msmeGroupTurnover)>500)
+  return {...base,riskWeight:85,clause:'15(1)(iv)(b)',retailWorking:{eligible:false,reason:'Group turnover exceeds the orientation ceiling'}};
+ if(!portfolio?.ready)return ask('retailPortfolio','Supply the complete reconciled retail portfolio and gross beneficiary exposure.');
+ const matched=portfolio.ids.get(row.id);
+ if(!matched||matched.beneficiaryId!==row.beneficiaryId||matched.orientation!=='SMALL_BUSINESS'||
+    matched.performing!=='YES'||matched.exposureBasis!=='NON_REDRAW_TERM'||matched.value!==Number(row.drawn))
+  return ask('retailCrosswalk','Reconcile the non-redraw MSME term loan to the gross portfolio and group register.');
+ const aggregated=portfolio.groups.get(row.beneficiaryId);
+ const limit=portfolio.denominator*.002;
+ const eligible=matched.product==='QUALIFYING'&&aggregated<=10&&portfolio.denominator>0&&aggregated<=limit+1e-9;
+ return {...base,riskWeight:eligible?75:85,clause:eligible?'15(1)(iv)(a), 14(3)':'15(1)(iv)(b)',
+  retailWorking:{eligible,aggregated,limit,portfolioBeforeGranularity:portfolio.denominator}};
+}

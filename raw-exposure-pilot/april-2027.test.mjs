@@ -477,3 +477,33 @@ test('retail education RWA uses a reconciled pre-granularity inventory and the g
  facility.retailProduct='UNSECURED_PERSONAL';
  assert.equal(calculateApril(data).credit.workings[0].riskWeight,125);
 });
+
+test('MSME rated, qualifying retail, other unrated and system-wide threshold cases use the prescribed weights',()=>{
+ const input=aprilDemo();
+ const facility=input.facilities[0];
+ Object.assign(facility,{classification:'DOMESTIC_MSME',msmeTreatment:'GENERAL_FUNDED_TERM',
+  msmeEvidence:'Synthetic MSME and exposure classification',msmePolicyEvidence:'Synthetic no supervisory adjustment'});
+ assert.equal(calculateApril(input).credit.workings[0].riskWeight,100);
+ Object.assign(facility,{drawn:1,ratingStatus:'UNRATED',ratingHistory:'NEVER_RATED',historyEvidence:'History',
+  ratingSubstitution:'NONE_APPLICABLE',systemExposure:500,systemEvidence:'Banking-system report',
+  msmeGroupTurnover:500,msmeTurnoverEvidence:'Audited group financials',beneficiaryId:'MSME-0'});
+ input.creditControls.drawn-=99;
+ input.leverageControls.loanAssets-=99;
+ input.leverageControls.grossAccountingAssets-=99;
+ const {asOf,scope}=input;
+ input.retailUniverse=Array.from({length:500},(_,i)=>({id:i===0?facility.id:'MSME-'+i,beneficiaryId:'MSME-'+i,
+  asOf,scope,orientation:'SMALL_BUSINESS',product:'QUALIFYING',performing:'YES',exposureBasis:'NON_REDRAW_TERM',
+  outstanding:1,evidence:'Synthetic MSME register'}));
+ input.retailControls={asOf,scope,candidateCount:500,grossExposure:500,evidence:'Independent gross control',
+  standardWeightEvidence:'Synthetic regulatory retail policy'};
+ input.facilities=readUpload('facilities',csvTemplate('facilities',input));
+ assert.equal(calculateApril(input).credit.workings[0].riskWeight,75);
+ input.retailUniverse[1].beneficiaryId='MSME-0';
+ assert.equal(calculateApril(input).credit.workings[0].riskWeight,85);
+ input.facilities[0].systemExposure=500.01;
+ assert.equal(calculateApril(input).credit.workings[0].riskWeight,150);
+ delete input.facilities[0].systemEvidence;
+ const missing=calculateApril(input);
+ assert.equal(missing.credit.creditRwa,null);
+ assert.ok(missing.credit.questions.some(q=>q.field==='systemExposure'));
+});
