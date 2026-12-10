@@ -132,13 +132,13 @@ export function otherPropertyWeight(row,ask,counterpartyWeight,retail){
   clause:'16(7)(iv)(e), (g), Table 16',propertyWorking:{...propertyWorking,counterparty}};
 }
 
-export function mixedPropertyWeight(row,ask,counterpartyWeight){
+export function mixedPropertyWeight(row,ask,counterpartyWeight,ccf=0){
  const items=row.propertyItems;
  if(!Array.isArray(items)||items.length!==2||new Set(items.map(x=>x.finishedPropertyType)).size!==2||
     !items.every(x=>['RESIDENTIAL','COMMERCIAL'].includes(x.finishedPropertyType)&&present(x.propertyId))||
     new Set(items.map(x=>x.propertyId)).size!==2||!present(row.mixedPropertyEvidence)||
-    Number(row.undrawn)!==0||row.guaranteeId||row.collateralId||row.financialCollateralId)
-  return ask('mixedProperty','Supply two uniquely identified finished properties, allocation evidence and a funded-only exposure without additional protection.');
+    !amount(row.undrawn)||!amount(ccf)||ccf>100||row.guaranteeId||row.collateralId||row.financialCollateralId)
+  return ask('mixedProperty','Supply two uniquely identified finished properties, allocation evidence and an evidenced exposure without additional protection.');
  const values=items.map(x=>{
   const v=[x.originationValue,x.currentRealisableValue,...(x.propertyPurpose==='PURCHASE'?[x.purchasePrice]:[])];
   return v.every(y=>amount(y)&&Number(y)>0)?Math.min(...v.map(Number)):NaN;
@@ -147,14 +147,14 @@ export function mixedPropertyWeight(row,ask,counterpartyWeight){
  if(!Number.isFinite(total)||total<=0)return ask('mixedPropertyValue','Reconcile positive prudent property values.');
  const parts=[];
  for(let i=0;i<items.length;i++){
-  const item=items[i],share=values[i]/total,drawn=Number(row.drawn)*share;
+  const item=items[i],share=values[i]/total,drawn=Number(row.drawn)*share,undrawn=Number(row.undrawn)*share,ead=drawn+undrawn*ccf/100;
   const mapped=finishedPropertyWeight({...row,propertyId:item.propertyId,finishedPropertyType:item.finishedPropertyType,
    propertyPurpose:item.propertyPurpose,qualifyingProperty:item.qualifyingProperty,propertyEvidence:item.propertyEvidence,
    originationValue:item.originationValue,currentRealisableValue:item.currentRealisableValue,purchasePrice:item.purchasePrice,
    periodicDebtService:item.periodicDebtService,propertyCashFlows:item.propertyCashFlows,repaymentEvidence:item.repaymentEvidence,
-   drawn},ask,counterpartyWeight);
+   drawn:drawn+undrawn,undrawn:0},ask,counterpartyWeight);
   if(!mapped)return undefined;
-  parts.push({propertyId:item.propertyId,share,drawn,propertyValue:values[i],...mapped,rwa:drawn*mapped.riskWeight/100});
+  parts.push({propertyId:item.propertyId,share,drawn,undrawn,ead,ccf,propertyValue:values[i],...mapped,rwa:ead*mapped.riskWeight/100});
  }
  return {riskWeight:parts.reduce((sum,p)=>sum+p.share*p.riskWeight,0),clause:'16(7)(ii), Tables 12–15',mixedPropertyWorking:{total,parts}};
 }

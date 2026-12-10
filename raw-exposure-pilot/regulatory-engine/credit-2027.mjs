@@ -182,17 +182,17 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
     continue;
    }
   }
-  let mapped=row.classification==='MIXED_PROPERTY'?mixedPropertyWeight(row,question,weight):row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight,retail):row.classification==='FINISHED_PROPERTY'?finishedPropertyWeight(row,question,weight):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
-   ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
-  if(msme&&mapped) mapped=row.ratingStatus==='UNRATED'?msmeRetailWeight(row,retail,question,mapped):
-   {...mapped,clause:"15(1)(iii), "+mapped.clause};
-  if (!mapped) continue;
   const transitional=asOf<'2030-04-01';
   const factors={ORDINARY_UP_TO_ONE_YEAR:transitional?30:40,ORDINARY_OVER_ONE_YEAR:40,
    UNCONDITIONALLY_CANCELLABLE:transitional?5:10,CC_OD_LARGE_WORKING_CAPITAL:20};
   const ccf=Number(row.undrawn)>0?factors[row.commitmentType]:0;
   const convertedUndrawn=Number(row.undrawn)*ccf/100;
   const ead=Number(row.drawn)+convertedUndrawn;
+  let mapped=row.classification==='MIXED_PROPERTY'?mixedPropertyWeight(row,question,weight,ccf):row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight,retail):row.classification==='FINISHED_PROPERTY'?finishedPropertyWeight(row,question,weight):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
+   ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
+  if(msme&&mapped) mapped=row.ratingStatus==='UNRATED'?msmeRetailWeight(row,retail,question,mapped):
+   {...mapped,clause:"15(1)(iii), "+mapped.clause};
+  if (!mapped) continue;
   let cashValue=0;
   let cashEvidence=null;
   if (present(row.collateralId)) {
