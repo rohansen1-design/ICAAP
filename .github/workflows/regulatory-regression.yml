@@ -1,0 +1,25 @@
+name: Regulatory and stress regression
+on:
+  push:
+    branches: ['upgrade/april-bank-exposures']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run regulatory and stress regression suites
+        shell: bash
+        run: |
+          set -o pipefail
+          find raw-exposure-pilot source/tests -name '*.test.mjs' -print0 | xargs -0 node --test | tee regression-results.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regression-results
+          path: regression-results.txt
