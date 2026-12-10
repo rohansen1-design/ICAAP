@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
-import {calculateApril,inputs,single} from './april-2027.mjs';
+import {calculateApril,calculateAprilModules,inputs,single} from './april-2027.mjs';
 
-const version='april-2027-review.1';
+const version='april-2027-review.2';
+const legacyVersion='april-2027-review.1';
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const newAprilReview=()=>({revision:0,status:'Draft',draft:null,drafts:[],submissions:[],audit:[]});
 const reject=(status,message)=>{throw Object.assign(Error(message),{status});};
@@ -23,8 +24,9 @@ function validate(data) {
 export function replayApril(submission) {
  if(!submission||submission.hash!==digest(submission.payload))reject(409,'Snapshot integrity check failed.');
  const {data,result,engineVersion}=submission.payload;
- if(engineVersion!==version)reject(409,'Use the engine version recorded with this snapshot.');
- if(digest(calculateApril(data))!==digest(result))reject(409,'Recalculated outputs differ from the snapshot.');
+ if(engineVersion!==version&&engineVersion!==legacyVersion)reject(409,'Use the engine version recorded with this snapshot.');
+ const recalculate=engineVersion===legacyVersion?calculateAprilModules:calculateApril;
+ if(digest(recalculate(data))!==digest(result))reject(409,'Recalculated outputs differ from the snapshot.');
  return result;
 }
 
@@ -49,7 +51,7 @@ export function updateApril(review,action,actor,body) {
   if(!open(review)||!review.draft)reject(409,'Save a draft before submitting.');
   if(!comment)reject(422,'Enter a submission note.');
   const result=calculateApril(review.draft);
-  if(result.credit.creditRwa===null||result.fx.result===null)reject(422,'Resolve the credit and FX questions before submitting.');
+  if(result.bridge.coveredSubtotal===null)reject(422,'Resolve the credit and FX questions before submitting.');
   const payload={engineVersion:version,data:review.draft,result,maker:actor.email,submittedAt:now};
   submission={payload,hash:digest(payload)};
   review.submissions.push(submission);

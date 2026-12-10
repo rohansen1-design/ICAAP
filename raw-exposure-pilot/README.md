@@ -265,3 +265,5 @@ Run the local server and choose **Open the April 2027 credit and FX workbench** 
 ### April 2027 review
 
 Activate named Maker and Approver accounts through the pilot access page, then return to the April workbench. The Maker saves the inputs and submits the saved revision with a note. The Approver can load, reproduce, return or approve the frozen snapshot. Approved evidence downloads include calculations, saved revisions and named audit events. The existing local pilot data file now holds a separate April review record. Back up the pilot data directory for retention. This workflow approves credit and FX module outputs only.
+
+The April 2027 workbench shows the FX RWA conversion and a covered credit-plus-FX subtotal. It withholds total Pillar 1 RWA until the remaining treatments are implemented and calculated. April review schema 2 freezes the reconciliation with the snapshot. Existing schema 1 snapshots replay using their original calculation output layout.

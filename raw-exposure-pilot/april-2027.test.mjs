@@ -1,6 +1,8 @@
+import {createHash} from 'node:crypto';
+import {replayApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aprilDemo,calculateApril,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {aprilDemo,calculateApril,calculateAprilModules,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -27,4 +29,26 @@ test('rejects malformed rows and malformed or duplicate headers',()=>{
  assert.throws(()=>readUpload('benchmarks','currency,currency,rate,date,evidence\nUSD,USD,80,2027-04-01,x'));
  assert.throws(()=>readUpload('benchmarks','currency,unit,rate,date,evidence\nUSD,USD,80'));
  assert.throws(()=>readUpload('benchmarks','currency,unit,rate,date,evidence\nUSD,USD,80,2027-04-01,"unterminated'));
+});
+
+test('reconciles FX capital to market RWA and withholds complete Pillar 1 RWA',()=>{
+ const input=aprilDemo();
+ let run=calculateApril(input);
+ assert.equal(run.bridge.rows[1].rwa,9);
+ assert.equal(run.bridge.coveredSubtotal,650.24);
+ assert.equal(run.bridge.totalRwa,null);
+ delete input.facilities[1].ratingHistory;
+ run=calculateApril(input);
+ assert.equal(run.bridge.rows[1].rwa,9);
+ assert.equal(run.bridge.coveredSubtotal,null);
+ assert.equal(run.bridge.totalRwa,null);
+});
+
+test('replays an existing review v1 snapshot using its original output format',()=>{
+ const data=aprilDemo();
+ const result=calculateAprilModules(data);
+ const payload={engineVersion:'april-2027-review.1',data,result,maker:'maker@example.test',
+  submittedAt:'2026-12-10T10:00:00.000Z'};
+ const hash=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+ assert.deepEqual(replayApril({payload,hash}),result);
 });

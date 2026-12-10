@@ -21,10 +21,26 @@ export function aprilDemo() {
   benchmarks:[{currency:'USD',rate:80,unit:'USD',date:credit.asOf,evidence:'Synthetic benchmark'}],options:[]};
 }
 
-export function calculateApril(data) {
+export function calculateAprilModules(data) {
  const credit=calculateCredit2027({...data,controls:data.creditControls});
  const fx=calculateFx2027({...data,controls:data.fxControls});
  return {credit,fx};
+}
+
+export function calculateApril(data) {
+ const {credit,fx}=calculateAprilModules(data);
+ const fxCharge=fx.result?.capitalCharge??null;
+ const fxRwa=fxCharge===null?null:fxCharge*12.5;
+ const rows=[
+  {id:'credit',label:'Covered credit RWA',rwa:credit.creditRwa,rule:credit.rule.source},
+  {id:'fx',label:'FX market RWA',rwa:Number.isFinite(fxRwa)?fxRwa:null,
+   capitalCharge:fxCharge,multiplier:12.5,clause:'39–40',rule:fx.rule.source}
+ ];
+ const available=rows.every(row=>row.rwa!==null);
+ const subtotal=available?rows.reduce((sum,row)=>sum+row.rwa,0):null;
+ return {credit,fx,bridge:{rows,coveredSubtotal:Number.isFinite(subtotal)?subtotal:null,totalRwa:null,
+  pending:['Remaining credit and CRM treatments','Counterparty credit risk','CVA','Interest-rate market risk',
+   'Equity market risk','Operational risk']}};
 }
 
 export function csvTemplate(group,data) {

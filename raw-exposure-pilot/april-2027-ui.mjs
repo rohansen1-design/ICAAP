@@ -42,6 +42,18 @@ function render() {
   details.append(caption,pre);
   get('results').append(heading,details);
  }
+ const title=document.createElement('h3');
+ title.textContent='RWA reconciliation';
+ const bridge=document.createElement('ul');
+ for(const row of [...result.bridge.rows,{label:'Covered subtotal',rwa:result.bridge.coveredSubtotal}]){
+  const line=document.createElement('li');
+  const value=row.rwa===null?'Withheld':'₹'+row.rwa.toLocaleString('en-IN',{maximumFractionDigits:6})+' crore';
+  line.textContent=row.label+' · '+value+(row.multiplier?' · FX charge × '+row.multiplier:'');
+  bridge.append(line);
+ }
+ const pending=document.createElement('p');
+ pending.textContent='Total regulatory RWA: withheld. Remaining coverage: '+result.bridge.pending.join(', ')+'.';
+ get('results').append(title,bridge,pending);
 }
 
 function load(next,message) {
