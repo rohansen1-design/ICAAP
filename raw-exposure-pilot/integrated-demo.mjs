@@ -234,3 +234,13 @@ export function restructuredNpaCase(){
   approval:'Synthetic approved proportional allocation, 5% doubtful mix, 30% and 100% provisions on migrations, opening provisions maintained on residual balances and existing NPAs'};
  return d;
 }
+
+export function collateralShockCase(){
+ const d=npaCollateralCase();
+ d.facilities.find(x=>x.id==='HOME-01').propertyValue='1.12';
+ d.collateralShockControls={severities:'BASELINE,MEDIUM,SEVERE',
+  scopeEvidence:'Synthetic reconciled residential mortgage and special physical collateral register',
+  approval:'Synthetic approval for point-in-time credit RWA sensitivity and verified residential NPA eligibility after revaluation',
+  cashTreatment:'NOMINAL_INR',npaMortgageTreatment:'HOLD_ELIGIBILITY'};
+ return d;
+}

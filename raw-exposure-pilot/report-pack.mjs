@@ -1,9 +1,10 @@
+import {calculateCollateralShock} from './regulatory-engine/collateral-shock.mjs';
 import {calculateNpaShock} from './regulatory-engine/npa-shock.mjs';
 import {calculateIrrbb} from './irrbb.mjs';
 import {buildCoverage} from './coverage-register.mjs';
 import {runIntegrated} from './integrated.mjs';
 
-export const reportVersion='2.0-pilot.20';
+export const reportVersion='2.0-pilot.21';
 export const prompts={
  entity:'Legal entity, assessment scope and business profile',
  conclusion:'Management conclusion, capital target rationale and material uncertainties',
@@ -24,6 +25,7 @@ export function reportPack(input,narrative){
  const f=r.working.forwards, i=r.working.irs;
  const eligibleCapital=r.working.eligibleCapital;
  const npaShock=calculateNpaShock(input,r);
+ const collateralShock=calculateCollateralShock(input,r);
  const line=(id,label,value,source)=>mapped(id,label,value,source);
  const cash=i.cashAsset??0;
  const df18=(id,label,value,source)=>line('DF-18 '+id,label,l?value:null,source);
@@ -98,10 +100,10 @@ export function reportPack(input,narrative){
   ['Aggregation and diversification','aggregation'],['Testing and adoption of the ICAAP','validation'],
   ['Use of the ICAAP within a bank','use']
  ].map(([title,key])=>({title,key,text:key?narrative[key]??'':''}));
- const calculationReady=r.readiness.disclosure&&(!irrbb.active||irrbb.ready)&&(!eligibleCapital.active||eligibleCapital.ready)&&(!npaShock.active||npaShock.ready);
- return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,irrbb,eligibleCapital,npaShock,
+ const calculationReady=r.readiness.disclosure&&(!irrbb.active||irrbb.ready)&&(!eligibleCapital.active||eligibleCapital.ready)&&(!npaShock.active||npaShock.ready)&&(!collateralShock.active||collateralShock.ready);
+ return {version:reportVersion,asOf:input.asOf,rulebook:r.details.rulebook,sections,lines,irrbb,eligibleCapital,npaShock,collateralShock,
   coverage:buildCoverage(sections,lines,calculationReady,r.details.rulebook),
-  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions,...npaShock.questions],
+  missing:Object.keys(prompts).filter(k=>!has(narrative[k])),questions:[...r.questions,...irrbb.questions,...npaShock.questions,...collateralShock.questions],
   calculationReady,regulatoryStatus:'Draft − regulatory coverage and Board approval pending',
   metrics:{tier1:c?.tier1??c?.cet1??null,totalCapital:c?.totalCapital??c?.cet1??null,cet1:c?.cet1??null,rwa:c?.totalRwa??null,capitalRatio:c?.ratio??null,leverageRatio:l?.ratio??null},
   projections:r.stress.map(p=>({year:p.year,capitalStack:p.capitalStack,baseRwa:p.baseRwa??p.rwa,stressRwa:p.rwa,baseCapital:p.baseCapital,stressCapital:p.stressedCapital,baseRatio:p.baseRatio,stressRatio:p.stressedRatio})),

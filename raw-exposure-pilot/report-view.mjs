@@ -44,9 +44,17 @@ export function reportBody(pack){
     (x.groups.length?table(['Segment','Gross denominator','Opening net NPA','Target net NPA','Stressed net NPA'],x.groups.map(g=>[g.key,g.gross,g.netNpa,g.target,g.result])):'')+
     table(['Existing NPA','Opening provision','Stressed provision','Net NPA','Stressed RWA'],x.existing.map(y=>[y.id,y.openingProvision,y.provision,y.netNpa,y.rwa]))+
     table(['Performing facility','Migration','Substandard','Doubtful','Standard provision','Migrated provision','Migrated RWA'],x.migrated.map(y=>[y.id,y.grossMigration,y.substandard,y.grossDoubtful,y.standardProvision,y.npaProvision,y.npaRwa]))+'</details>').join(''):'<p>Selected NPA shocks withheld pending evidence.</p>'):'';
+ const depletion=pack.collateralShock;
+ const collateral=depletion.active?'<h4>Annex IV Shock 5 · collateral value depletion</h4>'+
+ (depletion.ready?'<p>'+escape(depletion.method)+'</p>'+table(['Severity','Value decline %','Credit RWA change','Total RWA','CET1','Total capital ratio %'],
+  depletion.scenarios.map(x=>[x.key,x.decline,x.creditRwaChange,x.totalRwa,x.cet1,x.capitalRatio]))+
+  depletion.scenarios.map(x=>'<details><summary>'+escape(x.key)+' collateral workings</summary>'+
+    table(['Facility','Opening value','Stressed value','Stressed special eligible value','Opening LTV %','Stressed LTV %','Opening RW %','Stressed RW %','Opening RWA','Stressed RWA','Treatment'],
+     x.working.map(y=>[y.id,y.openingValue,y.stressedValue,y.stressedEligibleValue,y.openingLtv,y.stressedLtv,y.openingRw,y.stressedRw,y.openingRwa,y.stressedRwa,y.treatment]))+'</details>').join(''):
+  '<p>Shock 5 withheld pending evidence or stressed treatment.</p>'):'';
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
-  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa];
+  ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa+collateral];
  return '<h2>Section D ICAAP</h2><p>'+escape(pack.asOf)+' · '+escape(pack.rulebook)+'</p><p><strong>'+escape(pack.regulatoryStatus)+'</strong></p>'+
  pack.sections.map((x,i)=>'<h3>'+(i+1)+'. '+escape(x.title)+'</h3><p>'+escape(x.text||(x.key?'Maker input required.':''))+'</p>'+(extras[i]??'')).join('')+
  '<h2>Annex III disclosure mapping</h2><p>Amounts are in ₹ crore unless a measure specifies percentages or local currency. Calculated rows are scoped to the pilot.</p>'+

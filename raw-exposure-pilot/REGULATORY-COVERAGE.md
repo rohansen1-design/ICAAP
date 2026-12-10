@@ -68,3 +68,6 @@ The targeted tests under Annex IV ¶63(3)–(4) increase net NPA ratios by 3 or 
 
 ## Pilot 20 Annex IV Shock 4
 Paragraph 63(5) is implemented for scoped funded restructured standard assets. Results reconcile gross slippage to an independent opening control, then apply the approved migration and provisioning assumptions in a separate scenario. Other shocks, including Shock 5 collateral depletion, remain open.
+
+## Pilot 21 Annex IV Shock 5
+Paragraph 63(6) is implemented as a scoped physical collateral value sensitivity. The existing loan RWA engine re-evaluates affected mortgages and NPA treatments with stressed values. Provisioning, cash valuations and non-credit effects are fixed under the approved assumptions. Unsupported post-shock loan bands are withheld. The full collateral universe and subsequent Annex IV shocks are outside current scope.
