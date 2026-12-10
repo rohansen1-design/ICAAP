@@ -36,12 +36,13 @@ export function reportBody(pack){
   ['CET1',e.cet1],['CET1 deductions',e.deducted],['AT1',e.at1],['Tier 1',e.tier1],['Recognised Tier 2 debt',e.tier2Debt],['General provision cap',e.provisionCap],['Recognised provisions',e.provisions],['Tier 2',e.tier2],['Total capital',e.total],['Total capital ratio (%)',e.conservation.ratios.total],['CET1 available for buffer',e.conservation.freeCet1],['CCB requirement',e.conservation.bufferRequirement],['CCB shortfall',e.conservation.bufferShortfall]
  ])+table(['Source ID','Class','Gross','Eligible DTL','Recognised amount or deduction','Rule','Evidence'],e.working.map(x=>[x.id,x.kind,x.gross,x.dtl,x.recognised,x.reference,x.evidence])):'<p>Expanded capital assessment withheld. Resolve the source and controls questions.</p>'):'';
  const shock=pack.npaShock;
- const npa=shock.active?'<h4>Annex IV Shock 1 · increase in NPAs</h4>'+
+ const npa=shock.active?'<h4>Annex IV NPA shocks</h4>'+
  (shock.ready?'<p>'+escape(shock.method)+'</p>'+table(['Severity','Net NPA target','Stressed net NPA','Gross migration','Additional provisions','RWA','CET1','Total capital ratio (%)'],
   shock.scenarios.map(x=>[x.key,x.target,x.netNpa,x.required,x.additionalProvision,x.rwa,x.cet1,x.totalRatio]))+
   shock.scenarios.map(x=>'<details><summary>'+escape(x.key)+' facility workings</summary>'+
+    (x.groups.length?table(['Segment','Gross denominator','Opening net NPA','Target net NPA','Stressed net NPA'],x.groups.map(g=>[g.key,g.gross,g.netNpa,g.target,g.result])):'')+
     table(['Existing NPA','Opening provision','Stressed provision','Net NPA','Stressed RWA'],x.existing.map(y=>[y.id,y.openingProvision,y.provision,y.netNpa,y.rwa]))+
-    table(['Performing facility','Migration','Substandard','Doubtful','Standard provision','Migrated provision','Migrated RWA'],x.migrated.map(y=>[y.id,y.grossMigration,y.substandard,y.grossDoubtful,y.standardProvision,y.npaProvision,y.npaRwa]))+'</details>').join(''):'<p>Shock 1 withheld pending evidence.</p>'):'';
+    table(['Performing facility','Migration','Substandard','Doubtful','Standard provision','Migrated provision','Migrated RWA'],x.migrated.map(y=>[y.id,y.grossMigration,y.substandard,y.grossDoubtful,y.standardProvision,y.npaProvision,y.npaRwa]))+'</details>').join(''):'<p>Selected NPA shocks withheld pending evidence.</p>'):'';
  const extras=[metrics,'',projection+runoff,table(['Metric','Value'],[
   ['Minimum capital at pilot 9% (₹ crore)',pack.metrics.rwa===null?null:pack.metrics.rwa*.09],
   ['Residual credit sensitivity (₹ crore)',pack.workings.details.addOn]])+eligible,assumptions+irrbb+npa];

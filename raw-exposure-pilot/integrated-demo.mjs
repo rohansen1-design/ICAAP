@@ -186,3 +186,37 @@ export function npaShockCase(){
   approval:'Synthetic approved one-year loss and migration assumptions',controlEvidence:'Synthetic independent finance reconciliation'};
  return d;
 }
+
+export function targetedNpaCase(){
+ const d=npaShockCase();
+ const groups=[
+  ['IND-A','AGRICULTURE',150],['IND-B','POWER',140],['IND-C','REAL_ESTATE',130],
+  ['IND-D','TELECOM',120],['IND-E','ROADS',100],['IND-F','ROADS',100]
+ ];
+ const old=d.facilities.slice();
+ for(const [industry,sector,gross] of groups){
+  const id='POOL-'+industry;
+  d.facilities.push({id,borrower:'Synthetic '+industry,class:'CORPORATE',status:'PERFORMING',currency:'INR',
+   drawn:String(gross),undrawn:'0',commitment:'none',ratingStatus:'RATED',rating:'BBB',ratingEvidence:'Synthetic loan and external rating evidence'});
+  d.npaShockPositions.push({facilityId:id,classification:'STANDARD',standardProvision:String(.004*gross),migrationCapacity:String(gross),evidence:'Synthetic eligible migration pool evidence'});
+ }
+ const grossAdded=groups.reduce((a,x)=>a+x[2],0);
+ d.controls.drawn=String(Number(d.controls.drawn)+grossAdded);
+ d.balance.glAssets=String(Number(d.balance.glAssets)+grossAdded);
+ d.npaShockControls.standardProvisions=String(Number(d.npaShockControls.standardProvisions)+grossAdded*.004);
+ d.npaShockControls.severities='NONE';
+ d.plan.defaultRate='4';
+ d.npaSegmentMap=[
+  ...old.map(f=>({facilityId:f.id,industry:f.id==='NPA-LAND'?'IND-A':'OUT_OF_SCOPE',
+   sector:f.id==='NPA-LAND'?'AGRICULTURE':'OTHER',evidence:'Synthetic industry scope and sector classification evidence'})),
+  ...groups.map(([industry,sector])=>({facilityId:'POOL-'+industry,industry,sector,evidence:'Synthetic gross funded industry and sector mapping'}))
+ ];
+ const evidence='Synthetic independent opening segment ledger';
+ d.npaSegmentControls=[
+  ...groups.map(([key,,gross])=>({dimension:'INDUSTRY',key,gross:String(gross+(key==='IND-A'?20:0)),netNpa:key==='IND-A'?'17':'0',evidence})),
+  ...[['AGRICULTURE',170,17],['POWER',140,0],['REAL_ESTATE',130,0],['TELECOM',120,0],['ROADS',200,0]].map(([key,gross,netNpa])=>({dimension:'SECTOR',key,gross:String(gross),netNpa:String(netNpa),evidence}))
+ ];
+ d.npaTargetControls={tests:'INDUSTRY,SECTOR',severities:'BASELINE,MEDIUM',tieSelection:'IND-E',tieReason:'Synthetic committee priority: IND-E included after identical funded balances.',
+  approval:'Synthetic scope: rank on gross funded balances. Increase opening net NPA ratio by 3 or 5 percentage points on the fixed gross funded denominator. Preserve opening provisions, use approved 30% substandard and 100% doubtful assumptions on migrations. Run the shocks separately.'};
+ return d;
+}

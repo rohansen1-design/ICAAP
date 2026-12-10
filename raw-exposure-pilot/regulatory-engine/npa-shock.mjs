@@ -1,3 +1,4 @@
+import {planTargetedNpa} from './npa-targets.mjs';
 import {evaluateNpa,npaGroups} from './npa.mjs';
 import {anniversary,tier2Recognition} from './eligible-capital.mjs';
 import {capitalConservation} from '../capital-buffer.mjs';
@@ -15,14 +16,14 @@ const near=(a,b)=>Math.abs(a-b)<1e-7;
 
 export function calculateNpaShock(input,r){
  const c=input.npaShockControls, rows=input.npaShockPositions??[];
- if(!c&&!rows.length)return {active:false,ready:false,questions:[],scenarios:[]};
+ if(!c&&!rows.length&&!input.npaTargetControls&&!input.npaSegmentMap?.length&&!input.npaSegmentControls?.length)return {active:false,ready:false,questions:[],scenarios:[]};
  const questions=[];
  const ask=(section,row,field,message)=>questions.push({section,row,field,message,effect:'Annex IV NPA shock'});
  const control=(field,message)=>ask('npaShockControls',null,field,message);
  const withheld=()=>({active:true,ready:false,questions,scenarios:[]});
  const eligible=r.working.eligibleCapital;
  if(!c||!r.readiness.capital||!eligible?.ready){control('approval','Complete the eligible capital and exposure calculations and supply the Annex IV controls.');return withheld();}
- const keys=String(c.severities??'').split(',').map(x=>x.trim().toUpperCase());
+ const keys=c.severities==='NONE'?[]:String(c.severities??'').split(',').map(x=>x.trim().toUpperCase());
  const doubtful=n(c.doubtfulPct)/100;
  if(keys.some(k=>!Object.hasOwn(levels,k))||new Set(keys).size!==keys.length)control('severities','Select unique severities from BASELINE, MEDIUM, SEVERE.');
  if(!(doubtful>=0&&doubtful<1)||!has(c.approval))control('approval','Supply the approved migration pool, doubtful share below 100% and sensitivity assumptions.');
@@ -48,10 +49,12 @@ export function calculateNpaShock(input,r){
  }
  if(seen.size!==byId.size)control('controlEvidence','Reconcile every facility to a unique asset-quality input.');
  const openingNpa=sum(existing,x=>x.w.npa.ead),openingStandard=sum(performing,x=>x.opening);
- if(!(openingNpa>0)||!near(openingNpa,n(c.netNpa))||!near(openingStandard,n(c.standardProvisions))||!has(c.controlEvidence))
+ if((keys.length&&!(openingNpa>0))||!near(openingNpa,n(c.netNpa))||!near(openingStandard,n(c.standardProvisions))||!has(c.controlEvidence))
   control('controlEvidence','Supply independent controls for opening net NPAs before collateral and total standard provisions.');
+ const targeted=planTargetedNpa(input,[...performing,...existing],ask);
+ if(!keys.length&&!targeted.active)control('severities','Select a severity for Shock 1 or configure Shock 2 or 3.');
  if(questions.length)return withheld();
- const stressed=existing.map(({w,gross,floor})=>({...w.inputs,specificProvision:Math.max(w.npa.specific,gross*floor-w.npa.writeOff)}));
+ const stressed=(keys.length?existing:[]).map(({w,gross,floor})=>({...w.inputs,specificProvision:Math.max(w.npa.specific,gross*floor-w.npa.writeOff)}));
  const groups=npaGroups(stressed);
  const existingWork=stressed.map((f,i)=>{
   const g=groups.get(f.borrower),w=existing[i].w;
@@ -62,31 +65,55 @@ export function calculateNpaShock(input,r){
  const maturityDate=anniversary(input.asOf,1);
  const tier2Debt=sum(input.capitalInstruments.filter(x=>x.kind==='TIER2_DEBT'),x=>n(x.gross)*tier2Recognition(maturityDate,x.maturityDate));
  const grossGeneral=sum(eligible.working.filter(x=>x.kind==='GENERAL_PROVISION'),x=>x.gross);
- const scenarios=keys.map(key=>{
-  const target=openingNpa*(1+levels[key]),required=(target-retainedNpa)/(.7*(1-doubtful));
-  if(!(required>=0&&required<=capacity)){
-   control('approval',key+' requires '+required.toFixed(4)+' crore migration against an approved pool of '+capacity+' crore.');
-   return null;
-  }
+ const openingWork=existing.map(({w})=>({id:w.id,openingProvision:w.npa.specific,provision:w.npa.specific,netNpa:w.npa.ead,openingRwa:w.after,rwa:w.after}));
+ const plans=[...keys.map(key=>({key,target:openingNpa*(1+levels[key]),dimension:null})),...targeted.plans];
+ const scenarios=plans.map(plan=>{
+  const {key,dimension}=plan;
+  const allocation=new Map(), groupTargets=[];
+  const existingRows=dimension?openingWork:existingWork;
+  const allocate=(targetNet,openingNet,pool,positions,group)=>{
+   const need=(targetNet-openingNet)/(.7*(1-doubtful));
+   if(!(need>=0&&need<=pool+1e-9)){
+    if(dimension)ask('npaTargetControls',null,'approval',key+' · '+group+' requires '+need.toFixed(4)+' crore migration against '+pool+' crore capacity.');
+    else control('approval',key+' requires '+need.toFixed(4)+' crore migration against an approved pool of '+pool+' crore.');
+    return;
+   }
+   for(const x of positions)if(x.cap>0)allocation.set(x.w.id,pool?Math.min(need,pool)*x.cap/pool:0);
+  };
+  if(dimension){
+   for(const g of plan.groups){
+    const target=g.netNpa+plan.increase*g.gross;
+    allocate(target,g.netNpa,g.capacity,g.positions,g.key);
+    groupTargets.push({...g,target});
+   }
+  }else allocate(plan.target,retainedNpa,capacity,performing,'portfolio');
+  const required=sum([...allocation.values()],x=>x);
+  const target=dimension?openingNpa+sum(groupTargets,g=>g.target-g.netNpa):plan.target;
   const migrated=performing.map(({w,gross,cap,opening})=>{
-   const grossMigration=capacity?required*cap/capacity:0,remaining=gross-grossMigration;
+   const grossMigration=allocation.get(w.id)??0,remaining=gross-grossMigration;
    const grossDoubtful=grossMigration*doubtful,substandard=grossMigration-grossDoubtful;
    const npaProvision=.3*substandard+grossDoubtful,netNpa=.7*substandard;
-   const standardProvision=Math.max(.01*remaining,gross?opening*remaining/gross:0);
+   const standardProvision=Math.max(dimension?0:.01*remaining,gross?opening*remaining/gross:0);
    const remainingRwa=grossMigration>0?remaining*w.rw/100:w.after;
    const npaRwa=netNpa*(2*npaProvision>=grossMigration?.5:1);
    return {id:w.id,grossMigration,substandard,grossDoubtful,npaProvision,netNpa,standardProvision,openingProvision:opening,remainingRwa,npaRwa,openingRwa:w.after};
   });
-  const netNpa=retainedNpa+sum(migrated,x=>x.netNpa);
-  const additionalProvision=sum(existingWork,x=>x.provision-x.openingProvision)+sum(migrated,x=>x.standardProvision+x.npaProvision-x.openingProvision);
-  const rwaDelta=sum(existingWork,x=>x.rwa-x.openingRwa)+sum(migrated,x=>x.remainingRwa+x.npaRwa-x.openingRwa);
+  const migrationById=new Map(migrated.map(x=>[x.id,x]));
+  const groups=groupTargets.map(({positions,...g})=>{
+   const result=g.netNpa+sum(positions,p=>migrationById.get(p.w.id)?.netNpa??0);
+   if(!near(g.target,result))ask('npaTargetControls',null,'approval',key+' failed reconciliation for '+g.key+'.');
+   return {...g,result};
+  });
+  const netNpa=sum(existingRows,x=>x.netNpa)+sum(migrated,x=>x.netNpa);
+  const additionalProvision=sum(existingRows,x=>x.provision-x.openingProvision)+sum(migrated,x=>x.standardProvision+x.npaProvision-x.openingProvision);
+  const rwaDelta=sum(existingRows,x=>x.rwa-x.openingRwa)+sum(migrated,x=>x.remainingRwa+x.npaRwa-x.openingRwa);
   const creditRwa=eligible.creditRwa+rwaDelta,rwa=eligible.totalRwa+rwaDelta,cet1=eligible.cet1-additionalProvision;
   const tier2=tier2Debt+Math.min(grossGeneral,.0125*creditRwa);
   const conservation=capitalConservation(rwa,cet1,eligible.at1,tier2);
   if(!near(target,netNpa))control('approval',key+' failed the net NPA target reconciliation.');
   if(eligible.at1>0&&conservation.ratios.cet1<=6.125)control('approval',key+' requires an instrument-level AT1 loss-absorption assessment.');
-  return {key,target,netNpa,required,additionalProvision,rwaDelta,rwa,cet1,tier2,tier2Debt,totalRatio:conservation.ratios.total,existing:existingWork,migrated};
+  return {key,target,netNpa,required,additionalProvision,rwaDelta,rwa,cet1,tier2,tier2Debt,totalRatio:conservation.ratios.total,existing:existingRows,migrated,dimension,groups};
  });
- return questions.length?withheld():{active:true,ready:true,questions,scenarios,
-  method:'Annex IV ¶63(2). One-year pre-tax sensitivity with no management offsets. Treasury RWA is fixed and eligible Tier 2 debt runs off contractually.'};
+ return questions.length?withheld():{active:true,ready:true,questions,scenarios,segmentControls:targeted.groups,
+  method:'Annex IV ¶63(2)–(4). One-year pre-tax sensitivity with no management offsets. Treasury RWA is fixed and eligible Tier 2 debt runs off contractually.'};
 }

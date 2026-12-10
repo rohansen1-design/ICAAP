@@ -62,3 +62,6 @@ The supplied October edition ¶63–65 and ¶68 are mapped for domestic funded u
 
 ## Pilot 17 NPA collateral
 The October edition's ¶63–67 and ¶160–162 now support eligible own-bank cash and the limited full-coverage physical collateral route. Gross coverage, facility-level threshold, borrower provision band, valuation ageing, title and audited valuation cap are traceable. Leverage uses the net carrying amount before collateral. Multiple or combined assets and additional financial collateral require separate implementation.
+
+## Pilot 19 Annex IV Shock 2 and Shock 3
+The targeted tests under Annex IV ¶63(3)–(4) increase net NPA ratios by 3 or 5 percentage points in the selected segments. The pilot ranks industries by approved opening gross funded exposure, requires a fifth-place tie decision, uses independently controlled opening segment ratios, and solves each target separately. Pilot migration applies approved assumptions and reuses the capital bridge. Each scenario is standalone.
