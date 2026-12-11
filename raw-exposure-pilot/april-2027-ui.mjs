@@ -1,3 +1,4 @@
+import {demoRelease,exposureStress} from './demo-release.mjs';
 import {aprilDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,calculateApril,leverageDisclosureCsv,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
 
 const labels={retailUniverse:'Retail portfolio exposure inventory',retailControls:'Retail portfolio controls',financialCollateral:'Financial collateral and haircut evidence',ratingRegister:'External ratings and ECRA evidence',guarantees:'Facility guarantees and legal evidence',disclosureControls:'Leverage disclosure controls',leverageControls:'Leverage accounting and scope controls',leverageMargins:'Leverage margin treatment',capitalInstruments:'Capital instruments and reserves',capitalAdjustments:'Capital deductions',capitalControls:'Independent capital controls',irDerivativeTerms:'Trading-book derivative legs and evidence',irMarketPositions:'Government bond positions',irMarketControls:'Interest-rate trading book controls',equityPositions:'Trading-book equities',equityControls:'Equity reconciliation controls',cvaControls:'CVA method and perimeter',cvaCounterparties:'CVA issuer and sector evidence',cvaMaturity:'CVA maturity evidence',ccrTrades:'Open OTC trades',ccrSets:'Netting, valuation and margin evidence',ccrControls:'CCR controls',finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
@@ -75,6 +76,7 @@ function render() {
  const pending=document.createElement('p');
  pending.textContent='Total regulatory RWA: withheld. Remaining coverage: '+result.bridge.pending.join(', ')+'.';
  get('results').append(title,bridge,pending);
+ renderStressDemo();
 }
 
 function load(next,message) {
@@ -226,3 +228,32 @@ async function refreshReview() {
  renderReview();
 }
 refreshReview().catch(error=>status(error.message));
+
+function renderStressDemo(){
+ const panel=document.createElement('section');
+ const heading=document.createElement('h3');heading.textContent='ICAAP scenario demonstration';panel.append(heading);
+ const note=document.createElement('p');note.textContent='Covered perimeter only. Illustrative assumptions, not a statutory return. Liquidity, default migration and IRRBB are not included in this panel.';panel.append(note);
+ const base=demoRelease(data,[]);
+ if(!base.ready){panel.append('Resolve baseline inputs before running stress.');get('results').append(panel);return;}
+ const fields=[['equityDeclinePct','Equity decline (%)',40],['bondYieldShockBps','Bond yield shock (bps)',100],['fxShockPct','FX shock (%)',10],['cashCollateralDeclinePct','Cash protection withdrawal (%)',20],['incrementalProvisionLoss','Incremental provision (INR crore)',5],['operationalLoss','Operational loss (INR crore)',2]];
+ const controls={};
+ for(const [key,label,value] of fields){
+  const wrapper=document.createElement('label');wrapper.textContent=label+' ';
+  const input=document.createElement('input');input.type='number';input.step='any';input.value=value;controls[key]=input;wrapper.append(input);panel.append(wrapper,document.createElement('br'));
+ }
+ const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
+ const run=document.createElement('button');run.textContent='Run multifactor stress';
+ const exportButton=document.createElement('button');exportButton.textContent='Download scenario workings';exportButton.disabled=true;
+ run.onclick=()=>{
+  exportButton.disabled=true;
+  try{
+   const scenario={id:'CUSTOM',...Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]))};
+   const r=exposureStress(data,scenario);
+   if(!r.ready){output.textContent='Scenario withheld: review source controls and coverage.';return;}
+   const fmt=x=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:2});
+   output.textContent=['Measure | Baseline | Stressed',...['rwa','cet1','totalCapital','crar'].map(k=>k+' | '+fmt(r.baseline[k])+' | '+fmt(r.stressed[k])),...r.rows.map(x=>x.label+' | '+fmt(x.baseline)+' | '+fmt(x.stressed)),'Capital loss: '+fmt(r.loss),'Headroom at 9%: '+fmt(r.stressed.headroomAt9),r.method].join('\n');
+   exportButton.disabled=false;exportButton.onclick=()=>download('ICAAP_scenario_workings.json',JSON.stringify({scenario,result:r},null,2),'application/json');
+  }catch(e){output.textContent=e.message;}
+ };
+ panel.append(run,exportButton,output);get('results').append(panel);
+}
