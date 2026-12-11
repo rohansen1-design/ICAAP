@@ -44,12 +44,17 @@ export function calculateLeverage(data,{capital,credit,ccr}){
   if(!(data.ccrSets??[]).some(set=>set.id===row.setId))
    ask('leverageMargin','Link the margin treatment to a unique source netting set.',row.setId);
  }
- const derivatives=[];
+ const derivatives=[],nettingPreviews=[];
  const reconciledTradeIds=new Set();
  for(const set of ccr.workings){
   const decisions=leverageMargins.filter(row=>row.setId===set.setId);
   const [decision]=decisions;
   if(decision?.treatment==='NETTING_OR_VM_RELIEF_CLAIMED'){
+   const source=(data.ccrSets??[]).find(x=>x.id===set.setId);
+   if(decisions.length===1&&decision.asOf===asOf&&present(decision.evidence)&&decision.nettingReview==='ELIGIBLE_CONFIRMED'&&decision.vmReview==='NO_VM_RELIEF'&&source?.nettingStatus==='ENFORCEABLE'&&source.marginMode==='UNMARGINED'&&Number.isFinite(set.value)&&Number.isFinite(set.current?.addOn)&&set.current.addOn>=0){
+    const replacementCost=Math.max(0,set.value),pfe=set.current.addOn;
+    nettingPreviews.push({setId:set.setId,replacementCost,pfe,multiplier:1,alpha:1.4,exposure:1.4*(replacementCost+pfe),previewOnly:true});
+   }
    ask('leverageMargin','Leverage-specific netting or cash VM relief requires separate regulatory eligibility and calculation review; no relief is granted by this release.',set.setId);continue;
   }
   if(decisions.length!==1||decision.asOf!==asOf||decision.treatment!=='NO_VM_OFFSET'||
@@ -76,7 +81,7 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  const quarterEnd=/(03-31|06-30|09-30|12-31)$/.test(asOf??'');
  const ready=!questions.length;
  const ratio=ready?100*capital.tier1/exposure:null;
- return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,quarterEnd,
+ return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,nettingPreviews,quarterEnd,
   result:ready?{onBalance,obs,derivative,sft:0,exposure,tier1:capital.tier1,
    indicativeRatioPct:ratio,quarterEndRatioPct:quarterEnd?ratio:null}:null};
 }
