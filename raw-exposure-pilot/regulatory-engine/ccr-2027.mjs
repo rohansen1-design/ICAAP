@@ -1,7 +1,7 @@
 import {reportingRegime} from './rule-applicability.mjs';
 
 export const ccrFields={
- ccrTrades:'id setId product asOf start maturity notional mtm valuationEvidence termsEvidence',
+ ccrTrades:'id setId product asOf start maturity notional mtm valuationEvidence termsEvidence supervisoryDelta hedgingCurrency currencyPair',
  ccrSets:'id borrowerId riskFacilityId riskEvidence nettingStatus nettingEvidence marginMode marginDate marginEvidence variationMargin netIndependentCollateral threshold minimumTransfer estimatedMpor standardFloorEvidence zeroIncurredCvaEvidence',
  ccrControls:'asOf scope tradeCount netMtm methodEvidence reconciliationEvidence'
 };
@@ -43,8 +43,7 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
    ask('nettingStatus','Explicitly classify the legal netting status.',s.id);
   if(trades.length>1&&s.nettingStatus!=='ENFORCEABLE')
    ask('nettingStatus','Confirm legally enforceable close-out netting before combining trades.',s.id);
-  if(new Set(trades.map(t=>t.product)).size!==trades.length)
-   ask('hedgingSets','This release supports at most one vanilla trade per asset class in each netting set.',s.id);
+  const multi=product=>trades.filter(t=>t.product===product).length>1;
   if(!text(s.zeroIncurredCvaEvidence))
    ask('incurredCva','Supply evidence confirming zero incurred CVA for this supported case.',s.id);
   const proxy=credit.workings.find(t=>t.id===s.riskFacilityId&&t.borrowerId===s.borrowerId);
@@ -79,6 +78,10 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
    const unmarginedMf=Math.sqrt(Math.min(1,Math.max(end,10/250)));
    const mpor=margined?Math.max(10,Number(s.estimatedMpor)):null;
    const mf=margined?1.5*Math.sqrt(mpor/250):unmarginedMf;
+   if(multi(t.product)&&(!number(t.supervisoryDelta)||![1,-1].includes(Number(t.supervisoryDelta))||
+      (ir?!/^[A-Z]{3}$/.test(t.hedgingCurrency??''):!(/^[A-Z]{3}\/[A-Z]{3}$/.test(t.currencyPair??'')&&t.currencyPair.split('/')[0]<t.currencyPair.split('/')[1])))){
+    ask('hedgingSets','For multiple trades supply signed supervisory delta and canonical currency or currency pair, supported by trade terms.',t.id);continue;
+   }
    lines.push({...t,startYears:start,endYears:end,duration,adjustedNotional,factor,mpor,mf,unmarginedMf,
     addon:adjustedNotional*factor*mf,unmarginedAddon:adjustedNotional*factor*unmarginedMf});
   }
@@ -91,8 +94,23 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
    const multiplier=addOn===0?1:.05+.95*Math.exp(Math.min(0,net/(1.9*addOn)));
    return {replacement,addOn,multiplier,pfe:multiplier*addOn,ead:1.4*(replacement+multiplier*addOn)};
   };
-  const current=exposure(rc,lines.reduce((sum,t)=>sum+t.addon,0),value-collateral);
-  const cap=exposure(Math.max(0,value-nica),lines.reduce((sum,t)=>sum+t.unmarginedAddon,0),value-nica);
+  const aggregate=key=>{
+   let total=0;const irSets=new Map(),fxSets=new Map();
+   for(const t of lines){
+    if(!multi(t.product)){total+=t[key];continue;}
+    const signed=Number(t.supervisoryDelta)*t[key];
+    if(t.product==='FX_FORWARD')fxSets.set(t.currencyPair,(fxSets.get(t.currencyPair)??0)+signed);
+    else{
+     const buckets=irSets.get(t.hedgingCurrency)??[0,0,0];
+     buckets[t.endYears<=1?0:t.endYears<=5?1:2]+=signed;irSets.set(t.hedgingCurrency,buckets);
+    }
+   }
+   for(const x of fxSets.values())total+=Math.abs(x);
+   for(const [a,b,c] of irSets.values())total+=Math.sqrt(Math.max(0,a*a+b*b+c*c+1.4*a*b+1.4*b*c+.6*a*c));
+   return total;
+  };
+  const current=exposure(rc,aggregate('addon'),value-collateral);
+  const cap=exposure(Math.max(0,value-nica),aggregate('unmarginedAddon'),value-nica);
   const ead=margined?Math.min(current.ead,cap.ead):current.ead;
   const rwa=ead*proxy.riskWeight/100;
   if(![current.ead,cap.ead,ead,rwa].every(x=>Number.isFinite(x)&&x>=0)){ask('ccrCalculation','Resolve the numeric range of the set inputs.',s.id);continue;}
