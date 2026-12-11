@@ -476,3 +476,12 @@ export function readUpload(group,source) {
  if(a===null||b===null||base.questions.length||rerun.questions.length)throw Error('Debt residual market risk rerun unresolved');
  return {baseMarketRwa:a*1.3*12.5,recomputedMarketRwa:b*1.3*12.5,incrementalMarketRwa:(b-a)*1.3*12.5,previewOnly:true};
  }
+
+export function previewCombinedHoldingMarketRerun(data,working,holdings,{equityPositions=[],debtPositions=[]}={}){
+ const expected=working.filter(w=>w.residual>0&&holdings.find(h=>h.id===w.holdingId)?.book==='HFT');
+ const positions=[...equityPositions,...debtPositions];
+ if(positions.length!==expected.length||new Set(positions.map(p=>p.holdingId)).size!==positions.length||new Set(positions.map(p=>p.id)).size!==positions.length||positions.some(p=>!expected.some(w=>w.holdingId===p.holdingId)))throw Error('Trading holding allocation must be complete and disjoint');
+ const equity=previewHoldingEquityRerun(data,expected.filter(w=>equityPositions.some(p=>p.holdingId===w.holdingId)),holdings,equityPositions);
+ const debt=previewHoldingDebtRerun(data,expected.filter(w=>debtPositions.some(p=>p.holdingId===w.holdingId)),holdings,debtPositions);
+ return {equity,debt,baseMarketRwa:equity.baseMarketRwa+debt.baseMarketRwa,recomputedMarketRwa:equity.recomputedMarketRwa+debt.recomputedMarketRwa,incrementalMarketRwa:equity.incrementalMarketRwa+debt.incrementalMarketRwa,previewOnly:true};
+}
