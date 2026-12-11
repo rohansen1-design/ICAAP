@@ -80,6 +80,10 @@ jobs:
             await page.getByRole('button',{name:'Run multifactor stress'}).click();
             await page.getByText('Stressed CRAR',{exact:true}).waitFor();
             await page.getByText('Capital projections',{exact:true}).waitFor();
+            await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
+              name:'statutory-controls.json',mimeType:'application/json',buffer:Buffer.from('{"inventory":{}}')
+            });
+            await page.getByText(/Bank-wide dated perimeter and independent inventory controls are missing/).waitFor();
             if(errors.length)throw Error(errors.join('; '));
           } finally {await browser.close();}
           JS

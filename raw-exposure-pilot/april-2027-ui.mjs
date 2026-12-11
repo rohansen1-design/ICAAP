@@ -122,6 +122,27 @@ for(const [group,label] of Object.entries(labels)) {
  panel.append(upload,template);
  get('files').append(panel);
 }
+const statutoryUpload=document.createElement('label');
+statutoryUpload.textContent='Independent statutory controls (JSON) ';
+const statutoryFile=document.createElement('input');
+statutoryFile.type='file';
+statutoryFile.accept='.json,application/json';
+statutoryUpload.append(statutoryFile);
+get('files').append(statutoryUpload);
+statutoryFile.onchange=async()=>{
+ const file=statutoryFile.files[0],active=data;
+ if(!file)return;
+ try{
+  const controls=JSON.parse(await file.text());
+  if(!controls||Array.isArray(controls)||typeof controls!=='object')throw Error('Supply a statutory controls object.');
+  if(active!==data)return;
+  data.statutoryControls=controls;
+  actions.push({at:new Date().toISOString(),action:'Uploaded statutory controls',file:file.name});
+  render();
+  status('Statutory controls loaded.');
+ }catch(error){status('Statutory controls upload failed. '+error.message);}
+};
+
 for(const [id,field] of [['date','asOf'],['scope','scope']]) {
  get(id).onchange=()=>{
   data[field]=get(id).value;

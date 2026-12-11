@@ -1,3 +1,5 @@
+import {aprilRuleVerification,reconcileAprilInventory,reconcileAprilOverlays,reconcileAprilProvisionBasis} from './regulatory-engine/april-release-controls.mjs';
+import {assessCapitalOverlays} from './regulatory-engine/capital-overlays.mjs';
 import {adcFields,finishedPropertyFields,otherPropertyFields} from './regulatory-engine/real-estate-2027.mjs';
 import {specialisedFields} from './regulatory-engine/specialised-lending-2027.mjs';
 import {retailFields} from './regulatory-engine/retail-2027.mjs';
@@ -458,6 +460,24 @@ export function calculateApril(data) {
    result.capital.questions.push({field:'holdingsEvidence',question:error.message});
   }
  }
+ if(data.statutoryControls){
+  const inventory=reconcileAprilInventory(data,data.statutoryControls.inventory);
+  const overlays=reconcileAprilOverlays(data,inventory);
+  const provisionBasis=reconcileAprilProvisionBasis(data,result,inventory);
+  result.bridge.statutoryControls={inventory,overlays,provisionBasis,ruleVerification:aprilRuleVerification};
+  if(Number(data.capitalControls?.generalProvisions)>0&&provisionBasis.ready&&
+     !(data.capitalHoldings??[]).some(h=>Number(h.carryingValue)>0)&&
+     !(data.capitalAdjustments??[]).some(w=>w.kind==='TIMING_DTA'&&Number(w.gross)>0)){
+   const capital=assessEligibleCapital(data,{totalRwa:null,creditRwa:provisionBasis.rwa,numeratorOnly:true,aprilProvisionBasis:provisionBasis});
+   result.capital={...capital,rule:result.capital.rule,
+    questions:capital.questions.map(item=>({...item,row:data[item.section]?.[item.row]?.id??item.row,question:item.message})),
+    capitalRatio:null,leverageRatio:null};
+   result.leverage=calculateLeverage(data,result);
+   result.leverageDisclosure=leverageDisclosure(data,result.leverage);
+  }
+  if(overlays.ready&&inventory.ready&&result.capital.ready&&result.bridge.coveredSubtotal>0)
+   result.bridge.statutoryControls.coveredHeadroom=assessCapitalOverlays({...result.capital,rwa:result.bridge.coveredSubtotal},overlays);
+ }
  result.bridge.releaseAssessment=assessAprilRelease(result,{legacy:data[legacyAprilReleaseAssessment]});
  return result;
 }
@@ -493,8 +513,14 @@ export function assessAprilRelease(result,{legacy=false}={}){
  if(result.bridge.pending.length)issues.push(...result.bridge.pending);
  if(!legacy){
   if(!Number.isFinite(sum)||sum<=0)issues.push('A positive reconciled statutory denominator is required.');
-  issues.push('Bank-wide exposure inventory and independent completeness controls are outside the supported portfolio scope.');
-  issues.push('Statutory rule versions and applicable institution overlays are not fully verified for release.');
+  const controls=result.bridge.statutoryControls;
+  if(controls){
+   issues.push(...controls.inventory.issues,...controls.overlays.issues,...controls.provisionBasis.issues,...controls.ruleVerification.issues);
+   if(!result.leverage.result)issues.push('Leverage exposure or qualifying Tier 1 reconciliation is unresolved.');
+  }else{
+   issues.push('Bank-wide exposure inventory and independent completeness controls are outside the supported portfolio scope.');
+   issues.push('Statutory rule versions and applicable institution overlays are not fully verified for release.');
+  }
  }
  const statutoryReady=!legacy&&issues.length===0;
  const statutoryRwa=statutoryReady?sum:null;

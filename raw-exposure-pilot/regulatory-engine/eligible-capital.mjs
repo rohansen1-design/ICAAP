@@ -63,7 +63,7 @@ function validateDtaOffsets(adjustments,control){
  if(taxRows.some(r=>Number(r.gross)>0&&!covered.has(r.id)))throw Error('Reconcile every positive DTA with exactly one tax authority pool, including zero-offset pools.');
 }
 
-export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=false}){
+export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=false,aprilProvisionBasis=null}){
  const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalHoldings:holdings=[],capitalResidualAllocations=[],capitalHoldingRiskWeights=[],capitalHoldingMarketPositions,capitalControls:c={}}=input;
  const active=input.capitalEngineScope==='SOLO_CAPITAL'||input.capitalControls!==undefined||instruments.length>0||adjustments.length>0;
  if(!active)return {active:false,ready:false,questions:[],working:[]};
@@ -74,7 +74,7 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  if(numeratorOnly){
   if(reportingRegime(asOf).id!=='APRIL_2027'||c.asOf!==asOf)control('asOf','Provide same-date April 2027 capital controls.');
   if(input.scope!=='SOLO')control('scopeEvidence','The supported capital numerator requires the domestic solo perimeter.');
-  if(money(c.generalProvisions)&&n(c.generalProvisions)>0)
+  if(money(c.generalProvisions)&&n(c.generalProvisions)>0&&!aprilProvisionBasis?.ready)
    control('generalProvisions','Recognition requires the final eligible credit RWA cap basis. The numerator is withheld for a nonzero claim.');
  }else if(asOf!=='2026-10-07'||c.asOf!==asOf)control('asOf','Use same-date controls for the 7 October 2026 rule pack.');
  if(c.scope!=='DOMESTIC_SOLO'||!has(c.scopeEvidence))control('scopeEvidence','Confirm domestic solo scope and document that no unsupported instruments, deductions or prudential adjustments are omitted.');
@@ -151,8 +151,8 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  const deducted=assets.reduce((a,kind)=>a+amount(kind),0);
  let cet1=amount('COMMON_EQUITY')+amount('RESERVES')-deducted;
  let at1=amount('AT1_DEBT');const tier2Debt=amount('TIER2_DEBT');
- const provisionCap=numeratorOnly?null:.0125*creditRwa;
- const provisions=numeratorOnly?0:Math.min(amount('GENERAL_PROVISION'),provisionCap);
+ const provisionCap=numeratorOnly?aprilProvisionBasis?.cap??null:.0125*creditRwa;
+ const provisions=provisionCap===null?0:Math.min(amount('GENERAL_PROVISION'),provisionCap);
  let tier2=tier2Debt+provisions,holdingAssessment=null;
  const timingDta=working.filter(w=>w.kind==='TIMING_DTA'&&w.gross>0);
  if(numeratorOnly&&c.holdingActivation==='COVERED_BANKING_HOLDINGS'&&(timingDta.length||holdingWorking.some(h=>h.carryingValue>0))){

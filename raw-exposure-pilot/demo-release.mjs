@@ -291,6 +291,7 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   });
  };
  if(scenario.capitalPlan!==undefined){
+  if(run.capital.provisions>0)throw Error('Project eligible general provisions against independently reconciled annual credit RWA before releasing this forecast.');
   const p=scenario.capitalPlan;
   if(!p||!Array.isArray(p.years)||p.years.length<1||p.years.length>5||typeof p.evidence!=='string'||!p.evidence.trim())throw Error('Supply an evidenced one-to-five-year capital plan.');
   for(const [i,y] of p.years.entries()){

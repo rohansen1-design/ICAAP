@@ -699,3 +699,51 @@ test('trading holding preview reruns market RWA without a manually allocated res
  assert.equal(rejected.indicativeRwa,null);
  assert.equal(rejected.coveredRatios,null);
 });
+
+test('independent April inventory controls reconcile the provision basis and institution overlays',()=>{
+ const d=aprilDemo();
+ const initial=calculateApril(d);
+ d.capitalControls.generalProvisions=20;
+ d.capitalInstruments.push({id:'GP-1',kind:'GENERAL_PROVISION',gross:20,eligibleTerms:'YES',evidence:'Synthetic eligible general reserve'});
+ const fields={
+  facilities:['drawn','undrawn'],ccrTrades:['notional','mtm'],irMarketPositions:['dirtyValue'],equityPositions:['value'],
+  positions:['quantity'],options:['quantity','marketValueInrCrore'],capitalHoldings:['carryingValue'],capitalInstruments:['gross'],
+  capitalAdjustments:['gross'],capitalHoldingExclusions:['excludedAmount'],
+  finance:['interestIncome','interestExpense','interestAssets','dividendIncome','feeIncome','feeExpense','otherIncome','otherExpense','tradingPnl','bankingPnl']
+ };
+ const {asOf,scope}=d,bankId='SYNTHETIC';
+ const groups=Object.entries(fields).map(([group,keys])=>{
+  const rows=d[group].map(row=>{
+   const id=row.id??row.yearEnd;
+   return {id,sourceId:group+'/'+id,...Object.fromEntries(keys.map(key=>[key,row[key]]))};
+  });
+  return {group,rows,evidence:'Synthetic independent extract',totals:Object.fromEntries(keys.map(key=>[key,rows.reduce((sum,row)=>sum+Number(row[key]),0)]))};
+ });
+ d.statutoryControls={
+  inventory:{asOf,scope,bankId,groups,perimeterEvidence:'Synthetic GL reconciliation',
+   unsupported:['SECURITISATION','CCP_DEFAULT_FUNDS','OTHER_UNMODELLED_EXPOSURES'].map(kind=>({kind,recordCount:0,grossAmount:0,evidence:'Synthetic control'}))},
+  overlays:{asOf,scope,bankId,institutionType:'DOMESTIC_COMMERCIAL_BANK',dsibBucket:2,cccb:.5,
+   designationEvidence:'Synthetic designation',cccbEvidence:'Synthetic determination',supervisoryEvidence:'Synthetic supervisory direction',
+   supervisoryCet1:.3,supervisoryTier1:0,supervisoryTotal:.7},
+  provisionBasis:{creditRwa:initial.credit.creditRwa,ccrRwa:initial.ccr.rwa,ccrTreatment:'EXCLUDED',
+   evidence:'Synthetic credit RWA control',ccrTreatmentEvidence:'Synthetic perimeter interpretation'}
+ };
+ const r=calculateApril(d);
+ assert.equal(r.bridge.statutoryControls.inventory.ready,true);
+ assert.equal(r.bridge.statutoryControls.overlays.dsib,.4);
+ assert.equal(r.bridge.statutoryControls.overlays.minimumLeverage,4);
+ assert.ok(Math.abs(r.bridge.statutoryControls.coveredHeadroom.rows[0].target-9.2)<1e-9);
+ assert.equal(r.capital.ready,true);
+ assert.equal(r.capital.provisions,.0125*initial.credit.creditRwa);
+ assert.equal(r.capital.tier2,initial.capital.tier2+r.capital.provisions);
+ assert.equal(r.bridge.releaseAssessment.statutoryReady,false);
+ d.statutoryControls.provisionBasis.ccrTreatment='INCLUDED';
+ const included=calculateApril(d);
+ assert.equal(included.capital.provisions,.0125*(initial.credit.creditRwa+initial.ccr.rwa));
+ const [a,b]=groups[0].rows;
+ a.drawn=Number(a.drawn)+1;
+ b.drawn=Number(b.drawn)-1;
+ const mismatch=calculateApril(d);
+ assert.equal(mismatch.bridge.statutoryControls.inventory.ready,false);
+ assert.equal(mismatch.capital.ready,false);
+});
