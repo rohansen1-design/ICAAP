@@ -1,7 +1,7 @@
 import {reportingRegime} from './rule-applicability.mjs';
 
 export const ccrFields={
- ccrTrades:'id setId product asOf start maturity notional mtm valuationEvidence termsEvidence supervisoryDelta hedgingCurrency currencyPair receiveCurrency payCurrency fixedSide receiveIndex payIndex',
+ ccrTrades:'id setId product asOf start maturity notional mtm valuationEvidence termsEvidence supervisoryDelta hedgingCurrency currencyPair receiveCurrency payCurrency fixedSide receiveIndex payIndex optionType optionSide underlyingPrice strike optionExpiry optionEvidence',
  ccrSets:'id borrowerId riskFacilityId riskEvidence nettingStatus nettingEvidence marginMode marginDate marginEvidence variationMargin netIndependentCollateral threshold minimumTransfer estimatedMpor standardFloorEvidence zeroIncurredCvaEvidence',
  ccrControls:'asOf scope tradeCount netMtm methodEvidence reconciliationEvidence'
 };
@@ -12,6 +12,18 @@ const number=x=>(typeof x==='number'||text(x))&&Number.isFinite(Number(x));
 const date=x=>/^\d{4}-\d\d-\d\d$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const nonnegative=x=>number(x)&&Number(x)>=0;
 const years=(a,b)=>(Date.parse(b)-Date.parse(a))/86400000/365;
+// Standard normal CDF approximation; maximum absolute error approximately 7.5e-8.
+export function normalCdf(x){
+ const z=Math.abs(x),t=1/(1+.2316419*z);
+ const p=1-Math.exp(-z*z/2)/Math.sqrt(2*Math.PI)*t*(.319381530+t*(-.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));
+ return x<0?1-p:p;
+}
+export function fxOptionDelta(t,asOf){
+ if(!['CALL','PUT'].includes(t.optionType)||!['BUY','SELL'].includes(t.optionSide)||!date(t.optionExpiry)||t.optionExpiry<=asOf||t.optionExpiry>t.maturity||!number(t.underlyingPrice)||Number(t.underlyingPrice)<=0||!number(t.strike)||Number(t.strike)<=0||!text(t.optionEvidence))return null;
+ const time=years(asOf,t.optionExpiry),vol=.15;
+ const d=(Math.log(Number(t.underlyingPrice)/Number(t.strike))+.5*vol*vol*time)/(vol*Math.sqrt(time));
+ return (t.optionSide==='BUY'?1:-1)*(t.optionType==='CALL'?normalCdf(d):-normalCdf(-d));
+}
 const marginValues=['variationMargin','netIndependentCollateral','threshold','minimumTransfer','estimatedMpor'];
 
 export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}},credit) {
