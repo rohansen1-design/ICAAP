@@ -258,25 +258,30 @@ function renderStressDemo(){
  for(const [label,values,grade] of [['Moderate',[40,100,10,20,5,2],'BB'],['Severe',[60,250,20,50,15,5],'B'],['Reset shocks',[0,0,0,0,0,0],'NONE']]){
   const button=document.createElement('button');button.textContent=label;button.onclick=()=>{
    fields.forEach(([key],i)=>controls[key].value=values[i]);rating.value=candidate?grade:'NONE';
-   output.textContent='Parameters changed. Run scenario again.';exportButton.disabled=true;
+   output.textContent='Parameters changed. Run scenario again.';dashboard.replaceChildren();exportButton.disabled=true;
   };panel.append(button);
  }
+ const dashboard=document.createElement('div');dashboard.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0';
  const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
  const run=document.createElement('button');run.textContent='Run multifactor stress';
  const exportButton=document.createElement('button');exportButton.textContent='Download scenario workings';exportButton.disabled=true;
  run.onclick=()=>{
-  exportButton.disabled=true;
+  exportButton.disabled=true;dashboard.replaceChildren();
   try{
    const scenario={id:'CUSTOM',...Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]))};
    if(candidate&&rating.value!=='NONE')scenario.downgrades=[{id:candidate.id,rating:rating.value,odrPct:rating.value==='BB'?2:5}];
    const r=exposureStress(data,scenario);
    if(!r.ready){output.textContent='Scenario withheld: review source controls and coverage.';return;}
    const fmt=x=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:2});
+   for(const [label,value,detail] of [['Baseline CRAR',fmt(r.baseline.crar)+'%','Covered perimeter'],['Stressed CRAR',fmt(r.stressed.crar)+'%',fmt(r.stressed.crar-r.baseline.crar)+' percentage points'],['Capital depletion','₹'+fmt(r.loss)+' cr','Pre-tax net loss'],['Capital headroom','₹'+fmt(r.stressed.headroomAt9)+' cr','Against 9% minimum only']]){
+    const card=document.createElement('div');card.style.cssText='border:1px solid #94a3b8;border-radius:8px;padding:14px';
+    const title=document.createElement('div');title.textContent=label;const metric=document.createElement('strong');metric.style.cssText='display:block;font-size:1.6rem;margin:8px 0';metric.textContent=value;const caption=document.createElement('small');caption.textContent=detail;card.append(title,metric,caption);dashboard.append(card);
+   }
    output.textContent=['Measure | Baseline | Stressed',...['rwa','cet1','totalCapital','crar'].map(k=>k+' | '+fmt(r.baseline[k])+' | '+fmt(r.stressed[k])),...r.rows.map(x=>x.label+' | '+fmt(x.baseline)+' | '+fmt(x.stressed)),'Capital loss: '+fmt(r.loss),'Headroom at 9%: '+fmt(r.stressed.headroomAt9),r.method].join('\n');
    exportButton.disabled=false;exportButton.onclick=()=>download('ICAAP_scenario_workings.json',JSON.stringify({scenario,result:r},null,2),'application/json');
   }catch(e){output.textContent=e.message;}
  };
- panel.append(run,exportButton,output);get('results').append(panel);
+ panel.append(run,exportButton,dashboard,output);get('results').append(panel);
 }
 
 function renderLiquidityDemo(){
