@@ -16,7 +16,10 @@ import {calculateCredit2027} from './regulatory-engine/credit-2027.mjs';
 import {calculateFx2027} from './regulatory-engine/fx-2027.mjs';
 import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 
+import {reconcileExcludedHoldings} from './regulatory-engine/capital-deduction-waterfall.mjs';
+
 export const inputs = {
+ capitalHoldingExclusions:'holdingId sourceId instrumentId book excludedAmount rwaInventoryExcluded evidence',
  ...retailFields,
  financialCollateral:financialCrmFields,
  ratingRegister:ratingRegisterFields,
@@ -354,6 +357,13 @@ export function calculateApril(data) {
  if(approved){
   result.bridge.holdingCapitalBridge={...approved,coveredRwa:result.bridge.coveredSubtotal,ready:false,reason:'Independent source exposure exclusion and leverage denominator reconciliation required'};
   result.bridge.pending=[...result.bridge.pending,'Financial institution holding exposure exclusion and leverage reconciliation'];
+  try{
+   const exclusions=(data.capitalHoldingExclusions??[]).map(e=>({...e,excludedAmount:e.excludedAmount===''?NaN:Number(e.excludedAmount)}));
+   const checked=reconcileExcludedHoldings(result.capital.holdingAssessment.reconciliation.working,result.capital.holdingWorking,exclusions);
+   const inventory=[...(data.facilities??[]),...(data.equityPositions??[]),...(data.irMarketPositions??[]),...(data.ccrTrades??[])];
+   if(inventory.some(row=>exclusions.some(e=>row.id===e.sourceId||row.instrumentId===e.instrumentId||row.instrument===e.instrumentId)))throw Error('Deducted holding still present in covered RWA inventory');
+   result.bridge.holdingCapitalBridge.exclusionCheck={...checked,coveredInventoryChecked:true};
+  }catch(e){result.bridge.holdingCapitalBridge.exclusionError=e.message;}
  }
  return result;
 }
