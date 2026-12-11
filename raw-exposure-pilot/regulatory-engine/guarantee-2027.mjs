@@ -30,7 +30,7 @@ export function applyGuarantees(data,credit,useSplitCrm=false){
    ask(facility.id,'crmAllocation','Reconcile the separate collateral and guarantee amounts to the gross funded exposure.');
    continue;
   }
-  if(!['CORPORATE','NBFC'].includes(facility.classification)||present(facility.collateralId)||Number(facility.undrawn)!==0){
+  if(facility.status!=='PERFORMING'||!['CORPORATE','NBFC'].includes(facility.classification)||present(facility.collateralId)||(!split&&present(facility.financialCollateralId))||Number(facility.undrawn)!==0){
    ask(facility.id,'guaranteeScope','This treatment requires a performing drawn corporate or NBFC facility and a single guarantee without other protection.');
    continue;
   }
@@ -45,7 +45,8 @@ export function applyGuarantees(data,credit,useSplitCrm=false){
   const g=allocations.get(row.id);
   if(!g)return row;
   const protectedEad=Number(g.coveredAmount);
-  const unprotectedEad=row.netEad-protectedEad;
+  if(!Number.isFinite(row.netEad)||protectedEad>row.netEad+1e-9){ask(row.id,'guaranteeAmount','Guarantee allocation exceeds residual exposure after recognised collateral.');return {...row,rwa:null};}
+  const unprotectedEad=Math.max(0,row.netEad-protectedEad);
   const guarantorRiskWeight=g.guarantorType==='STATE_GOVT'?20:0;
   const protectedRwa=protectedEad*guarantorRiskWeight/100;
   const unprotectedRwa=unprotectedEad*row.riskWeight/100;
