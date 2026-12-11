@@ -1,7 +1,7 @@
 import {reportingRegime} from './rule-applicability.mjs';
 
 export const irMarketFields={
- irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book specificCategory rating1 rating2 agency1 agency2 ratingEvidence',
+ irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book specificCategory rating1 rating2 agency1 agency2 ratingEvidence guarantorType guaranteeEvidence',
  irDerivativeTerms:'tradeId asOf scope book bookEvidence receiveCurrency payCurrency receiveNominal payNominal receiveFairValue payFairValue receiveYieldPct payYieldPct fixedSide fixedCouponPct paymentsPerYear nextReset receiveNextReset payNextReset valuationEvidence termsEvidence',
  irMarketControls:'asOf scope rowCount grossDirtyValue scopeEvidence reconciliationEvidence'
 };
@@ -76,7 +76,11 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
    continue;
   }
   let specificRate=0;
-  if(row.issuerType==='CORPORATE'){
+  if(row.issuerType==='CORPORATE'&&row.specificCategory==='GOVERNMENT_GUARANTEED'){
+   if(row.side!=='LONG'||!['CENTRAL_GOVT','STATE_GOVT'].includes(row.guarantorType)||!present(row.guaranteeEvidence)){ask('specificRisk','Supply evidenced eligible government guarantee for the entire long debt position.',row.id);continue;}
+   const boundary=months=>{const d=new Date(asOf),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));return d.toISOString().slice(0,10);};
+   specificRate=row.guarantorType==='CENTRAL_GOVT'?0:row.maturity<=boundary(6)?.0025:row.maturity<=boundary(24)?.01:.016;
+  }else if(row.issuerType==='CORPORATE'){
    if(row.side!=='LONG'||!present(row.ratingEvidence)){ask('specificRisk','Supply eligible long corporate debt and rating evidence.',row.id);continue;}
    const ig=x=>/^(AAA|AA|A|BBB)[+-]?$/.test(x??'');
    if(row.specificCategory==='QUALIFYING'&&ig(row.rating1)&&ig(row.rating2)&&present(row.agency1)&&present(row.agency2)&&row.agency1.trim().toUpperCase()!==row.agency2.trim().toUpperCase()){
