@@ -158,18 +158,28 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
 // Covered April scenario for direct banking-book positions within paragraph 28(8).
 export function assessCoveredBankingHoldings(input,holdings,capital){
  const {capitalControls:c,capitalHoldingRiskWeights:weights=[],capitalResidualAllocations=[]}=input;
- if(!has(c.holdingActivationEvidence)||capitalResidualAllocations.length||
-    holdings.some(h=>h.book!=='BANKING'||h.ownershipPct>10||h.eligibility!=='DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION'))
-  throw Error('Confirm direct non-affiliate banking-book holdings and review mandatory CET1 deduction exceptions.');
+ const significantDebt=h=>h.eligibility==='DIRECT_SIGNIFICANT_NON_EQUITY_NO_MANDATORY_CET1_DEDUCTION'&&
+  h.significantEligibility==='INDEPENDENTLY_CONFIRMED'&&h.reciprocal==='NO'&&['AT1','TIER2'].includes(h.tier);
+ if(!has(c.holdingActivationEvidence)||capitalResidualAllocations.length||holdings.some(h=>h.book!=='BANKING'||
+    (!significantDebt(h)&&(h.ownershipPct>10||h.eligibility!=='DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION'))))
+  throw Error('Confirm a supported direct banking-book holding classification and review mandatory CET1 deduction exceptions.');
  if(new Set(holdings.map(h=>h.instrumentId)).size!==holdings.length)throw Error('Duplicate holding instrument.');
- const eligible=holdings.map(h=>({...h,eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED'}));
- const reciprocal=eligible.filter(h=>h.reciprocal==='YES');
- const reciprocalDeductions={CET1:0,AT1:0,TIER2:0};
- for(const h of reciprocal)reciprocalDeductions[h.tier]+=h.carryingValue;
- const adjustedCet1=Math.max(0,applyCorrespondingDeductions(capital,reciprocalDeductions).remaining.CET1);
- const thresholds=calculateHoldingThresholds(eligible,{adjustedCet1,totalCapitalBeforeHoldings:capital.CET1+capital.AT1+capital.TIER2});
+ const significant=holdings.filter(significantDebt);
+ const eligible=holdings.filter(h=>!significantDebt(h)).map(h=>({...h,eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED'}));
  const ordinary=eligible.filter(h=>h.reciprocal==='NO');
- const reconciliation=reconcileHoldingDeductions(eligible,thresholds.decisions);
+ if(significant.length&&ordinary.length)throw Error('Resolve threshold sequencing before combining ordinary and significant holdings.');
+ const reciprocalDeductions={CET1:0,AT1:0,TIER2:0};
+ for(const h of eligible.filter(h=>h.reciprocal==='YES'))reciprocalDeductions[h.tier]+=h.carryingValue;
+ const adjustedCet1=Math.max(0,applyCorrespondingDeductions(capital,reciprocalDeductions).remaining.CET1);
+ const totalCapitalBeforeHoldings=capital.CET1+capital.AT1+capital.TIER2;
+ const thresholds=calculateHoldingThresholds(eligible,{adjustedCet1,totalCapitalBeforeHoldings});
+ if(significant.length){
+  const gross=holdings.reduce((sum,h)=>sum+h.carryingValue,0);
+  if(!Number.isFinite(gross)||gross>thresholds.limit+1e-8)throw Error('Overall investment limit breached; separate treatment required');
+  thresholds.gross=gross;
+  thresholds.decisions.push(...significant.map(h=>({holdingId:h.id,tier:h.tier,amount:h.carryingValue,evidence:h.evidence})));
+ }
+ const reconciliation=reconcileHoldingDeductions(holdings,thresholds.decisions);
  const waterfall=applyCorrespondingDeductions(capital,reconciliation.deductions);
  const riskWeights=ordinary.filter(h=>h.carryingValue>0).map(h=>{
   const matches=weights.filter(w=>w.holdingId===h.id);
@@ -182,7 +192,7 @@ export function assessCoveredBankingHoldings(input,holdings,capital){
  // RBI's C-3 illustration apportions the residual by tier before book allocation.
  // This banking-book path verifies a single risk weight within each supported tier.
 
- const residual=calculateBankingHoldingResiduals(reconciliation.working,eligible,riskWeights.filter(w=>reconciliation.working.some(r=>r.holdingId===w.holdingId&&r.residual>0)));
+ const residual=calculateBankingHoldingResiduals(reconciliation.working,holdings,riskWeights.filter(w=>reconciliation.working.some(r=>r.holdingId===w.holdingId&&r.residual>0)));
  return {preHoldingCapital:capital,thresholds,reconciliation,waterfall,residual};
 }
 

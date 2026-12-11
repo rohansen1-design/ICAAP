@@ -192,3 +192,28 @@ test('above-threshold holdings with equal verified weights preserve the residual
  near(mixed.baseline.tier1,131-.9);
  near(mixed.workings.capital.holdingAssessment.residual.creditRwa,(8*2.5+5*1.5)*12.1/13);
 });
+
+test('significant Tier 2 investment is fully deducted and cascades after annual amortisation',()=>{
+ const data=aprilHoldingDemo();
+ Object.assign(data.capitalHoldings[0],{tier:'TIER2',ownershipPct:12,
+  eligibility:'DIRECT_SIGNIFICANT_NON_EQUITY_NO_MANDATORY_CET1_DEDUCTION',significantEligibility:'INDEPENDENTLY_CONFIRMED'});
+ data.capitalHoldingRiskWeights=[];
+ data.capitalControls.holdingLeverageAssetDeduction=1;
+ data.leverageControls.assetDeduction=5;
+ const base=demoRelease(data,[]);
+ assert.equal(base.ready,true);
+ assert.ok(base.workings.leverage.result);
+ assert.equal(base.workings.capital.tier2,0);
+ assert.equal(base.workings.capital.at1,9);
+ near(base.baseline.rwa,demoRelease(aprilDemo(),[]).baseline.rwa);
+ const r=exposureStress(data,{id:'SIGNIFICANT_DEBT',operationalLoss:5,capitalPlan:{evidence:'Synthetic',
+  years:[{year:1,rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+   at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'}]}});
+ assert.equal(r.ready,true);
+ const {closing}=r.capitalPlan.years[0];
+ assert.equal(closing.holding.waterfall.remaining.TIER2,0);
+ assert.equal(closing.holding.waterfall.remaining.AT1,5);
+ assert.equal(closing.holding.residual.creditRwa,0);
+ data.capitalHoldings[0].tier='CET1';
+ assert.equal(demoRelease(data,[]).ready,false);
+});
