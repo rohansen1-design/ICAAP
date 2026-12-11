@@ -76,6 +76,15 @@ test('combined denominator counts netted derivatives and incremental SFT once',(
  assert.ok(Math.abs(live.result.exposure-1015.4)<1e-8);
  assert.equal(live.derivatives.length,1);
  assert.deepEqual(live.derivatives[0].tradeIds,['T1','T2']);
+ data.ccrSets[0].marginMode='MARGINED';
+ Object.assign(data.leverageMargins[0],{vmReview:'CASH_VM_ELIGIBILITY_CONFIRMED',vmActivation:'INDEPENDENT_REVIEW_APPROVED',vmNonSegregated:'YES',vmDailyExchange:'YES',vmCurrencyEligible:'YES',vmFullSettlement:'YES',vmSingleMna:'YES',vmNotAlreadyInMtm:'YES',receivedCashVm:3,postedCashVm:2,postedVmReceivable:2,vmAccountingEvidence:'Synthetic'});
+ const vm=calculateLeverage(data,deps);
+ assert.deepEqual(vm.questions,[]);
+ assert.equal(vm.result.activeVmAdjustment,2);
+ assert.ok(Math.abs(vm.result.exposure-(998+1.4*(4+6)))<1e-8);
+ data.leverageMargins[0].vmDailyExchange='NO';
+ assert.equal(calculateLeverage(data,deps).result,null);
+ data.leverageMargins[0].vmDailyExchange='YES';
  data.ccrTrades=[...trades,{...trades[0]}];
  assert.equal(calculateLeverage(data,deps).result,null);
 });
