@@ -7,3 +7,13 @@ test('RBI progressive BIC boundaries and official illustration',()=>{
  }
  assert.throws(()=>progressiveBic(-1));
 });
+
+import {lossMultiplierPreview} from './op-risk-2027.mjs';
+test('ILM neutral, low and high loss sensitivity',()=>{
+ const neutral=lossMultiplierPreview(1500,Array(10).fill(100));
+ assert.equal(neutral.ilm,1);assert.equal(neutral.rwa,18750);
+ assert.ok(lossMultiplierPreview(1500,Array(10).fill(0)).ilm<1);
+ assert.ok(lossMultiplierPreview(1500,Array(10).fill(200)).ilm>1);
+ assert.throws(()=>lossMultiplierPreview(1500,[100]));
+ assert.throws(()=>lossMultiplierPreview(1500,Array(10).fill(-1)));
+});
