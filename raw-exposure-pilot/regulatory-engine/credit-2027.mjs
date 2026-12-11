@@ -187,6 +187,13 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   const convertedUndrawn=Number(row.undrawn)*ccf/100;
   const ead=Number(row.drawn)+convertedUndrawn;
   if(row.status!=='PERFORMING'){
+   if(row.classification==='HOUSING'){
+    if(row.npaSecurity!=='QUALIFYING_RESIDENTIAL'||row.propertyDependentRepayment!=='NO'||row.qualifyingPurchase!=='YES'||!present(row.propertyEvidence)||!present(row.npaEvidence)||row.collateralId||row.financialCollateralId||row.guaranteeId||!money(row.specificProvision)||Number(row.specificProvision)>ead||ead<=0||![row.originationValue,row.currentRealisableValue,row.purchasePrice].every(x=>money(x)&&Number(x)>0)){
+     question('npaEvidence','Provide evidenced paragraph 16(2) qualifying residential exposure, non-property-dependent repayment and specific provisions including partial write-offs.');continue;
+    }
+    const provision=Number(row.specificProvision),netEad=ead-provision;
+    workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,clause:'17(2)',riskWeight:100,ccf,convertedUndrawn,ead,netEad,rwa:netEad,specificProvision:provision,coverage:provision/ead,cashValue:0,evidence:{...row}});continue;
+   }
    if(!['CORPORATE','NBFC'].includes(row.classification)||row.collateralId||row.financialCollateralId||row.guaranteeId||own.length||row.npaSecurity!=='FULLY_UNSECURED'||!present(row.npaEvidence)||!money(row.specificProvision)||Number(row.specificProvision)>ead||ead<=0){
     question('npaEvidence','Supply evidenced fully unsecured NPA/Stage 3 corporate or NBFC exposure and specific provisions; secured cases require separate treatment.');continue;
    }
