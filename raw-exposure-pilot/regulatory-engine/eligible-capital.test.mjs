@@ -98,3 +98,17 @@ test('stress with a potential AT1 trigger withholds projected metrics',()=>{
  assert.equal(r.readiness.capital,true);assert.equal(r.readiness.stress,false);
  assert.ok(r.questions.some(q=>q.message.includes('loss absorption')));
 });
+
+import {previewAnnualHoldingCapital} from './eligible-capital.mjs';
+test('annual holding deductions recompute against changing capital and residual RWA',()=>{
+ const holding={id:'H',issuerId:'I',tier:'CET1',ownershipPct:5,reciprocal:'NO',eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED',book:'BANKING',carryingValue:100,evidence:'Synthetic'};
+ const period=(year,cet1,residual)=>({year,evidence:'Synthetic',holdings:[holding],basis:{adjustedCet1:cet1,totalCapitalBeforeHoldings:cet1+400,significantAdjustedCet1:cet1,basisEvidence:'Synthetic'},preHoldingCapital:{CET1:cet1,AT1:200,TIER2:200},baseRwaExcludingHoldings:5000,residualAllocations:[{holdingId:'H',book:'BANKING',exposure:residual,rwa:residual,evidence:'Synthetic'}]});
+ const p=[period(1,800,80),period(2,1000,100)];
+ const r=previewAnnualHoldingCapital(p);
+ assert.equal(r[0].waterfall.remaining.CET1,780);
+ assert.equal(r[1].waterfall.remaining.CET1,1000);
+ assert.equal(r[0].rwa,5080);assert.equal(r[1].rwa,5100);
+ assert.ok(Math.abs(r[0].crar-100*1180/5080)<1e-8);
+ assert.throws(()=>previewAnnualHoldingCapital([p[1]]));
+ assert.throws(()=>previewAnnualHoldingCapital([{...p[0],residualAllocations:[]}]));
+});
