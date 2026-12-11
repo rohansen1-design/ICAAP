@@ -2,9 +2,10 @@ import {reportingRegime} from './rule-applicability.mjs';
 import {capitalConservation} from '../capital-buffer.mjs';
 
 export const capitalFields={
+ capitalHoldings:['id','issuerId','instrumentId','tier','carryingValue','ownershipPct','reciprocal','book','evidence'],
  capitalInstruments:['id','kind','gross','issueDate','maturityDate','paidUp','rupee','perpetual','subordinated','unsecured','noFunding','lossAbsorption','noRedemptionIncentive','discretionaryPayments','eligibleTerms','evidence'],
  capitalAdjustments:['id','kind','gross','dtl','dtlExtinguished','notAlreadyReflected','evidence'],
- capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence']
+ capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence','holdingsGross','holdingsEvidence']
 };
 const treatment={
  COMMON_EQUITY:['commonEquity','¶12'],
@@ -35,7 +36,7 @@ export function tier2Recognition(asOf,maturity){
 }
 
 export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=false}){
- const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalControls:c={}}=input;
+ const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalHoldings:holdings=[],capitalControls:c={}}=input;
  const active=input.capitalEngineScope==='SOLO_CAPITAL'||input.capitalControls!==undefined||instruments.length>0||adjustments.length>0;
  if(!active)return {active:false,ready:false,questions:[],working:[]};
  const questions=[],working=[],ids=new Set();
@@ -53,6 +54,18 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  if(!numeratorOnly&&(!Number.isFinite(totalRwa)||totalRwa<=0||!Number.isFinite(creditRwa)||creditRwa<0||creditRwa>totalRwa||!has(c.creditRwaEvidence)))
   control('creditRwaEvidence','Reconcile total RWA and the applicable standardised credit RWA basis from the integrated engine. Document the provision cap perimeter.');
  if(!has(c.controlEvidence))control('controlEvidence','Supply the independently signed finance GL and instrument register control.');
+ const holdingIds=new Set(),holdingWorking=[];
+ if(holdings.length||c.holdingsGross!==undefined){
+  if(!money(c.holdingsGross)||!has(c.holdingsEvidence))control('holdingsGross','Provide independent financial institution capital holdings GL reconciliation.');
+  for(const [i,h] of holdings.entries()){
+   if(!has(h.id)||holdingIds.has(h.id)||!has(h.issuerId)||!has(h.instrumentId)||!['CET1','AT1','TIER2'].includes(h.tier)||!money(h.carryingValue)||!money(h.ownershipPct)||n(h.ownershipPct)>100||!['YES','NO'].includes(h.reciprocal)||!['HFT','BANKING'].includes(h.book)||!has(h.evidence)){
+    ask('capitalHoldings',i,'evidence','Supply unique holding ID, issuer, instrument, capital tier, carrying amount, ownership, reciprocal status, book and evidence.');continue;
+   }
+   holdingIds.add(h.id);holdingWorking.push({...h,carryingValue:n(h.carryingValue),ownershipPct:n(h.ownershipPct)});
+  }
+  if(!near(holdingWorking.reduce((a,h)=>a+h.carryingValue,0),n(c.holdingsGross)))control('holdingsGross','Reconcile all holding carrying values to independent GL total.');
+  if(holdingWorking.some(h=>h.carryingValue>0))control('holdingsEvidence','Nonzero financial institution capital holdings require verified deduction thresholds and corresponding tier treatment; numerator withheld.');
+ }
  const sums=Object.fromEntries([...Object.values(treatment).map(([k])=>k),'eligibleDtl'].map(k=>[k,0]));
  const assets=['GOODWILL','INTANGIBLE','LOSS_DTA'];
  for(const [section,rows] of [['capitalInstruments',instruments],['capitalAdjustments',adjustments]]){
@@ -97,7 +110,7 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  if(!instruments.some(x=>x.kind==='COMMON_EQUITY'))ask('capitalInstruments',null,'kind','Supply the qualifying issued common equity line.');
  for(const [key,value] of Object.entries(sums))
   if(!money(c[key])||!near(n(c[key]),value))control(key,'Reconcile the independent gross control for '+key+' to the source rows. Enter zero explicitly if absent.');
- if(questions.length)return {active:true,ready:false,questions,working};
+ if(questions.length)return {active:true,ready:false,questions,working,holdingWorking};
  const amount=kind=>working.filter(x=>x.kind===kind).reduce((a,x)=>a+x.recognised,0);
  const deducted=assets.reduce((a,kind)=>a+amount(kind),0);
  const cet1=amount('COMMON_EQUITY')+amount('RESERVES')-deducted;
@@ -105,7 +118,7 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  const provisionCap=numeratorOnly?null:.0125*creditRwa;
  const provisions=numeratorOnly?0:Math.min(amount('GENERAL_PROVISION'),provisionCap);
  const tier2=tier2Debt+provisions,tier1=cet1+at1,total=tier1+tier2;
- return {active:true,ready:true,questions,working,cet1,at1,tier1,tier2Debt,tier2,total,deducted,provisions,provisionCap,
+ return {active:true,ready:true,questions,working,holdingWorking,cet1,at1,tier1,tier2Debt,tier2,total,deducted,provisions,provisionCap,
   totalRwa,creditRwa,conservation:numeratorOnly?null:capitalConservation(totalRwa,cet1,at1,tier2)};
 }
 
