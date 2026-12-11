@@ -163,7 +163,7 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
   const rwa=ead*proxy.riskWeight/100;
   if(![current.ead,cap.ead,ead,rwa].every(x=>Number.isFinite(x)&&x>=0)){ask('ccrCalculation','Resolve the numeric range of the set inputs.',s.id);continue;}
   workings.push({setId:s.id,borrowerId:s.borrowerId,trades:lines,value,collateral,nica,current,cap,ead,
-   riskWeight:proxy.riskWeight,rwa,evidence:s});
+   riskWeight:proxy.riskWeight,counterpartyClassification:proxy.evidence.classification,rwa,evidence:s});
  }
  return {rule,questions,workings,rwa:questions.length?null:workings.reduce((sum,set)=>sum+set.rwa,0)};
 }
