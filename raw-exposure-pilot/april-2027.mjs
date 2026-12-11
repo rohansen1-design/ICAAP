@@ -457,3 +457,22 @@ export function readUpload(group,source) {
  if(base.baseCharge===null||rerun.baseCharge===null||!Number.isFinite(base.baseCharge)||!Number.isFinite(rerun.baseCharge))throw Error('Equity market risk rerun unresolved');
  return {baseMarketRwa:base.baseCharge*3.5*12.5,recomputedMarketRwa:rerun.baseCharge*3.5*12.5,incrementalMarketRwa:(rerun.baseCharge-base.baseCharge)*3.5*12.5,previewOnly:true};
  }
+
+ // Restricted debt residual rerun: preserve the existing currency ladders and specific-risk controls.
+ export function previewHoldingDebtRerun(data,working,holdings,positions){
+ const expected=working.filter(w=>w.residual>0&&holdings.find(h=>h.id===w.holdingId)?.book==='HFT');
+ if(!Array.isArray(positions)||positions.length!==expected.length)throw Error('Incomplete debt residual inventory');
+ const ids=new Set((data.irMarketPositions??[]).map(p=>p.id));
+ for(const w of expected){
+  const h=holdings.find(h=>h.id===w.holdingId),a=positions.filter(p=>p.holdingId===w.holdingId),p=a[0];
+  if(a.length!==1||!p.id||ids.has(p.id)||p.instrument!==h.instrumentId||p.book!=='HFT'||p.side!=='LONG'||!Number.isFinite(Number(p.dirtyValue))||Math.abs(Number(p.dirtyValue)-w.residual)>1e-8||p.residualEligibility!=='INDEPENDENT_REVIEW_APPROVED'||!String(p.residualEvidence??'').trim())throw Error('Unverified debt residual position');
+  ids.add(p.id);
+ }
+ const base=calculateIrMarket(data,true);
+ const all=[...(data.irMarketPositions??[]),...positions];
+ const rerun=calculateIrMarket({...data,irMarketPositions:all,irMarketControls:{...data.irMarketControls,rowCount:all.length,grossDirtyValue:all.reduce((s,p)=>s+Math.abs(Number(p.dirtyValue)),0)}},true);
+ const charge=x=>[x.generalCharge,x.specificCharge].every(Number.isFinite)?x.generalCharge+x.specificCharge:null;
+ const a=charge(base),b=charge(rerun);
+ if(a===null||b===null||base.questions.length||rerun.questions.length)throw Error('Debt residual market risk rerun unresolved');
+ return {baseMarketRwa:a*1.3*12.5,recomputedMarketRwa:b*1.3*12.5,incrementalMarketRwa:(b-a)*1.3*12.5,previewOnly:true};
+ }
