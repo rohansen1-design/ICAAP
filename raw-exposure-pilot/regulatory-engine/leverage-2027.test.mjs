@@ -69,4 +69,13 @@ test('combined denominator counts netted derivatives and incremental SFT once',(
  assert.ok(Math.abs(r.combinedPreview.exposure-1017.4)<1e-8);
  assert.equal(r.combinedPreview.sftAdjustment,2);
  assert.equal(r.combinedPreview.previewOnly,true);
+ delete data.leverageSft;
+ Object.assign(data.leverageMargins[0],{nettingActivation:'INDEPENDENT_REVIEW_APPROVED',activationEvidence:'Synthetic review'});
+ const live=calculateLeverage(data,deps);
+ assert.deepEqual(live.questions,[]);
+ assert.ok(Math.abs(live.result.exposure-1015.4)<1e-8);
+ assert.equal(live.derivatives.length,1);
+ assert.deepEqual(live.derivatives[0].tradeIds,['T1','T2']);
+ data.ccrTrades=[...trades,{...trades[0]}];
+ assert.equal(calculateLeverage(data,deps).result,null);
 });
