@@ -44,6 +44,7 @@ export function calculateLeverage(data,{capital,credit,ccr}){
    ask('leverageMargin','Link the margin treatment to a unique source netting set.',row.setId);
  }
  const derivatives=[];
+ const reconciledTradeIds=new Set();
  for(const set of ccr.workings){
   const decisions=leverageMargins.filter(row=>row.setId===set.setId);
   const [decision]=decisions;
@@ -53,12 +54,16 @@ export function calculateLeverage(data,{capital,credit,ccr}){
    continue;
   }
   for(const trade of set.trades){
+   if(reconciledTradeIds.has(trade.id)||!(data.ccrTrades??[]).some(x=>x.id===trade.id)||!Number.isFinite(Number(trade.mtm))||!Number.isFinite(trade.addon)||trade.addon<0){ask('leverageDerivatives','Reconcile unique derivative trade, signed fair value and nonnegative add-on.',trade.id);continue;}
+   reconciledTradeIds.add(trade.id);
    const replacementCost=Math.max(0,Number(trade.mtm));
-   const pfe=trade.addon;
+   const pfe=trade.addon*Math.abs(trade.supervisoryDelta??1);
+   if(!Number.isFinite(pfe)||pfe<0){ask('leverageDerivatives','Resolve supervisory delta and PFE.',trade.id);continue;}
    derivatives.push({id:trade.id,setId:set.setId,product:trade.product,replacementCost,pfe,
     multiplier:1,alpha:1.4,exposure:1.4*(replacementCost+pfe),evidence:decision.evidence});
   }
  }
+ if(reconciledTradeIds.size!==(data.ccrTrades??[]).length)ask('leverageDerivatives','Reconcile every source derivative exactly once to the leverage workings.');
  const onBalance=Number(c.grossAccountingAssets)-Number(c.derivativeAssets)-Number(c.assetDeduction);
  const obs=commitments.reduce((s,r)=>s+r.exposure,0);
  const derivative=derivatives.reduce((s,r)=>s+r.exposure,0);
