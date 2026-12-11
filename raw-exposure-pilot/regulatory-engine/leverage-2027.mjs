@@ -5,7 +5,7 @@ const amount=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x))&&N
 const near=(a,b)=>Math.abs(a-Number(b))<1e-7;
 export const leverageFields={
  leverageControls:'asOf scope grossAccountingAssets loanAssets otherAssets derivativeAssets assetDeduction evidence noSftEvidence obsScopeEvidence derivativePolicyEvidence',
- leverageMargins:'setId asOf treatment evidence'
+ leverageMargins:'setId asOf treatment evidence nettingReview vmReview'
 };
 
 export function calculateLeverage(data,{capital,credit,ccr}){
@@ -20,7 +20,8 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  if(!capital.ready)ask('leverageCapital','Resolve the eligible Tier 1 numerator and supported asset deductions.');
  if(credit.creditRwa===null)ask('leverageObs','Resolve the linked CBS inventory and commitment terms.');
  if(ccr.rwa===null)ask('leverageDerivatives','Resolve the linked SA-CCR treasury inventory.');
- const loans=(data.facilities??[]).reduce((s,r)=>s+Number(r.drawn),0);
+ const loans=(data.facilities??[]).reduce((s,r)=>s+Number(r.drawn)-Number(r.partialWriteOff||0),0);
+ if((data.facilities??[]).some(r=>Number(r.partialWriteOff||0)>0))ask('leverageAssets','Reconcile accounting carrying amounts and specific provisions separately for written-off facilities before leverage calculation.');
  const grossPositiveMtm=(data.ccrTrades??[]).reduce((s,r)=>s+Math.max(0,Number(r.mtm)),0);
  if(!near(loans,c.loanAssets)||!near(grossPositiveMtm,c.derivativeAssets)||
     !near(Number(c.loanAssets)+Number(c.otherAssets)+Number(c.derivativeAssets),c.grossAccountingAssets)){
@@ -48,6 +49,9 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  for(const set of ccr.workings){
   const decisions=leverageMargins.filter(row=>row.setId===set.setId);
   const [decision]=decisions;
+  if(decision?.treatment==='NETTING_OR_VM_RELIEF_CLAIMED'){
+   ask('leverageMargin','Leverage-specific netting or cash VM relief requires separate regulatory eligibility and calculation review; no relief is granted by this release.',set.setId);continue;
+  }
   if(decisions.length!==1||decision.asOf!==asOf||decision.treatment!=='NO_VM_OFFSET'||
      !present(decision.evidence)||Number(set.evidence.variationMargin??0)<0){
    ask('leverageMargin','Provide dated leverage-specific evidence of unadjusted fair values, no posted margin adjustment and no claimed cash variation margin relief.',set.setId);
