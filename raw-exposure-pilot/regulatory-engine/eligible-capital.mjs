@@ -158,3 +158,18 @@ export function projectEligibleCapital(input,capital,point,openingCet1,loanCredi
  return {asOf,creditRwa,provisionCap,provisions,debt,
   base:scenario(point.baseCapital,point.baseRwa??point.rwa),stress:scenario(point.stressedCapital,point.rwa)};
 }
+
+ // Annual management preview: gross pre-holding capital and residual RWA bases must be independently reconciled.
+ export function previewAnnualHoldingCapital(periods){
+ if(!Array.isArray(periods)||periods.length<1||periods.length>5)throw Error('Supply one to five annual periods');
+ return periods.map((p,i)=>{
+  if(p.year!==i+1||!has(p.evidence)||!Number.isFinite(p.baseRwaExcludingHoldings)||p.baseRwaExcludingHoldings<=0)throw Error('Invalid annual holding projection controls');
+  const thresholds=previewCombinedHoldings(p.holdings,p.basis);
+  const reconciliation=reconcileHoldingDeductions(p.holdings,thresholds.decisions);
+  const waterfall=applyCorrespondingDeductions(p.preHoldingCapital,reconciliation.deductions);
+  const residual=reconcileResidualCoverage(reconciliation.working,p.holdings,p.residualAllocations);
+  const rwa=p.baseRwaExcludingHoldings+residual.creditRwa+residual.marketRwa;
+  if(!Number.isFinite(rwa)||rwa<=0)throw Error('Invalid projected RWA');
+  return {year:p.year,thresholds,reconciliation,waterfall,residual,rwa,cet1Ratio:100*waterfall.remaining.CET1/rwa,tier1Ratio:100*waterfall.tier1/rwa,crar:100*waterfall.total/rwa,previewOnly:true};
+ });
+ }
