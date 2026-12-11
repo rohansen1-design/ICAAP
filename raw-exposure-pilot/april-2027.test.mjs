@@ -807,3 +807,17 @@ test('incurred CVA lowers counterparty default RWA without reducing the BA-CVA e
  data.statutoryControls.incurredCva.rows[0].dvaExcluded='NO';
  assert.equal(calculateApril(data).ccr.rwa,null);
 });
+
+test('statutory evidence template exports identifiers but leaves independent values and decisions blank',async()=>{
+ const {aprilStatutoryControlsTemplate}=await import('./regulatory-engine/april-release-controls.mjs');
+ const data=aprilHoldingDemo();
+ const template=aprilStatutoryControlsTemplate(data);
+ const facilities=template.inventory.groups.find(group=>group.group==='facilities');
+ assert.deepEqual(facilities.rows.map(row=>row.id),data.facilities.map(row=>row.id));
+ assert.ok(facilities.rows.every(row=>row.sourceId===''&&row.drawn===null&&row.undrawn===null));
+ const exclusions=template.inventory.groups.find(group=>group.group==='capitalHoldingExclusions');
+ assert.equal(exclusions.rows[0].id,'HOLD-01');
+ assert.ok(template.releaseEvidence.ccrClasses.every(row=>row.rwa===null));
+ assert.ok(template.releaseEvidence.supervisoryRegister.every(row=>row.rate===null));
+ assert.equal(calculateApril({...data,statutoryControls:template}).bridge.releaseAssessment.statutoryReady,false);
+});

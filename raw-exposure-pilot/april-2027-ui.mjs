@@ -1,3 +1,4 @@
+import {aprilStatutoryControlsTemplate} from './regulatory-engine/april-release-controls.mjs';
 import {calculateIrrbb} from './irrbb.mjs';
 import {irrbbCase,npaShockCase,singleNameShockCase,groupDefaultCase,segmentDefaultCase} from './integrated-demo.mjs';
 import {reportPack} from './report-pack.mjs';
@@ -128,7 +129,10 @@ const statutoryFile=document.createElement('input');
 statutoryFile.type='file';
 statutoryFile.accept='.json,application/json';
 statutoryUpload.append(statutoryFile);
-get('files').append(statutoryUpload);
+const statutoryTemplate=document.createElement('button');
+statutoryTemplate.textContent='Download statutory evidence template';
+statutoryTemplate.onclick=()=>download('ICAAP_April_statutory_controls.json',JSON.stringify(aprilStatutoryControlsTemplate(data),null,2),'application/json');
+get('files').append(statutoryUpload,statutoryTemplate);
 statutoryFile.onchange=async()=>{
  const file=statutoryFile.files[0],active=data;
  if(!file)return;

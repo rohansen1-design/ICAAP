@@ -80,6 +80,9 @@ jobs:
             await page.getByRole('button',{name:'Run multifactor stress'}).click();
             await page.getByText('Stressed CRAR',{exact:true}).waitFor();
             await page.getByText('Capital projections',{exact:true}).waitFor();
+            const statutoryTemplate=page.waitForEvent('download');
+            await page.getByRole('button',{name:'Download statutory evidence template',exact:true}).click();
+            if((await statutoryTemplate).suggestedFilename()!=='ICAAP_April_statutory_controls.json')throw Error('Missing statutory controls template');
             await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
               name:'statutory-controls.json',mimeType:'application/json',buffer:Buffer.from('{"inventory":{}}')
             });

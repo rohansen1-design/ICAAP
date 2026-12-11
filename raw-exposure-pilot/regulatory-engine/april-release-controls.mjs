@@ -11,6 +11,8 @@ const metrics={
 const unsupportedClasses=['SECURITISATION','CCP_DEFAULT_FUNDS','OTHER_UNMODELLED_EXPOSURES'];
 const dsibRates=[0,.2,.4,.6,.8,1];
 
+const inventoryId=(group,row)=>group==='capitalHoldingExclusions'?row.holdingId:group==='finance'?row.yearEnd:row.id;
+
 export function reconcileAprilInventory(data,control){
  const issues=[];
  const groups=[];
@@ -21,7 +23,7 @@ export function reconcileAprilInventory(data,control){
  for(const [group,keys] of Object.entries(metrics)){
   const matches=control.groups.filter(g=>g?.group===group),g=matches[0];
   const expected=data[group]??[];
-  const keyOf=r=>group==='capitalHoldingExclusions'?r.holdingId:group==='finance'?r.yearEnd:r.id;
+  const keyOf=r=>inventoryId(group,r);
   if(matches.length!==1||!Array.isArray(expected)||!Array.isArray(g.rows)||!text(g.evidence)||g.rows.length!==expected.length||
      new Set(g.rows.map(r=>r?.id)).size!==g.rows.length||new Set(expected.map(keyOf)).size!==expected.length){
    issues.push('Reconcile the independent '+group+' inventory.');
@@ -96,6 +98,29 @@ const ccrClasses=[
  'BILATERAL_OTC','EXCHANGE_TRADED_BILATERAL','LONG_SETTLEMENT','SFT',
  'QCCP_TRADE','NON_QCCP_TRADE','QCCP_DEFAULT_FUND','NON_QCCP_DEFAULT_FUND','CASH_SETTLEMENT'
 ];
+const supervisoryKinds=[['DSIB','dsib'],['CCCB','ccyb'],['SUPERVISORY_CET1','supervisoryCet1'],
+ ['SUPERVISORY_TIER1','supervisoryTier1'],['SUPERVISORY_TOTAL','supervisoryTotal']];
+
+export function aprilStatutoryControlsTemplate(data){
+ const {asOf,scope}=data,bankId='';
+ const blank=fields=>Object.fromEntries(fields.map(field=>[field,null]));
+ const groups=Object.entries(metrics).map(([group,keys])=>({
+  group,rows:(data[group]??[]).map(row=>({id:inventoryId(group,row),sourceId:'',...blank(keys)})),
+  totals:blank(keys),evidence:''
+ }));
+ return {
+  inventory:{asOf,scope,bankId,perimeterEvidence:'',groups,
+   unsupported:unsupportedClasses.map(kind=>({kind,recordCount:null,grossAmount:null,evidence:''}))},
+  overlays:{asOf,scope,bankId,institutionType:'',dsibBucket:null,cccb:null,designationEvidence:'',cccbEvidence:'',
+   supervisoryCet1:null,supervisoryTier1:null,supervisoryTotal:null,supervisoryEvidence:''},
+  provisionBasis:{creditRwa:null,ccrRwa:null,ccrTreatment:'',ccrTreatmentEvidence:'',evidence:''},
+  releaseEvidence:{asOf,scope,bankId,inventoryReference:'',preparedBy:'',reviewedBy:'',reviewDate:'',
+   ccrClasses:ccrClasses.map(kind=>({kind,positionIds:[],rwa:null,evidence:''})),
+   supervisoryRegister:supervisoryKinds.map(([kind])=>({kind,bankId,scope,rate:null,effectiveFrom:'',effectiveThrough:'',
+    reference:'',officialUrl:'',decision:''}))}
+ };
+}
+
 const iso=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\d$/.test(value)&&
  Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
 const dated=(row,asOf)=>iso(row?.effectiveFrom)&&iso(row?.effectiveThrough)&&
@@ -140,8 +165,7 @@ export function assessAprilStatutoryEvidence(data,result,controls){
   }
  }
  const o=controls.overlays;
- const expected=[['DSIB','dsib'],['CCCB','ccyb'],['SUPERVISORY_CET1','supervisoryCet1'],
-  ['SUPERVISORY_TIER1','supervisoryTier1'],['SUPERVISORY_TOTAL','supervisoryTotal']];
+ const expected=supervisoryKinds;
  if(!Array.isArray(register)||register.length!==expected.length||!o.ready){
   issues.push('Supply dated, bank-specific evidence for each buffer and supervisory determination.');
  }else for(const [kind,rate] of expected){
