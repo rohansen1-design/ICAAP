@@ -113,3 +113,20 @@ test('financial collateral NPA migration retains eligible protection',()=>{
  near(r.stressed.totalCapital,r.baseline.totalCapital-25);
  near(r.rows.find(x=>x.id==='credit').stressed-r.rows.find(x=>x.id==='credit').baseline,-25);
 });
+
+test('IRRBB and liquidity transmission recognises earnings and funding costs only',()=>{
+ const d=aprilDemo();
+ d.bankingBook=[{id:'BB-A',currency:'INR',side:'ASSET',principal:100,maturityYears:3,rateType:'FIXED',couponPct:7,evidence:'Synthetic'},{id:'BB-L',currency:'INR',side:'LIABILITY',principal:100,maturityYears:1,rateType:'FLOAT',couponPct:5,firstResetYears:0,evidence:'Synthetic'}];
+ d.irrbbCurves=[{currency:'INR',baseYieldPct:6,upBps:200,downBps:-200,assetControl:100,liabilityControl:100,curveEvidence:'Synthetic',ledgerEvidence:'Synthetic'}];
+ d.irrbbPolicy={scopeEvidence:'Synthetic',scenarioApproval:'Synthetic',modelApproval:'Synthetic',frequency:'Annual',nmdTreatment:'EXCLUDED_NONE',prepaymentTreatment:'EXCLUDED_NONE'};
+ const date=new Date(Date.parse(d.asOf)+86400000).toISOString().slice(0,10),endDate=new Date(Date.parse(d.asOf)+40*86400000).toISOString().slice(0,10);
+ d.liquidityControls={openingCash:10,currency:'INR',perimeterEvidence:'Synthetic',cashEvidence:'Synthetic',calendarEvidence:'Synthetic',approval:'Synthetic'};
+ d.liquidityScenarios=[{type:'COMBINED',severity:'SEVERE',endDate,approval:'Synthetic'}];
+ d.liquidityPositions=[{id:'L1',sourceId:'GL1',category:'CONTRACT_OUT',amount:50,combinedDate:date,evidence:'Synthetic'}];
+ d.liquidityReconciliation=[{category:'CONTRACT_OUT',amount:50,records:1,evidence:'Synthetic'}];
+ const scenario={irrbbDirection:'up',liquidityScenario:{type:'COMBINED',severity:'SEVERE'}};
+ const standalone=exposureStress(d,scenario);
+ assert.equal(standalone.ready,true);near(standalone.loss,0);near(standalone.irrbbStress.deltaNii,-2);near(standalone.liquidityStress.peakFundingGap,40);
+ const r=exposureStress(d,{...scenario,transmission:{niiRecognitionPct:50,fundingSpreadBps:250,fundingDays:365,evidence:'Synthetic'}});
+ assert.equal(r.ready,true);near(r.transmission.fundingCost,1);near(r.loss,2);near(r.stressed.cet1,r.baseline.cet1-2);near(r.stressed.rwa,r.baseline.rwa);
+});
