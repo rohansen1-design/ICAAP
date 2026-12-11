@@ -635,3 +635,14 @@ test('partially deducted banking holding adds only residual RWA to reconciled co
  d.capitalHoldingExclusions[0].sourceId=d.facilities[0].id;
  assert.equal(calculateApril(d).bridge.holdingResidualBridge.coveredRatios,null);
 });
+
+import {previewCombinedHoldingMarketRerun} from './april-2027.mjs';
+test('listed equity holding residual reruns market portfolio and rejects duplicate allocations',()=>{
+ const d=aprilDemo(),holdings=[{id:'H',book:'HFT',instrumentId:'INV'}],working=[{holdingId:'H',residual:5}];
+ const p={...d.equityPositions[0],id:'EQ-H',holdingId:'H',instrument:'INV',value:5};
+ const r=previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[p]});
+ assert.ok(Math.abs(r.incrementalMarketRwa-5*.18*3.5*12.5)<1e-8);
+ assert.equal(r.debt.incrementalMarketRwa,0);
+ assert.throws(()=>previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[p,p]}));
+ assert.throws(()=>previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[{...p,value:6}]}));
+});
