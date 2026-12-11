@@ -139,6 +139,7 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
 }
 
 export function projectEligibleCapital(input,capital,point,openingCet1,loanCreditRwa){
+ if(capital.holdingAssessment||input.capitalHoldings?.some(h=>Number(h.carryingValue)>0))throw Error('Investment deductions require a separately reconciled annual holding and threshold projection; static Tier 2 reconstruction is not supported.');
  const asOf=anniversary(input.asOf,point.year);
  const creditRwa=(point.projectedCreditRwa??loanCreditRwa*point.growth)+(capital.creditRwa-loanCreditRwa);
  const provisionCap=.0125*creditRwa;
