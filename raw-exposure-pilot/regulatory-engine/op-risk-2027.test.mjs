@@ -30,5 +30,15 @@ test('larger bank BIC and ILM preview reconciles financial and loss histories',(
  assert.equal(r.lossPreview.lossComponent,1260);
  assert.ok(Math.abs(r.lossPreview.ilm-1)<1e-10);
  assert.equal(r.lossPreview.rwa,15750);
+ const input={asOf,scope,finance,opControls:{standaloneBucket1:'NO',noScopeAdjustments:'YES',evidence:'Synthetic'},opLossHistory};
+ const eligible={...opLossControls,method:'LOSS_BASED',paragraph39Validated:'YES',noSupervisoryOverride:'YES',eligibilityEvidence:'Synthetic'};
+ const live=calculateOperationalRisk({...input,opLossControls:eligible});
+ assert.equal(live.result.rwa,15750);
+ assert.equal(calculateOperationalRisk({...input,opLossControls:{...eligible,noSupervisoryOverride:'NO'}}).result,null);
+ const fallback=calculateOperationalRisk({...input,opLossHistory:[],opLossControls:{method:'BIC_ONLY',qualifyingYears:4,noSupervisoryOverride:'YES',eligibilityEvidence:'Synthetic'}});
+ assert.equal(fallback.result.rwa,15750);
+ const shortHistory=opLossHistory.slice(0,5),shortControls={...eligible,years:5,controlTotal:420};
+ assert.equal(calculateOperationalRisk({...input,opLossHistory:shortHistory,opLossControls:shortControls}).result,null);
+ assert.equal(calculateOperationalRisk({...input,opLossHistory:shortHistory,opLossControls:{...shortControls,transitionWindowConfirmed:'YES'}}).result.rwa,15750);
  assert.throws(()=>reconcileAnnualLossHistory(opLossHistory.slice(1),{...opLossControls,asOf,scope}));
 });
