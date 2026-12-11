@@ -1,3 +1,5 @@
+import {calculateLiquidityStress} from './regulatory-engine/liquidity-stress.mjs';
+import {liquidityAnnexCase} from './integrated-demo.mjs';
 import {demoRelease,exposureStress} from './demo-release.mjs';
 import {aprilDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,calculateApril,leverageDisclosureCsv,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
 
@@ -77,6 +79,7 @@ function render() {
  pending.textContent='Total regulatory RWA: withheld. Remaining coverage: '+result.bridge.pending.join(', ')+'.';
  get('results').append(title,bridge,pending);
  renderStressDemo();
+ renderLiquidityDemo();
 }
 
 function load(next,message) {
@@ -270,4 +273,23 @@ function renderStressDemo(){
   }catch(e){output.textContent=e.message;}
  };
  panel.append(run,exportButton,output);get('results').append(panel);
+}
+
+function renderLiquidityDemo(){
+ const panel=document.createElement('section'),heading=document.createElement('h3');
+ heading.textContent='Liquidity stress — separate synthetic portfolio';panel.append(heading);
+ const note=document.createElement('p');note.textContent='Illustrative current-framework liquidity case, separate from the April capital portfolio. Funding gaps are not capital losses.';panel.append(note);
+ const run=document.createElement('button');run.textContent='Run liquidity scenarios';
+ const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
+ const save=document.createElement('button');save.textContent='Download liquidity ladder';save.disabled=true;
+ run.onclick=()=>{
+  save.disabled=true;
+  try{
+   const input=liquidityAnnexCase(),r=calculateLiquidityStress(input);
+   if(!r.ready){output.textContent=JSON.stringify(r.questions,null,2);return;}
+   output.textContent=['Scenario | Closing cash (INR cr) | Peak funding gap (INR cr) | First shortfall',...r.scenarios.map(x=>[x.type+' '+x.severity,x.closingBalance.toFixed(2),x.peakFundingGap.toFixed(2),x.firstShortfall??'None'].join(' | '))].join('\n');
+   save.disabled=false;save.onclick=()=>download('ICAAP_liquidity_ladders.json',JSON.stringify({asOf:input.asOf,result:r},null,2),'application/json');
+  }catch(e){output.textContent=e.message;}
+ };
+ panel.append(run,save,output);get('results').append(panel);
 }
