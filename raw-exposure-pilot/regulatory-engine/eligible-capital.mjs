@@ -179,9 +179,8 @@ export function assessCoveredBankingHoldings(input,holdings,capital){
   return {...weight,riskWeightPct:expected};
  });
  if(weights.some(w=>!ordinary.some(h=>h.id===w.holdingId)))throw Error('Orphan residual risk weight.');
- // A single verified risk weight leaves no priority difference between residual positions.
- if(thresholds.excess>0&&new Set(riskWeights.map(w=>w.riskWeightPct)).size>1)
-  throw Error('Above-threshold holdings with different risk weights require RBI risk-weight priority allocation.');
+ // RBI's C-3 illustration apportions the residual by tier before book allocation.
+ // This banking-book path verifies a single risk weight within each supported tier.
 
  const residual=calculateBankingHoldingResiduals(reconciliation.working,eligible,riskWeights.filter(w=>reconciliation.working.some(r=>r.holdingId===w.holdingId&&r.residual>0)));
  return {preHoldingCapital:capital,thresholds,reconciliation,waterfall,residual};

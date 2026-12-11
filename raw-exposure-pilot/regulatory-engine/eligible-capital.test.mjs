@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {eligibleCapitalCase} from '../integrated-demo.mjs';
-import {assessEligibleCapital,tier2Recognition} from './eligible-capital.mjs';
+import {assessCoveredBankingHoldings,assessEligibleCapital,tier2Recognition} from './eligible-capital.mjs';
 import {newReview,reportPack,submitReview,decideReview,verifySubmission} from '../report-pack.mjs';
 import {example,exportHtml} from '../report-view.mjs';
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-9);
@@ -111,4 +111,24 @@ test('annual holding deductions recompute against changing capital and residual 
  assert.ok(Math.abs(r[0].crar-100*1180/5080)<1e-8);
  assert.throws(()=>previewAnnualHoldingCapital([p[1]]));
  assert.throws(()=>previewAnnualHoldingCapital([{...p[0],residualAllocations:[]}]));
+});
+
+test('RBI C-3 ordinary pool reconciles deductions and residuals separately by capital tier',()=>{
+ const capital={CET1:400,AT1:15,TIER2:135};
+ const positions=[['A-CET1','A','CET1',12],['A-T2','A','TIER2',15],['B-CET1','B','CET1',14],['B-AT1','B','AT1',10]];
+ const holdings=positions.map(([id,issuerId,tier,carryingValue])=>({id,issuerId,tier,carryingValue,instrumentId:id,
+  ownershipPct:5,book:'BANKING',reciprocal:'NO',eligibility:'DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION',evidence:'Benchmark'}));
+ const input={capitalControls:{holdingActivationEvidence:'RBI C-3 amounts, all in banking book for this test'},
+  capitalHoldingRiskWeights:holdings.map(h=>({holdingId:h.id,riskWeightPct:h.tier==='CET1'?250:150,approval:'INDEPENDENT_REVIEW_APPROVED',evidence:'Table 8'}))};
+ const result=assessCoveredBankingHoldings(input,holdings,capital);
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
+ assert.equal(result.thresholds.limit,55);
+ assert.equal(result.thresholds.threshold,40);
+ assert.equal(result.thresholds.excess,11);
+ near(result.reconciliation.deductions.CET1,26*11/51);
+ near(result.reconciliation.deductions.AT1,10*11/51);
+ near(result.reconciliation.deductions.TIER2,15*11/51);
+ near(result.waterfall.total,539);
+ near(result.residual.rows.reduce((sum,row)=>sum+row.exposure,0),40);
+ near(result.residual.creditRwa,(26*2.5+25*1.5)*40/51);
 });

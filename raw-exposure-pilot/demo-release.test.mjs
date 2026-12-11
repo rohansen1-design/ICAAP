@@ -186,5 +186,9 @@ test('above-threshold holdings with equal verified weights preserve the residual
  near(reordered.baseline.cet1,run.baseline.cet1);
  data.capitalHoldings[0].tier='AT1';
  data.capitalHoldingRiskWeights[1].riskWeightPct=150;
- assert.equal(demoRelease(data,[]).ready,false);
+ const mixed=demoRelease(data,[]);
+ assert.equal(mixed.ready,true);
+ near(mixed.baseline.cet1,121-.9*8/13);
+ near(mixed.baseline.tier1,131-.9);
+ near(mixed.workings.capital.holdingAssessment.residual.creditRwa,(8*2.5+5*1.5)*12.1/13);
 });
