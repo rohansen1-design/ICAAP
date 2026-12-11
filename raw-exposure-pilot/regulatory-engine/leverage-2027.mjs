@@ -71,6 +71,17 @@ export function previewAgencySft(rows){
  if(!Number.isFinite(exposure))throw Error('Agency exposure overflow');
  return {working,exposure,previewOnly:true};
 }
+// Preview: restore assets derecognised under sale accounting before principal SFT measurement.
+export function previewSftSaleAccounting(rows,controls){
+ const restored=rows.map(r=>{
+  if(!['YES','NO'].includes(r.saleAccounting)||!Number.isFinite(r.restorationAmount)||r.restorationAmount<0||r.saleAccounting==='NO'&&r.restorationAmount!==0||r.saleAccounting==='YES'&&(!present(r.restorationEvidence)||r.restorationAmount<=0))throw Error('Unresolved SFT sale accounting: '+r.id);
+  return {...r,grossAsset:r.grossAsset+r.restorationAmount,saleAccounting:'NO'};
+ });
+ const restoration=rows.reduce((s,r)=>s+r.restorationAmount,0);
+ if(!Number.isFinite(controls.grossAssetControl)||controls.grossAssetControl<0||!near(rows.reduce((s,r)=>s+r.grossAsset,0),controls.grossAssetControl))throw Error('Original SFT GL control mismatch');
+ const result=previewPrincipalSft(restored,{...controls,grossAssetControl:controls.grossAssetControl+restoration});
+ return {...result,restoration,originalGrossAssets:controls.grossAssetControl};
+}
 export function calculateLeverage(data,{capital,credit,ccr}){
  const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
  const questions=[];
