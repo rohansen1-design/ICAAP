@@ -291,6 +291,10 @@ function renderStressDemo(){
     }
    }
    dashboard.append(chart);
+   const table=document.createElement('table');table.style.cssText='grid-column:1/-1;width:100%;border-collapse:collapse';
+   const capitalRows=[['Capital measure','Baseline (%)','Stressed (%)','Minimum (%)','With CCB (%)','Stressed headroom (INR cr)'],
+    ...[['CET1',r.baseline.cet1,r.stressed.cet1,5.5,8],['Tier 1',r.baseline.tier1,r.baseline.tier1-r.loss,7,9.5],['Total',r.baseline.totalCapital,r.stressed.totalCapital,9,11.5]].map(([label,b,s,min,buffer])=>[label,fmt(100*b/r.baseline.rwa),fmt(100*s/r.stressed.rwa),min,buffer,fmt(s-buffer/100*r.stressed.rwa)])];
+   capitalRows.forEach((cells,i)=>{const tr=document.createElement('tr');cells.forEach(value=>{const td=document.createElement(i?'td':'th');td.style.cssText='padding:8px;border-bottom:1px solid #94a3b8;text-align:left';td.textContent=value;tr.append(td);});table.append(tr);});dashboard.append(table);
    const buffer=document.createElement('p');buffer.style.gridColumn='1/-1';buffer.textContent='Illustrative domestic non-D-SIB thresholds: total capital minimum 9%; including 2.5% CCB, 11.5%. Stressed total capital headroom at 11.5%: ₹'+fmt(r.stressed.totalCapital-.115*r.stressed.rwa)+' crore. Separate CET1 and Tier 1 tests and other overlays are required.';dashboard.append(buffer);
    output.textContent=['Measure | Baseline | Stressed',...['rwa','cet1','totalCapital','crar'].map(k=>k+' | '+fmt(r.baseline[k])+' | '+fmt(r.stressed[k])),...r.rows.map(x=>x.label+' | '+fmt(x.baseline)+' | '+fmt(x.stressed)),'Capital loss: '+fmt(r.loss),'Headroom at 9%: '+fmt(r.stressed.headroomAt9),r.method].join('\n');
    exportButton.disabled=false;exportButton.onclick=()=>download('ICAAP_scenario_workings.json',JSON.stringify({scenario,result:r},null,2),'application/json');
