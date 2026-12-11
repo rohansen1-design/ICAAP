@@ -5,7 +5,7 @@ const amount=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x))&&N
 const near=(a,b)=>Math.abs(a-Number(b))<1e-7;
 export const leverageFields={
  leverageControls:'asOf scope grossAccountingAssets loanAssets otherAssets derivativeAssets assetDeduction evidence noSftEvidence obsScopeEvidence derivativePolicyEvidence',
- leverageMargins:'setId asOf treatment evidence nettingReview vmReview'
+ leverageMargins:'setId asOf treatment evidence nettingReview vmReview receivedCashVm postedCashVm postedVmReceivable vmAccountingEvidence'
 };
 
 // Arithmetic preview only: eligibility, accounting treatment and applicable add-on must be established separately.
@@ -63,6 +63,12 @@ export function calculateLeverage(data,{capital,credit,ccr}){
    if(decisions.length===1&&decision.asOf===asOf&&present(decision.evidence)&&decision.nettingReview==='ELIGIBLE_CONFIRMED'&&decision.vmReview==='NO_VM_RELIEF'&&source?.nettingStatus==='ENFORCEABLE'&&source.marginMode==='UNMARGINED'&&Number.isFinite(set.value)&&Number.isFinite(set.current?.addOn)&&set.current.addOn>=0){
     const replacementCost=Math.max(0,set.value),pfe=set.current.addOn;
     nettingPreviews.push({setId:set.setId,replacementCost,pfe,multiplier:1,alpha:1.4,exposure:1.4*(replacementCost+pfe),previewOnly:true});
+   }
+   if(decisions.length===1&&decision.asOf===asOf&&present(decision.evidence)&&decision.nettingReview==='ELIGIBLE_CONFIRMED'&&decision.vmReview==='CASH_VM_ELIGIBILITY_CONFIRMED'&&source?.nettingStatus==='ENFORCEABLE'&&present(decision.vmAccountingEvidence)&&[decision.receivedCashVm,decision.postedCashVm,decision.postedVmReceivable].every(amount)){
+    try{
+     const preview=previewCashVmExposure({netMtm:set.value,receivedCashVm:Number(decision.receivedCashVm),postedCashVm:Number(decision.postedCashVm),postedVmReceivable:Number(decision.postedVmReceivable),aggregatedAddon:set.current?.addOn,evidence:decision.vmAccountingEvidence});
+     nettingPreviews.push({setId:set.setId,...preview});
+    }catch(e){ask('leverageMargin',e.message,set.setId);}
    }
    ask('leverageMargin','Leverage-specific netting or cash VM relief requires separate regulatory eligibility and calculation review; no relief is granted by this release.',set.setId);continue;
   }
