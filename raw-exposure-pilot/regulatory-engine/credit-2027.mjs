@@ -187,6 +187,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   const convertedUndrawn=Number(row.undrawn)*ccf/100;
   const ead=Number(row.drawn)+convertedUndrawn;
   if(row.status!=='PERFORMING'){
+   if(Number(row.undrawn)!==0){question('npaCommitment','Funded NPA treatment requires zero undrawn commitments; reconcile remaining commitments separately before calculation.');continue;}
    const writeOff=row.partialWriteOff==null||row.partialWriteOff===''?0:Number(row.partialWriteOff);
    if(!money(writeOff)||!money(row.specificProvision)||Number(row.specificProvision)+writeOff>ead||
       (writeOff>0&&(row.npaGrossBasis!=='BEFORE_WRITE_OFF' || !present(row.writeOffEvidence)))){
