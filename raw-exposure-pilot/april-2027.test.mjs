@@ -675,6 +675,11 @@ test('statutory release assessment reconciles seven components and withholds inc
  assert.equal(assessAprilRelease(bad).componentReconciliation,false);
  const mismatch=structuredClone(r);mismatch.bridge.coveredSubtotal+=1;
  assert.equal(assessAprilRelease(mismatch).componentReconciliation,false);
+ const rebalanced=structuredClone(r);rebalanced.bridge.rows[0].rwa+=1;rebalanced.bridge.rows[1].rwa-=1;
+ assert.equal(assessAprilRelease(rebalanced).componentReconciliation,false);
+ const incomplete=structuredClone(r);incomplete.bridge.pending=[];
+ assert.ok(assessAprilRelease(incomplete).issues.some(x=>x.includes('Bank-wide')));
+ assert.equal(assessAprilRelease(incomplete).statutoryRwa,null);
 });
 
 test('trading holding preview reruns market RWA without a manually allocated residual charge',()=>{

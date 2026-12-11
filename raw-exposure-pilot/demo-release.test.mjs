@@ -328,3 +328,35 @@ test('trading capital debt residual uses the 12% specific charge and reprices un
  data.capitalHoldingMarketPositions.debtPositions[0].capitalInstrumentType='SENIOR_DEBT';
  assert.equal(demoRelease(data,[]).ready,false);
 });
+
+test('dated trading books replace carried market RWA and rerun maturity ladders and residuals',()=>{
+ const data=aprilTradingHoldingDemo();
+ const asOf='2028-04-01',scope=data.scope;
+ const book=data.irMarketPositions[0];
+ const makePath=(maturity,holdingValue)=>({
+  asOf,scope,evidence:'Synthetic annual treasury control',derivativeCount:0,ccrTrades:[],irDerivativeTerms:[],
+  irMarketPositions:[{...book,asOf,maturity}],
+  irMarketControls:{...data.irMarketControls,asOf,rowCount:1,grossDirtyValue:book.dirtyValue},
+  equityPositions:[],
+  equityControls:{...data.equityControls,asOf,rowCount:0,grossValue:0},
+  capitalHoldingMarketPositions:{equityPositions:data.capitalHoldingMarketPositions.equityPositions.map(p=>({...p,asOf,value:holdingValue}))}
+ });
+ const year={year:1,rwaGrowthPct:0,netProfit:3,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+  at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic annual forecast',
+  tradingBook:{baseline:makePath('2032-04-01',13),stress:makePath('2028-09-30',13)}};
+ const scenario={id:'DATED_HFT',capitalPlan:{evidence:'Synthetic',years:[year]}};
+ const r=exposureStress(data,scenario);
+ assert.equal(r.ready,true);
+ const baseline=r.capitalPlan.baselineYears[0].closing,stress=r.capitalPlan.years[0].closing;
+ assert.equal(stress.market.asOf,asOf);
+ assert.ok(baseline.market.ir.positions[0].band>stress.market.ir.positions[0].band);
+ near(baseline.rwa-stress.rwa,baseline.market.total-stress.market.total);
+ const opening=demoRelease(data,[]);
+ const other=opening.baseline.rwa-opening.workings.market.rows.filter(x=>['ir','equity'].includes(x.id)).reduce((sum,x)=>sum+x.rwa,0)-opening.workings.bridge.coveredHoldingMarketRwa;
+ near(stress.rwa,other+stress.market.total+stress.holding.marketRerun.incrementalMarketRwa);
+ year.tradingBook.stress.irMarketPositions[0].maturity=asOf;
+ assert.throws(()=>exposureStress(data,scenario),/Resolve forecast market risk/);
+ year.tradingBook.stress.irMarketPositions[0].maturity='2028-09-30';
+ year.tradingBook.stress.capitalHoldingMarketPositions.equityPositions[0].value=12;
+ assert.throws(()=>exposureStress(data,scenario),/Reconcile the gross trading position/);
+});

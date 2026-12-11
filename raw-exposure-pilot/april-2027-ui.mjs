@@ -79,7 +79,7 @@ function render() {
   bridge.append(line);
  }
  const pending=document.createElement('p');
- pending.textContent='Total regulatory RWA: withheld. Remaining coverage: '+result.bridge.pending.join(', ')+'.';
+ pending.textContent='Statutory RWA and CRAR withheld. '+result.bridge.releaseAssessment.issues.join(' · ');
  get('results').append(title,bridge,pending);
  renderStressDemo();
  renderLiquidityDemo();

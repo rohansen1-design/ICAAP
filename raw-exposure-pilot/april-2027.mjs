@@ -377,6 +377,8 @@ export function calculateAprilV23(data) {
  return calculateAprilV13(data,'FINISHED_PROPERTY');
 }
 
+export const legacyAprilReleaseAssessment=Symbol('legacy April release assessment');
+
 export function calculateApril(data) {
  const result=calculateAprilV13(data,'OTHER_PROPERTY');
  const assessment=result.capital.holdingAssessment;
@@ -456,11 +458,11 @@ export function calculateApril(data) {
    result.capital.questions.push({field:'holdingsEvidence',question:error.message});
   }
  }
- result.bridge.releaseAssessment=assessAprilRelease(result);
+ result.bridge.releaseAssessment=assessAprilRelease(result,{legacy:data[legacyAprilReleaseAssessment]});
  return result;
 }
 
-export function assessAprilRelease(result){
+export function assessAprilRelease(result,{legacy=false}={}){
  const expected=['credit','operational','ccr','cva','ir','equity','fx'];
  const rows=result.bridge.rows;
  const issues=[];
@@ -471,9 +473,32 @@ export function assessAprilRelease(result){
  if(rows.some(r=>!expected.includes(r.id)))issues.push('Unexpected RWA component');
  const sum=rows.reduce((s,r)=>s+r.rwa,0);
  if(!Number.isFinite(result.bridge.coveredSubtotal)||Math.abs(sum-result.bridge.coveredSubtotal)>1e-7)issues.push('Covered subtotal reconciliation failed');
- if(!result.capital.ready)issues.push('Eligible capital numerator unresolved');
+ const amountMatches=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<1e-7;
+ if(!legacy){
+  const market=Object.fromEntries(result.market.rows.map(row=>[row.id,row.rwa]));
+  const holdingMarket=result.capital.holdingAssessment?.marketRerun;
+  const sources={
+   credit:result.credit.creditRwa===null?null:result.credit.creditRwa+(result.bridge.coveredHoldingCreditRwa??0),
+   operational:result.operational.result?.rwa,ccr:result.ccr.rwa,cva:result.cva.result?.rwa,fx:market.fx,
+   ir:market.ir===null?null:market.ir+(holdingMarket?.debt.incrementalMarketRwa??0),
+   equity:market.equity===null?null:market.equity+(holdingMarket?.equity.incrementalMarketRwa??0)
+  };
+  for(const row of rows)if(expected.includes(row.id)&&!amountMatches(row.rwa,sources[row.id]))
+   issues.push('Source workings mismatch for RWA component: '+row.id);
+ }
+ const componentReconciliation=issues.length===0;
+ const {capital}=result;
+ if(!capital.ready||(!legacy&&(!amountMatches(capital.cet1+capital.at1,capital.tier1)||
+    !amountMatches(capital.tier1+capital.tier2,capital.total))))issues.push('Eligible capital numerator unresolved');
  if(result.bridge.pending.length)issues.push(...result.bridge.pending);
- return {componentReconciliation:issues.filter(x=>x.includes('RWA component')||x.includes('subtotal')).length===0,issues,statutoryReady:false,statutoryRwa:null,statutoryCrar:null};
+ if(!legacy){
+  if(!Number.isFinite(sum)||sum<=0)issues.push('A positive reconciled statutory denominator is required.');
+  issues.push('Bank-wide exposure inventory and independent completeness controls are outside the supported portfolio scope.');
+  issues.push('Statutory rule versions and applicable institution overlays are not fully verified for release.');
+ }
+ const statutoryReady=!legacy&&issues.length===0;
+ const statutoryRwa=statutoryReady?sum:null;
+ return {componentReconciliation,issues,statutoryReady,statutoryRwa,statutoryCrar:statutoryReady?100*capital.total/sum:null};
 }
 
 export function leverageDisclosureCsv(disclosure) {

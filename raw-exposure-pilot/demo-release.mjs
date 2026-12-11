@@ -1,3 +1,4 @@
+import {calculateEquity} from './regulatory-engine/equity-2027.mjs';
 import {calculateIrMarket} from './regulatory-engine/ir-market-2027.mjs';
 import {anniversary,assessCoveredBankingHoldings,tier2Recognition} from './regulatory-engine/eligible-capital.mjs';
 import {assessCapitalOverlays} from './regulatory-engine/capital-overlays.mjs';
@@ -9,15 +10,32 @@ export const demoScenarios=[
  {id:'MODERATE',label:'Illustrative moderate capital sensitivity',loss:10,rwaIncreasePct:5},
  {id:'SEVERE',label:'Illustrative severe capital sensitivity',loss:25,rwaIncreasePct:15}
 ];
-function coveredHoldingPosition(data,run,preHoldingCapital,baseRwa,holdings=run.capital.holdingWorking){
+function coveredHoldingPosition(data,run,preHoldingCapital,baseRwa,holdings=run.capital.holdingWorking,checkGross=false){
  const holding=assessCoveredBankingHoldings(data,holdings,preHoldingCapital,run.capital.timingDta);
  const {waterfall:w,residual}=holding;
- const market=coveredHoldingMarket(data,holding,holdings,{checkGross:false});
+ const market=coveredHoldingMarket(data,holding,holdings,{checkGross});
  if(market)holding.marketRerun=market;
  const rwa=baseRwa+residual.creditRwa+(market?.incrementalMarketRwa??0);
  if(!Number.isFinite(rwa)||rwa<=0)throw Error('Resolve covered holding-adjusted RWA.');
  return {rwa,cet1:w.remaining.CET1,tier1:w.tier1,totalCapital:w.total,holding};
 }
+
+function datedMarketProjection(book,asOf,scope){
+ const present=value=>typeof value==='string'&&value.trim();
+ if(book?.asOf!==asOf||book.scope!==scope||!present(book.evidence)||
+    !['irMarketPositions','equityPositions','ccrTrades','irDerivativeTerms'].every(k=>Array.isArray(book[k]))||
+    !Number.isInteger(book.derivativeCount)||book.derivativeCount!==book.ccrTrades.length)
+  throw Error('Reconcile the dated forecast trading-book inventory for '+asOf+'.');
+ const ids=[...book.irMarketPositions,...book.equityPositions,...book.ccrTrades].map(p=>p.id);
+ if(ids.some(id=>!present(id))||new Set(ids).size!==ids.length)
+  throw Error('Resolve duplicate or missing forecast trading position identifiers for '+asOf+'.');
+ const ir=calculateIrMarket(book,true),equity=calculateEquity(book);
+ const irRwa=(ir.generalCharge+ir.specificCharge)*1.3*12.5,equityRwa=equity.baseCharge*3.5*12.5;
+ if(ir.questions.length||equity.questions.length||![irRwa,equityRwa].every(Number.isFinite))
+  throw Error('Resolve forecast market risk at '+asOf+': '+[...ir.questions,...equity.questions].map(q=>q.question).join(' '));
+ return {asOf,irRwa,equityRwa,total:irRwa+equityRwa,ir,equity,evidence:book.evidence};
+}
+const carriedIrEquityRwa=run=>run.market.rows.filter(row=>['ir','equity'].includes(row.id)).reduce((sum,row)=>sum+row.rwa,0);
 
 export function demoRelease(data=aprilDemo(),scenarios=demoScenarios){
  const result=calculateApril(data),rwa=result.bridge.coveredSubtotal,capital=result.capital;
@@ -239,8 +257,9 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  }
  let capitalPlan=null;
  // Project gross tiers and base RWA before applying each year's investment deductions.
- const projectHoldings=(years,includeIssuance,openingGross,openingBaseRwa,marketData=snapshot,openingRun=run)=>{
-  let gross=openingGross,baseRwa=openingBaseRwa;
+ const projectHoldings=(years,includeIssuance,openingGross,openingBaseRwa,marketData=snapshot,openingRun=run,path='stress')=>{
+  const dated=years.some(y=>y.tradingBook!==undefined);
+  let gross=openingGross,baseRwa=openingBaseRwa-(dated?carriedIrEquityRwa(openingRun):0);
   let recognisedDebt=preHolding.TIER2;
   let holdings=openingRun.capital.holdingWorking;
   return years.map(y=>{
@@ -261,7 +280,14 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
     holdings=holdings.map(h=>({...h,carryingValue:values[h.id]}));
    }
    baseRwa*=1+y.rwaGrowthPct/100;
-   return coveredHoldingPosition(marketData,openingRun,gross,baseRwa,holdings);
+   if(!dated)return coveredHoldingPosition(marketData,openingRun,gross,baseRwa,holdings);
+   const book=y.tradingBook?.[path];
+   const market=datedMarketProjection(book,asOf,data.scope);
+   const trading=holdings.filter(h=>h.book==='HFT');
+   const basePositions=[...book.irMarketPositions,...book.equityPositions,...book.ccrTrades];
+   if(trading.some(h=>basePositions.some(p=>p.id===h.id||p.instrument===h.instrumentId||p.instrumentId===h.instrumentId)))
+    throw Error('A projected holding is duplicated in the base trading book.');
+   return {...coveredHoldingPosition({...marketData,...book,capitalControls:marketData.capitalControls,capitalHoldingRiskWeights:marketData.capitalHoldingRiskWeights},openingRun,gross,baseRwa+market.total,holdings,true),market};
   });
  };
  if(scenario.capitalPlan!==undefined){
@@ -270,23 +296,50 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   for(const [i,y] of p.years.entries()){
    if(y.year!==i+1||!Number.isFinite(y.rwaGrowthPct)||y.rwaGrowthPct<=-100||y.rwaGrowthPct>200||!Number.isFinite(y.netProfit)||!['dividends','cet1Issuance','at1Issuance','tier2Issuance','at1Redemption','tier2Redemption','residualPillar2'].every(k=>Number.isFinite(y[k])&&y[k]>=0)||typeof y.evidence!=='string'||!y.evidence.trim())throw Error('Supply sequential annual assumptions and evidenced eligible capital movements.');
   }
+  const dated=p.years.some(y=>y.tradingBook!==undefined);
+  if(dated&&p.years.some(y=>!y.tradingBook?.baseline||!y.tradingBook?.stress))
+   throw Error('Supply both dated baseline and stress trading books for every forecast year.');
+  const adjustWithoutHoldings=(path,openingRun,openingRwa)=>{
+   let other=openingRwa-carriedIrEquityRwa(openingRun);
+   return p.years.map(y=>{
+    other*=1+y.rwaGrowthPct/100;
+    const market=datedMarketProjection(y.tradingBook[path],anniversary(data.asOf,y.year),data.scope);
+    return {rwa:other+market.total,market};
+   });
+  };
+  const datedWithoutHoldings=dated&&!preHolding?adjustWithoutHoldings('stress',run,rwa):null;
   const adjusted=preHolding?projectHoldings(p.years,true,stressedPosition.holding.preHoldingCapital,baseRwaExcludingHoldings):null;
   let opening={rwa,cet1,tier1,totalCapital};
   const years=p.years.map((y,i)=>{
    const retained=y.netProfit-y.dividends+y.cet1Issuance;
    const at1=opening.tier1-opening.cet1+y.at1Issuance-y.at1Redemption,tier2=opening.totalCapital-opening.tier1+y.tier2Issuance-y.tier2Redemption;
    if(!adjusted&&(at1<0||tier2<0))throw Error('Redemptions exceed available capital instruments.');
-   const closing=adjusted?.[i]??{rwa:opening.rwa*(1+y.rwaGrowthPct/100),cet1:opening.cet1+retained,tier1:opening.cet1+retained+at1,totalCapital:opening.cet1+retained+at1+tier2};
+   const closing=adjusted?.[i]??{...(datedWithoutHoldings?.[i]??{rwa:opening.rwa*(1+y.rwaGrowthPct/100)}),cet1:opening.cet1+retained,tier1:opening.cet1+retained+at1,totalCapital:opening.cet1+retained+at1+tier2};
    const target=pillar2?.targetRatioPct??11.5,required=closing.rwa*target/100+y.residualPillar2;
    const result={year:y.year,opening,closing,assumptions:y,crar:100*closing.totalCapital/closing.rwa,cet1Ratio:100*closing.cet1/closing.rwa,tier1Ratio:100*closing.tier1/closing.rwa,requiredCapital:required,headroom:closing.totalCapital-required,shortfall:Math.max(0,required-closing.totalCapital)};
    opening=closing;return result;
   });
-  const baselineYears=preHolding?projectHoldings(p.years,true,base.workings.capital.preHoldingCapital,base.baseline.rwa-base.workings.bridge.coveredHoldingCreditRwa-(base.workings.bridge.coveredHoldingMarketRwa??0),data,base.workings).map((closing,i)=>{
+  let baselineYears=preHolding?projectHoldings(p.years,true,base.workings.capital.preHoldingCapital,base.baseline.rwa-base.workings.bridge.coveredHoldingCreditRwa-(base.workings.bridge.coveredHoldingMarketRwa??0),data,base.workings,'baseline').map((closing,i)=>{
    const y=p.years[i];
    const requiredCapital=closing.rwa*(pillar2?.targetRatioPct??11.5)/100+y.residualPillar2;
    return {year:y.year,closing,crar:100*closing.totalCapital/closing.rwa,cet1Ratio:100*closing.cet1/closing.rwa,
     tier1Ratio:100*closing.tier1/closing.rwa,requiredCapital,headroom:closing.totalCapital-requiredCapital,shortfall:Math.max(0,requiredCapital-closing.totalCapital)};
   }):null;
+  if(datedWithoutHoldings){
+   let opening=base.baseline;
+   baselineYears=adjustWithoutHoldings('baseline',base.workings,base.baseline.rwa).map((market,i)=>{
+    const y=p.years[i],retained=y.netProfit-y.dividends+y.cet1Issuance;
+    const at1=opening.tier1-opening.cet1+y.at1Issuance-y.at1Redemption;
+    const tier2=opening.totalCapital-opening.tier1+y.tier2Issuance-y.tier2Redemption;
+    if(at1<0||tier2<0)throw Error('Baseline redemptions exceed available capital instruments.');
+    const cet1=opening.cet1+retained,tier1=cet1+at1,totalCapital=tier1+tier2;
+    const closing={...market,cet1,tier1,totalCapital};
+    const requiredCapital=closing.rwa*(pillar2?.targetRatioPct??11.5)/100+y.residualPillar2;
+    opening=closing;
+    return {year:y.year,closing,crar:100*totalCapital/closing.rwa,cet1Ratio:100*cet1/closing.rwa,
+     tier1Ratio:100*tier1/closing.rwa,requiredCapital,headroom:totalCapital-requiredCapital,shortfall:Math.max(0,requiredCapital-totalCapital)};
+   });
+  }
   capitalPlan={years,...(baselineYears?{baselineYears}:{}),evidence:p.evidence,method:(preHolding?'Each year recalculates covered investment deductions and residual RWA from gross capital and applies scheduled amortisation to opening Tier 2 instruments. ':'')+'Annual deterministic roll-forward from stressed opening capital. Profit is incremental after opening scenario losses; issuance and redemption are assumed eligible and approved, not validated instrument by instrument. No automatic management action or tax model.'};
  }
  let appetite=null;
@@ -304,7 +357,7 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   const adjusted=preHolding?projectHoldings(capitalPlan.years.map(y=>y.assumptions),false,stressedPosition.holding.preHoldingCapital,baseRwaExcludingHoldings):null;
   const periods=capitalPlan.years.map((y,i)=>{
    const a=y.assumptions;
-   const closing=adjusted?.[i]??{rwa:opening.rwa*(1+a.rwaGrowthPct/100),cet1:opening.cet1+a.netProfit-a.dividends,tier1:opening.tier1+a.netProfit-a.dividends-a.at1Redemption,totalCapital:opening.totalCapital+a.netProfit-a.dividends-a.at1Redemption-a.tier2Redemption};
+   const closing=adjusted?.[i]??{rwa:capitalPlan.years[i].closing.rwa,cet1:opening.cet1+a.netProfit-a.dividends,tier1:opening.tier1+a.netProfit-a.dividends-a.at1Redemption,totalCapital:opening.totalCapital+a.netProfit-a.dividends-a.at1Redemption-a.tier2Redemption};
    if(closing.tier1<closing.cet1||closing.totalCapital<closing.tier1)throw Error('Unmitigated redemption exceeds opening instruments; reconcile contractual maturities.');
    const withoutIssuance={...closing,crar:100*closing.totalCapital/closing.rwa,headroom:closing.totalCapital-(closing.rwa*(pillar2?.targetRatioPct??11.5)/100+a.residualPillar2)};
    opening=closing;
