@@ -50,6 +50,23 @@ jobs:
             if(!await page.getByRole('button',{name:'Download liquidity ladder'}).isEnabled())throw Error('Liquidity scenario failed');
             await page.getByRole('button',{name:'IRRBB',exact:true}).click();
             if(!await page.getByRole('button',{name:'Download detailed stress workings'}).isEnabled())throw Error('IRRBB scenario failed');
+            for(const name of ['NPA migration','Single borrower default','Group default','Sector default']){
+              await page.getByRole('button',{name,exact:true}).click();
+              if(!await page.getByRole('button',{name:'Download detailed stress workings'}).isEnabled())throw Error(name+' scenario failed');
+            }
+            await page.getByRole('button',{name:'Severe',exact:true}).click();
+            await page.getByRole('button',{name:'Run multifactor stress'}).click();
+            await page.getByText('Stressed CRAR',{exact:true}).waitFor();
+            await page.getByRole('button',{name:'Reset shocks',exact:true}).click();
+            if(await page.getByRole('button',{name:'Download management report (CSV)',exact:true}).isEnabled())throw Error('Stale report available');
+            await page.getByRole('button',{name:'Run multifactor stress'}).click();
+            await page.getByText('Stressed CRAR',{exact:true}).waitFor();
+            await page.screenshot({path:'demo-browser.png',fullPage:true});
             if(errors.length)throw Error(errors.join('; '));
           } finally {await browser.close();}
           JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-browser
+          path: demo-browser.png
