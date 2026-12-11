@@ -15,16 +15,16 @@ function run(d,credit,trades){
 test('FX signed aggregation offsets only identical canonical currency pairs',()=>{
  const {d,credit}=setup();
  const base={setId:d.ccrSets[0].id,product:'FX_FORWARD',asOf:d.asOf,maturity:'2029-04-01',mtm:0,valuationEvidence:'Synthetic',termsEvidence:'Synthetic',currencyPair:'INR/USD'};
- const a={...base,id:'A',notional:100,supervisoryDelta:1},b={...base,id:'B',notional:80,supervisoryDelta:-1};
+ const a={...base,id:'A',notional:100,supervisoryDelta:1,receiveCurrency:'INR',payCurrency:'USD'},b={...base,id:'B',notional:80,supervisoryDelta:-1,receiveCurrency:'USD',payCurrency:'INR'};
  near(run(d,credit,[a,b]).current.addOn,.8);
- near(run(d,credit,[a,{...b,currencyPair:'EUR/INR'}]).current.addOn,7.2);
+ near(run(d,credit,[a,{...b,currencyPair:'EUR/INR',receiveCurrency:'INR',payCurrency:'EUR'}]).current.addOn,7.2);
  near(run(d,credit,[a,{...b,notional:100}]).ead,0);
 });
 test('IR cross-bucket correlation and currency segregation',()=>{
  const {d,credit}=setup();
- const base={setId:d.ccrSets[0].id,product:'FIXED_FLOAT_IR_SWAP',asOf:d.asOf,start:d.asOf,mtm:0,notional:100,valuationEvidence:'Synthetic',termsEvidence:'Synthetic',hedgingCurrency:'INR'};
- const a={...base,id:'A',maturity:'2028-03-31',supervisoryDelta:1},b={...base,id:'B',maturity:'2030-04-01',supervisoryDelta:-1};
+ const base={setId:d.ccrSets[0].id,product:'FIXED_FLOAT_IR_SWAP',asOf:d.asOf,start:d.asOf,mtm:0,notional:100,valuationEvidence:'Synthetic',termsEvidence:'Synthetic',hedgingCurrency:'INR',receiveCurrency:'INR',payCurrency:'INR'};
+ const a={...base,id:'A',maturity:'2028-03-31',supervisoryDelta:1,fixedSide:'PAY'},b={...base,id:'B',maturity:'2030-04-01',supervisoryDelta:-1,fixedSide:'RECEIVE'};
  const r=run(d,credit,[a,b]);const [x,y]=r.trades.map(t=>t.addon);
  near(r.current.addOn,Math.sqrt(x*x+y*y-1.4*x*y));
- near(run(d,credit,[a,{...b,hedgingCurrency:'USD'}]).current.addOn,x+y);
+ near(run(d,credit,[a,{...b,hedgingCurrency:'USD',receiveCurrency:'USD',payCurrency:'USD'}]).current.addOn,x+y);
 });
