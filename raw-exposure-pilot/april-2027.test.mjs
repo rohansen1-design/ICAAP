@@ -118,7 +118,7 @@ test('reduced BA-CVA uses CCR exposure, the one-year floor and the supervisory C
 test('computes separate specific and general equity capital by national market',()=>{
  const input=aprilDemo();
  const position=input.equityPositions[0];
- input.equityPositions.push({...position,id:'US-1',market:'US',side:'SHORT',value:10});
+ input.equityPositions.push({...position,id:'US-1',instrument:'US-EQUITY-1',market:'US',side:'SHORT',value:10});
  Object.assign(input.equityControls,{rowCount:2,grossValue:20});
  const run=calculateAprilV8(input);
  assert.ok(Math.abs(run.equity.baseCharge-3.6)<1e-10);
