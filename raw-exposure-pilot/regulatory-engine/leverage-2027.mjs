@@ -82,6 +82,19 @@ export function previewSftSaleAccounting(rows,controls){
  const result=previewPrincipalSft(restored,{...controls,grossAssetControl:controls.grossAssetControl+restoration});
  return {...result,restoration,originalGrossAssets:controls.grossAssetControl};
 }
+// Restricted integrated preview: disjoint principal, master-netted and agency populations.
+export function previewIntegratedSft({principal=[],master=[],agency=[],controls}){
+ const all=[...principal,...master,...agency];
+ if(new Set(all.map(r=>r.id)).size!==all.length||!present(controls?.evidence)||!Number.isFinite(controls.grossAssetControl)||controls.grossAssetControl<0)throw Error('Invalid integrated SFT inventory');
+ const principalGross=principal.reduce((s,r)=>s+r.grossAsset,0),masterGross=master.reduce((s,r)=>s+r.grossAsset,0);
+ if(!near(principalGross+masterGross,controls.grossAssetControl))throw Error('Integrated SFT GL mismatch');
+ const p=previewSftSaleAccounting(principal,{...controls,grossAssetControl:principalGross});
+ const m=previewSftMasterNetting(master,{...controls,grossAssetControl:masterGross});
+ const a=previewAgencySft(agency);
+ const exposure=p.exposure+m.exposure+a.exposure;
+ if(!Number.isFinite(exposure))throw Error('Integrated SFT exposure overflow');
+ return {principal:p,master:m,agency:a,exposure,alreadyInAccountingAssets:controls.grossAssetControl,incrementalExposure:exposure-controls.grossAssetControl,previewOnly:true};
+}
 export function calculateLeverage(data,{capital,credit,ccr}){
  const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
  const questions=[];
