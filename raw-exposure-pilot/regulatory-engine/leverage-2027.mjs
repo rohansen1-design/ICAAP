@@ -177,7 +177,7 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  const onBalance=Number(c.grossAccountingAssets)-Number(c.derivativeAssets)-Number(c.assetDeduction)-activeVmAdjustment;
  const obs=commitments.reduce((s,r)=>s+r.exposure,0);
  const derivative=derivatives.reduce((s,r)=>s+r.exposure,0);
- const exposure=onBalance+obs+derivative;
+ let exposure=onBalance+obs+derivative,activeSft=0;
  let sftPreview=null;
  if(data.leverageSft){
   try{
@@ -185,7 +185,9 @@ export function calculateLeverage(data,{capital,credit,ccr}){
    if(sftPreview.alreadyInAccountingAssets>Number(c.otherAssets))throw Error('SFT accounting assets exceed reconciled other assets');
    sftPreview={...sftPreview,indicativeDenominator:exposure+sftPreview.incrementalExposure};
   }catch(e){ask('leverageSft',e.message);sftPreview=null;}
-  ask('leverageSft','Nonzero SFT perimeter requires regulatory eligibility and accounting reconciliation before live denominator release.');
+  if(sftPreview&&data.leverageSft.controls.activation==='INDEPENDENT_REVIEW_APPROVED'&&present(data.leverageSft.controls.activationEvidence)&&sftPreview.alreadyInAccountingAssets<=Number(c.otherAssets)-Number(c.assetDeduction)-activeVmAdjustment){
+   activeSft=sftPreview.incrementalExposure;exposure+=activeSft;sftPreview={...sftPreview,activated:true};
+  }else ask('leverageSft','Nonzero SFT perimeter requires regulatory eligibility and accounting reconciliation before live denominator release.');
  }
  if(!Number.isFinite(exposure)||exposure<=0)ask('leverageExposure','Supply a reconciled positive exposure denominator.');
  const previewSets=new Set(nettingPreviews.map(p=>p.setId));
@@ -199,13 +201,13 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  }
  exactCoverage=exactCoverage&&coveredIds.size===sourceIds.size&&[...coveredIds].every(id=>sourceIds.has(id));
  const vmAdjustment=nettingPreviews.reduce((sum,p)=>sum+(p.postedVmReceivableAdjustment??0),0);
- const sftAdjustment=sftPreview?.incrementalExposure??0;
+ const sftAdjustment=sftPreview?.activated?0:sftPreview?.incrementalExposure??0;
  const previewExposure=exposure+nettingPreviews.reduce((sum,p)=>sum+p.exposure,0)+sftAdjustment-vmAdjustment;
  const combinedPreview=(nettingPreviews.length||sftPreview)&&new Set(nettingPreviews.map(p=>p.setId)).size===nettingPreviews.length&&questions.every(q=>['leverageMargin','leverageSft','leverageDerivatives'].includes(q.field))&&exactCoverage&&(!data.leverageSft||sftPreview)&&vmAdjustment+(sftPreview?.alreadyInAccountingAssets??0)<=Number(c.otherAssets)-Number(c.assetDeduction)-activeVmAdjustment&&Number.isFinite(previewExposure)&&previewExposure>0?{exposure:previewExposure,vmAdjustment,sftAdjustment,indicativeRatioPct:capital.ready?100*capital.tier1/previewExposure:null,previewOnly:true,unresolvedQuestions:questions.length}:null;
  const quarterEnd=/(03-31|06-30|09-30|12-31)$/.test(asOf??'');
  const ready=!questions.length;
  const ratio=ready?100*capital.tier1/exposure:null;
  return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,nettingPreviews,sftPreview,combinedPreview,quarterEnd,
-  result:ready?{onBalance,obs,derivative,activeVmAdjustment,sft:0,exposure,tier1:capital.tier1,
+  result:ready?{onBalance,obs,derivative,activeVmAdjustment,sft:activeSft,exposure,tier1:capital.tier1,
    indicativeRatioPct:ratio,quarterEndRatioPct:quarterEnd?ratio:null}:null};
 }
