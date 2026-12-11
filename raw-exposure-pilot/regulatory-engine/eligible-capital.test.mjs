@@ -132,3 +132,23 @@ test('RBI C-3 ordinary pool reconciles deductions and residuals separately by ca
  near(result.residual.rows.reduce((sum,row)=>sum+row.exposure,0),40);
  near(result.residual.creditRwa,(26*2.5+25*1.5)*40/51);
 });
+
+test('significant common shares apply both recognition caps and risk-weight only the residual',()=>{
+ const holding={id:'H',issuerId:'I',instrumentId:'E',tier:'CET1',carryingValue:60,ownershipPct:12,book:'BANKING',reciprocal:'NO',
+  eligibility:'DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION',significantEligibility:'INDEPENDENTLY_CONFIRMED_NO_TIMING_DTA',evidence:'Benchmark'};
+ const input={capitalControls:{holdingActivationEvidence:'No timing-difference DTA'},
+  capitalHoldingRiskWeights:[{holdingId:'H',riskWeightPct:250,approval:'INDEPENDENT_REVIEW_APPROVED',evidence:'RBI paragraph 28'}]};
+ const capital={CET1:100,AT1:100,TIER2:500};
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
+ const result=assessCoveredBankingHoldings(input,[holding],capital);
+ const {significantCommonShares:s}=result.thresholds;
+ assert.equal(s.individualLimit,10);
+ assert.equal(s.cet1AfterFullDeduction,40);
+ near(s.recognised,40*15/85);
+ near(s.recognised/result.waterfall.remaining.CET1,.15);
+ near(result.residual.creditRwa,s.recognised*2.5);
+ const individual=assessCoveredBankingHoldings(input,[{...holding,carryingValue:15}],capital);
+ assert.equal(individual.thresholds.significantCommonShares.recognised,10);
+ assert.equal(individual.waterfall.remaining.CET1,95);
+ assert.throws(()=>assessCoveredBankingHoldings(input,[{...holding,significantEligibility:'INDEPENDENTLY_CONFIRMED'}],capital));
+});

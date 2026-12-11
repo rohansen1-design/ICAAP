@@ -160,12 +160,16 @@ export function assessCoveredBankingHoldings(input,holdings,capital){
  const {capitalControls:c,capitalHoldingRiskWeights:weights=[],capitalResidualAllocations=[]}=input;
  const significantDebt=h=>h.eligibility==='DIRECT_SIGNIFICANT_NON_EQUITY_NO_MANDATORY_CET1_DEDUCTION'&&
   h.significantEligibility==='INDEPENDENTLY_CONFIRMED'&&h.reciprocal==='NO'&&['AT1','TIER2'].includes(h.tier);
+ const significantEquity=h=>h.eligibility==='DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION'&&
+  h.significantEligibility==='INDEPENDENTLY_CONFIRMED_NO_TIMING_DTA'&&h.reciprocal==='NO'&&h.tier==='CET1';
+ const significantHolding=h=>significantDebt(h)||significantEquity(h);
  if(!has(c.holdingActivationEvidence)||capitalResidualAllocations.length||holdings.some(h=>h.book!=='BANKING'||
-    (!significantDebt(h)&&(h.ownershipPct>10||h.eligibility!=='DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION'))))
+    (!significantHolding(h)&&(h.ownershipPct>10||h.eligibility!=='DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION'))))
   throw Error('Confirm a supported direct banking-book holding classification and review mandatory CET1 deduction exceptions.');
  if(new Set(holdings.map(h=>h.instrumentId)).size!==holdings.length)throw Error('Duplicate holding instrument.');
- const significant=holdings.filter(significantDebt);
- const eligible=holdings.filter(h=>!significantDebt(h)).map(h=>({...h,eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED'}));
+ const significant=holdings.filter(significantHolding);
+ const commonShares=significant.filter(significantEquity);
+ const eligible=holdings.filter(h=>!significantHolding(h)).map(h=>({...h,eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED'}));
  const ordinary=eligible.filter(h=>h.reciprocal==='NO');
  if(significant.length&&ordinary.length)throw Error('Resolve threshold sequencing before combining ordinary and significant holdings.');
  const reciprocalDeductions={CET1:0,AT1:0,TIER2:0};
@@ -177,18 +181,32 @@ export function assessCoveredBankingHoldings(input,holdings,capital){
   const gross=holdings.reduce((sum,h)=>sum+h.carryingValue,0);
   if(!Number.isFinite(gross)||gross>thresholds.limit+1e-8)throw Error('Overall investment limit breached; separate treatment required');
   thresholds.gross=gross;
-  thresholds.decisions.push(...significant.map(h=>({holdingId:h.id,tier:h.tier,amount:h.carryingValue,evidence:h.evidence})));
+  const debtDecisions=significant.filter(significantDebt).map(h=>({holdingId:h.id,tier:h.tier,amount:h.carryingValue,evidence:h.evidence}));
+  thresholds.decisions.push(...debtDecisions);
+  if(commonShares.length){
+   const prior=reconcileHoldingDeductions([...eligible,...significant.filter(significantDebt)],thresholds.decisions);
+   const cet1BeforeCommonShares=applyCorrespondingDeductions(capital,prior.deductions).remaining.CET1;
+   const commonShareAmount=commonShares.reduce((sum,h)=>sum+h.carryingValue,0);
+   const cet1AfterFullDeduction=cet1BeforeCommonShares-commonShareAmount;
+   const individualLimit=.1*Math.max(0,cet1BeforeCommonShares);
+   const aggregateLimit=Math.max(0,cet1AfterFullDeduction)*15/85;
+   const recognised=Math.min(commonShareAmount,individualLimit,aggregateLimit);
+   const deducted=commonShareAmount-recognised;
+   thresholds.significantCommonShares={commonShareAmount,cet1BeforeCommonShares,cet1AfterFullDeduction,individualLimit,aggregateLimit,recognised,deducted};
+   thresholds.decisions.push(...commonShares.map(h=>({holdingId:h.id,tier:h.tier,amount:commonShareAmount?h.carryingValue*(deducted/commonShareAmount):0,evidence:h.evidence})));
+  }
  }
  const reconciliation=reconcileHoldingDeductions(holdings,thresholds.decisions);
  const waterfall=applyCorrespondingDeductions(capital,reconciliation.deductions);
- const riskWeights=ordinary.filter(h=>h.carryingValue>0).map(h=>{
+ const residualHoldings=[...ordinary,...commonShares];
+ const riskWeights=residualHoldings.filter(h=>h.carryingValue>0).map(h=>{
   const matches=weights.filter(w=>w.holdingId===h.id);
   const weight=matches[0],expected=h.tier==='CET1'?250:150;
   if(matches.length!==1||n(weight.riskWeightPct)!==expected||weight.approval!=='INDEPENDENT_REVIEW_APPROVED'||!has(weight.evidence))
-   throw Error('Verify the April Table 8 ordinary equity or other capital instrument classification for '+h.id);
+   throw Error('Verify the applicable April residual risk weight for '+h.id);
   return {...weight,riskWeightPct:expected};
  });
- if(weights.some(w=>!ordinary.some(h=>h.id===w.holdingId)))throw Error('Orphan residual risk weight.');
+ if(weights.some(w=>!residualHoldings.some(h=>h.id===w.holdingId)))throw Error('Orphan residual risk weight.');
  // RBI's C-3 illustration apportions the residual by tier before book allocation.
  // This banking-book path verifies a single risk weight within each supported tier.
 

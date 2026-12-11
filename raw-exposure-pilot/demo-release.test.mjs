@@ -217,3 +217,16 @@ test('significant Tier 2 investment is fully deducted and cascades after annual 
  data.capitalHoldings[0].tier='CET1';
  assert.equal(demoRelease(data,[]).ready,false);
 });
+
+test('significant common shares reapply the recognition limit in stress and projection',()=>{
+ const data=aprilHoldingDemo();
+ Object.assign(data.capitalHoldings[0],{ownershipPct:12,eligibility:'DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION',
+  significantEligibility:'INDEPENDENTLY_CONFIRMED_NO_TIMING_DTA'});
+ const r=exposureStress(data,{id:'SIGNIFICANT_COMMON',operationalLoss:10,capitalPlan:{evidence:'Synthetic',
+  years:[{year:1,rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+   at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'}]}});
+ assert.equal(r.ready,true);
+ near(r.baseline.cet1,120.1);
+ near(r.stressed.holding.residual.creditRwa,27.75);
+ near(r.capitalPlan.years[0].closing.holding.residual.creditRwa,29.75);
+});
