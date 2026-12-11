@@ -43,7 +43,8 @@ export function simplifiedFxOptions({asOf,options,controls,positions,quotes,ask}
   let basis;
   let capitalCharge;
   if (present(hedgeId)) {
-   const hedge = positions.find(row=>row.id===hedgeId);
+   const matches = positions.filter(row=>row.id===hedgeId);
+   const hedge = matches.length===1?matches[0]:null;
    if (!hedge || carved.has(hedgeId) || hedge.currency !== currency || hedge.unit !== currency ||
        hedge.type !== (call ? 'LIABILITY' : 'ASSET') || Number(hedge.quantity) !== Number(quantity) ||
        !present(option.hedgeEvidence)) {
@@ -66,7 +67,7 @@ export function simplifiedFxOptions({asOf,options,controls,positions,quotes,ask}
    }
    intrinsic = Math.max(0,(reference-Number(strike))*(call ? 1 : -1))*Number(quantity)/1e7;
    capitalCharge = Math.max(0,underlying*0.09-intrinsic);
-   carved.add(hedgeId);
+
   } else {
    if (option.hedgeStatus !== 'UNHEDGED' || !numeric(option.marketValueInrCrore) ||
        Number(option.marketValueInrCrore)<0 || !present(option.valuationEvidence) || option.valuationDate !== asOf) {
@@ -80,6 +81,7 @@ export function simplifiedFxOptions({asOf,options,controls,positions,quotes,ask}
    ask('optionTerms','Resolve the numeric overflow in the option valuation.',id);
    continue;
   }
+  if(present(hedgeId))carved.add(hedgeId);
   workings.push({id,direction,currency,receivedCurrency,quantity:Number(quantity),strike:Number(strike),
    spot,maturity,underlying,intrinsic,marketValueInrCrore:basis==='MARKET_VALUE_CAP'?Number(option.marketValueInrCrore):null,
    capitalCharge,basis,hedgeId:hedgeId??null,evidence,benchmark:quote.evidence,hedgeEvidence:option.hedgeEvidence??null,
