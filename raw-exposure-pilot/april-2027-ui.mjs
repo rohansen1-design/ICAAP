@@ -257,11 +257,21 @@ function renderStressDemo(){
  rating.disabled=!candidate;ratingLabel.append(rating);panel.append(ratingLabel,document.createElement('br'));
  for(const [label,values,grade] of [['Moderate',[40,100,10,20,5,2],'BB'],['Severe',[60,250,20,50,15,5],'B'],['Reset shocks',[0,0,0,0,0,0],'NONE']]){
   const button=document.createElement('button');button.textContent=label;button.onclick=()=>{
-   fields.forEach(([key],i)=>controls[key].value=values[i]);rating.value=candidate?grade:'NONE';npa.value='';
+   fields.forEach(([key],i)=>controls[key].value=values[i]);rating.value=candidate?grade:'NONE';npa.value='';concentration.value='';severity.value='50';
    output.textContent='Parameters changed. Run scenario again.';dashboard.replaceChildren();exportButton.disabled=true;reportButton.disabled=true;
   };panel.append(button);
  }
  const dashboard=document.createElement('div');dashboard.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0';
+ const concentrationLabel=document.createElement('label');concentrationLabel.textContent='Borrower concentration (funded unsecured claims) ';
+ const concentration=document.createElement('select');
+ const none=document.createElement('option');none.value='';none.textContent='No borrower default';concentration.append(none);
+ for(const id of new Set(data.facilities.map(f=>f.borrowerId))){
+  const fs=data.facilities.filter(f=>f.borrowerId===id);
+  if(!id||data.ccrSets?.some(x=>x.borrowerId===id)||fs.some(f=>!['CORPORATE','NBFC'].includes(f.classification)||f.status!=='PERFORMING'||Number(f.undrawn)!==0||f.collateralId||f.financialCollateralId||f.guaranteeId))continue;
+  const o=document.createElement('option');o.value=id;o.textContent=id;concentration.append(o);
+ }
+ const severity=document.createElement('input');severity.type='number';severity.min='0';severity.max='100';severity.value='50';
+ concentrationLabel.append(concentration,' Provision severity (%) ',severity);panel.append(concentrationLabel,document.createElement('br'));
  const npaLabel=document.createElement('label');npaLabel.textContent='Corporate NPA migration — specific provision (INR crore; blank = no migration) ';
  const npa=document.createElement('input');npa.type='number';npa.min='0';npa.step='any';npa.placeholder='No migration';npa.disabled=!candidate||Number(candidate.undrawn)!==0||!!candidate.collateralId||!!candidate.financialCollateralId||!!candidate.guaranteeId;npaLabel.append(npa);panel.append(npaLabel,document.createElement('br'));
  const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
@@ -274,6 +284,7 @@ function renderStressDemo(){
    const scenario={id:'CUSTOM',...Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]))};
    if(!npa.disabled&&npa.value.trim()!==''){if(rating.value!=='NONE')throw Error('Select either corporate rating migration or NPA migration, not both.');scenario.npaMigrations=[{id:candidate.id,specificProvision:Number(npa.value)}];}
    if(candidate&&rating.value!=='NONE')scenario.downgrades=[{id:candidate.id,rating:rating.value,odrPct:rating.value==='BB'?2:5}];
+   if(concentration.value)scenario.borrowerDefaults=[{borrowerId:concentration.value,provisionPct:severity.value.trim()===''?NaN:Number(severity.value)}];
    const r=exposureStress(data,scenario);
    if(!r.ready){output.textContent='Scenario withheld: review source controls and coverage.';return;}
    const fmt=x=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:2});
@@ -310,7 +321,7 @@ function renderStressDemo(){
    exportButton.disabled=false;exportButton.onclick=()=>download('ICAAP_scenario_workings.json',JSON.stringify({scenario,result:r},null,2),'application/json');
   }catch(e){output.textContent=e.message;}
  };
- for(const control of [...Object.values(controls),rating,npa])control.addEventListener('input',()=>{exportButton.disabled=true;reportButton.disabled=true;dashboard.replaceChildren();output.textContent='Parameters changed. Run scenario again.';});
+ for(const control of [...Object.values(controls),rating,npa,concentration,severity])control.addEventListener('input',()=>{exportButton.disabled=true;reportButton.disabled=true;dashboard.replaceChildren();output.textContent='Parameters changed. Run scenario again.';});
  panel.append(run,exportButton,reportButton,dashboard,output);get('results').append(panel);
 }
 
