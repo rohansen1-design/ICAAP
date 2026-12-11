@@ -5,7 +5,7 @@ const amount=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x))&&N
 const near=(a,b)=>Math.abs(a-Number(b))<1e-7;
 export const leverageFields={
  leverageControls:'asOf scope grossAccountingAssets loanAssets otherAssets derivativeAssets assetDeduction evidence noSftEvidence obsScopeEvidence derivativePolicyEvidence',
- leverageMargins:'setId asOf treatment evidence nettingReview vmReview receivedCashVm postedCashVm postedVmReceivable vmAccountingEvidence vmNonSegregated vmDailyExchange vmCurrencyEligible vmFullSettlement vmSingleMna vmNotAlreadyInMtm nettingActivation activationEvidence'
+ leverageMargins:'setId asOf treatment evidence nettingReview vmReview receivedCashVm postedCashVm postedVmReceivable vmAccountingEvidence vmNonSegregated vmDailyExchange vmCurrencyEligible vmFullSettlement vmSingleMna vmNotAlreadyInMtm nettingActivation activationEvidence vmActivation'
 };
 
 // Arithmetic preview only: eligibility, accounting treatment and applicable add-on must be established separately.
@@ -132,6 +132,7 @@ export function calculateLeverage(data,{capital,credit,ccr}){
    ask('leverageMargin','Link the margin treatment to a unique source netting set.',row.setId);
  }
  const derivatives=[],nettingPreviews=[];
+ let activeVmAdjustment=0;
  const reconciledTradeIds=new Set();
  for(const set of ccr.workings){
   const decisions=leverageMargins.filter(row=>row.setId===set.setId);
@@ -149,7 +150,8 @@ export function calculateLeverage(data,{capital,credit,ccr}){
     }catch(e){ask('leverageMargin',e.message,set.setId);}
    }
    const candidate=nettingPreviews.find(p=>p.setId===set.setId);
-   if(candidate&&decision.vmReview==='NO_VM_RELIEF'&&decision.nettingActivation==='INDEPENDENT_REVIEW_APPROVED'&&present(decision.activationEvidence)&&set.trades.every(t=>present(t.id)&&!reconciledTradeIds.has(t.id)&&(data.ccrTrades??[]).filter(x=>x.id===t.id&&Number(x.mtm)===Number(t.mtm)).length===1)&&new Set(set.trades.map(t=>t.id)).size===set.trades.length){
+   if(candidate&&(decision.vmReview==='NO_VM_RELIEF'||(decision.vmReview==='CASH_VM_ELIGIBILITY_CONFIRMED'&&decision.vmActivation==='INDEPENDENT_REVIEW_APPROVED'&&source?.marginMode==='MARGINED'&&new Set(set.trades.map(t=>t.product)).size===1))&&decision.nettingActivation==='INDEPENDENT_REVIEW_APPROVED'&&present(decision.activationEvidence)&&set.trades.every(t=>present(t.id)&&!reconciledTradeIds.has(t.id)&&(data.ccrTrades??[]).filter(x=>x.id===t.id&&Number(x.mtm)===Number(t.mtm)).length===1)&&new Set(set.trades.map(t=>t.id)).size===set.trades.length){
+    activeVmAdjustment+=candidate.postedVmReceivableAdjustment??0;
     for(const t of set.trades)reconciledTradeIds.add(t.id);
     derivatives.push({...candidate,id:set.setId,tradeIds:set.trades.map(t=>t.id),previewOnly:false,evidence:decision.activationEvidence});
     nettingPreviews.splice(nettingPreviews.indexOf(candidate),1);
@@ -171,7 +173,8 @@ export function calculateLeverage(data,{capital,credit,ccr}){
   }
  }
  if(reconciledTradeIds.size!==(data.ccrTrades??[]).length)ask('leverageDerivatives','Reconcile every source derivative exactly once to the leverage workings.');
- const onBalance=Number(c.grossAccountingAssets)-Number(c.derivativeAssets)-Number(c.assetDeduction);
+ if(activeVmAdjustment>Number(c.otherAssets)-Number(c.assetDeduction))ask('leverageAssets','Approved posted VM receivables exceed available reconciled accounting assets.');
+ const onBalance=Number(c.grossAccountingAssets)-Number(c.derivativeAssets)-Number(c.assetDeduction)-activeVmAdjustment;
  const obs=commitments.reduce((s,r)=>s+r.exposure,0);
  const derivative=derivatives.reduce((s,r)=>s+r.exposure,0);
  const exposure=onBalance+obs+derivative;
@@ -198,11 +201,11 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  const vmAdjustment=nettingPreviews.reduce((sum,p)=>sum+(p.postedVmReceivableAdjustment??0),0);
  const sftAdjustment=sftPreview?.incrementalExposure??0;
  const previewExposure=exposure+nettingPreviews.reduce((sum,p)=>sum+p.exposure,0)+sftAdjustment-vmAdjustment;
- const combinedPreview=(nettingPreviews.length||sftPreview)&&new Set(nettingPreviews.map(p=>p.setId)).size===nettingPreviews.length&&questions.every(q=>['leverageMargin','leverageSft','leverageDerivatives'].includes(q.field))&&exactCoverage&&(!data.leverageSft||sftPreview)&&vmAdjustment+(sftPreview?.alreadyInAccountingAssets??0)<=Number(c.otherAssets)-Number(c.assetDeduction)&&Number.isFinite(previewExposure)&&previewExposure>0?{exposure:previewExposure,vmAdjustment,sftAdjustment,indicativeRatioPct:capital.ready?100*capital.tier1/previewExposure:null,previewOnly:true,unresolvedQuestions:questions.length}:null;
+ const combinedPreview=(nettingPreviews.length||sftPreview)&&new Set(nettingPreviews.map(p=>p.setId)).size===nettingPreviews.length&&questions.every(q=>['leverageMargin','leverageSft','leverageDerivatives'].includes(q.field))&&exactCoverage&&(!data.leverageSft||sftPreview)&&vmAdjustment+(sftPreview?.alreadyInAccountingAssets??0)<=Number(c.otherAssets)-Number(c.assetDeduction)-activeVmAdjustment&&Number.isFinite(previewExposure)&&previewExposure>0?{exposure:previewExposure,vmAdjustment,sftAdjustment,indicativeRatioPct:capital.ready?100*capital.tier1/previewExposure:null,previewOnly:true,unresolvedQuestions:questions.length}:null;
  const quarterEnd=/(03-31|06-30|09-30|12-31)$/.test(asOf??'');
  const ready=!questions.length;
  const ratio=ready?100*capital.tier1/exposure:null;
  return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,nettingPreviews,sftPreview,combinedPreview,quarterEnd,
-  result:ready?{onBalance,obs,derivative,sft:0,exposure,tier1:capital.tier1,
+  result:ready?{onBalance,obs,derivative,activeVmAdjustment,sft:0,exposure,tier1:capital.tier1,
    indicativeRatioPct:ratio,quarterEndRatioPct:quarterEnd?ratio:null}:null};
 }
