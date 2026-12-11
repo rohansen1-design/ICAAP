@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calculateCcr} from './ccr-2027.mjs';
+import {aprilDemo,calculateApril} from '../april-2027.mjs';
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+function setup(){
+ const d=aprilDemo(),credit=calculateApril(d).credit;
+ d.ccrSets[0].marginMode='UNMARGINED_NO_COLLATERAL';
+ d.ccrTrades=[];return {d,credit};
+}
+function run(d,credit,trades){
+ d.ccrTrades=trades;d.ccrControls.tradeCount=trades.length;d.ccrControls.netMtm=trades.reduce((s,t)=>s+t.mtm,0);
+ const r=calculateCcr(d,credit);assert.deepEqual(r.questions,[]);return r.workings[0];
+}
+test('FX signed aggregation offsets only identical canonical currency pairs',()=>{
+ const {d,credit}=setup();
+ const base={setId:d.ccrSets[0].id,product:'FX_FORWARD',asOf:d.asOf,maturity:'2029-04-01',mtm:0,valuationEvidence:'Synthetic',termsEvidence:'Synthetic',currencyPair:'INR/USD'};
+ const a={...base,id:'A',notional:100,supervisoryDelta:1},b={...base,id:'B',notional:80,supervisoryDelta:-1};
+ near(run(d,credit,[a,b]).current.addOn,.8);
+ near(run(d,credit,[a,{...b,currencyPair:'EUR/INR'}]).current.addOn,7.2);
+ near(run(d,credit,[a,{...b,notional:100}]).ead,0);
+});
+test('IR cross-bucket correlation and currency segregation',()=>{
+ const {d,credit}=setup();
+ const base={setId:d.ccrSets[0].id,product:'FIXED_FLOAT_IR_SWAP',asOf:d.asOf,start:d.asOf,mtm:0,notional:100,valuationEvidence:'Synthetic',termsEvidence:'Synthetic',hedgingCurrency:'INR'};
+ const a={...base,id:'A',maturity:'2028-03-31',supervisoryDelta:1},b={...base,id:'B',maturity:'2030-04-01',supervisoryDelta:-1};
+ const r=run(d,credit,[a,b]);const [x,y]=r.trades.map(t=>t.addon);
+ near(r.current.addOn,Math.sqrt(x*x+y*y-1.4*x*y));
+ near(run(d,credit,[a,{...b,hedgingCurrency:'USD'}]).current.addOn,x+y);
+});
