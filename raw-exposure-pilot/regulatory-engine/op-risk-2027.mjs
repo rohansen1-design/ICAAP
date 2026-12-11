@@ -36,7 +36,7 @@ export function reconcileAnnualLossHistory(rows,{asOf,scope,years,controlTotal,e
  if(Math.abs(total-Number(controlTotal))>1e-7)throw Error('Loss history control total mismatch');
  return {annual,total,annualLosses:annual.map(r=>r.netLoss),previewOnly:true};
 }
-export function calculateOperationalRisk({asOf,scope,finance=[],opControls={}}) {
+export function calculateOperationalRisk({asOf,scope,finance=[],opControls={},opLossHistory=[],opLossControls={}}) {
  const questions=[];
  const ask=(field,question,row=null)=>questions.push({field,question,row});
  const rule={clause:'Chapter IV, 24–35 and amended Table 8',
@@ -47,7 +47,7 @@ export function calculateOperationalRisk({asOf,scope,finance=[],opControls={}}) 
   ask('asOf','Supply an applicable reporting date from 1 April 2027.');
   return withheld();
  }
- if(scope!=='SOLO'||opControls.standaloneBucket1!=='YES'||opControls.noScopeAdjustments!=='YES'||!present(opControls.evidence)) {
+ if(scope!=='SOLO'||!['YES','NO'].includes(opControls.standaloneBucket1)||opControls.noScopeAdjustments!=='YES'||!present(opControls.evidence)) {
   ask('opControls','Confirm standalone bucket 1 applicability, group allocation and scope adjustments. Supply the approved scope evidence.');
  }
  const y=Number(asOf.slice(0,4))-(asOf.slice(5)<'03-31'?1:0);
@@ -84,7 +84,16 @@ export function calculateOperationalRisk({asOf,scope,finance=[],opControls={}}) 
   return withheld();
  }
  const assessment=progressiveBic(businessIndicator);
- if(assessment.bucket!==1){ask('businessIndicator','Bucket 2 or 3 requires loss-data and supervisory evidence before release.');return {...withheld(),bicPreview:assessment};}
+ if(assessment.bucket!==1){
+  let lossPreview=null;
+  try{
+   if(opControls.standaloneBucket1!=='NO')throw Error('Reconcile declared bucket to calculated business indicator');
+   const history=reconcileAnnualLossHistory(opLossHistory,{...opLossControls,asOf,scope});
+   lossPreview={history,...lossMultiplierPreview(assessment.bic,history.annualLosses)};
+  }catch(e){ask('opLossHistory',e.message);}
+  ask('businessIndicator','Bucket 2 or 3 requires verified RBI loss eligibility and supervisory ILM treatment before release.');return {...withheld(),bicPreview:assessment,lossPreview};
+ }
+ if(opControls.standaloneBucket1!=='YES'){ask('opControls','Reconcile declared bucket to calculated business indicator.');return withheld();}
  const capitalCharge=assessment.bic;
  return {rule,questions,result:{annual,interestCap,ildc,sc,fc,businessIndicator,
   bucket:assessment.bucket,bands:assessment.bands,bic:capitalCharge,ilm:1,capitalCharge,multiplier:12.5,rwa:capitalCharge*12.5}};
