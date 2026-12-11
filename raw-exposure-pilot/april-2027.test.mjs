@@ -659,3 +659,19 @@ test('combined residual market rerun reconciles debt and equity portfolios',()=>
  assert.throws(()=>previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[e],debtPositions:[{...p,residualEligibility:'NO'}]}));
  assert.throws(()=>previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[e]}));
 });
+
+import {assessAprilRelease} from './april-2027.mjs';
+test('statutory release assessment reconciles seven components and withholds incomplete perimeter',()=>{
+ const r=calculateApril(aprilDemo());
+ assert.equal(r.bridge.releaseAssessment.componentReconciliation,true);
+ assert.equal(r.bridge.releaseAssessment.statutoryReady,false);
+ assert.equal(r.bridge.releaseAssessment.statutoryCrar,null);
+ const duplicate=structuredClone(r);duplicate.bridge.rows.push({...duplicate.bridge.rows[0]});
+ assert.equal(assessAprilRelease(duplicate).componentReconciliation,false);
+ const missing=structuredClone(r);missing.bridge.rows.pop();
+ assert.equal(assessAprilRelease(missing).componentReconciliation,false);
+ const bad=structuredClone(r);bad.bridge.rows[0].rwa=null;
+ assert.equal(assessAprilRelease(bad).componentReconciliation,false);
+ const mismatch=structuredClone(r);mismatch.bridge.coveredSubtotal+=1;
+ assert.equal(assessAprilRelease(mismatch).componentReconciliation,false);
+});
