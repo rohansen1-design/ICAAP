@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>April 2027 | ICAAP Studio</title><link rel="stylesheet" href="./style.css"></head>
 <body><header><strong>ICAAP Studio</strong><a href="./">Raw exposure pilot</a></header><main>
-<h1>April 2027 credit and FX workbench</h1>
+<h1>April 2027 regulatory capital and stress testing</h1>
 <p>Load the synthetic case or upload mapped CSV files. You can open the templates in Excel and save them as CSV UTF-8.</p>
 <div class="actions"><button id="demo">Load synthetic case</button><button id="guarantee-demo">Load guaranteed NBFC case</button><button id="crm-demo">Load financial collateral case</button><button id="mixed-crm-demo">Load collateral and guarantee case</button><button id="quarter-demo">Load June quarter-end case</button><button id="next-quarter-demo">Load September quarter-end case</button><button id="clear">Start blank</button>
 <button id="export">Download calculation and evidence</button></div>
@@ -10,8 +10,8 @@
 <div class="fields"><label>Reporting date<input id="date" type="date"></label>
 <label>Reporting perimeter<select id="scope"><option>SOLO</option><option>CONSOLIDATED</option></select></label></div>
 <h2>Maker–Approver review</h2><section id="review"></section>
-<h2>Source records and evidence</h2><div id="files"></div>
-<h2>Maker questions</h2><div id="questions"></div>
+<details><summary>Source records and evidence — upload and templates</summary><div id="files"></div></details>
+<details><summary>Maker questions and validation exceptions</summary><div id="questions"></div></details>
 <h2>Results and workings</h2><div id="results"></div>
-<p>Credit and FX outputs are module results. Regulatory capital totals and disclosures require the remaining April 2027 integration.</p>
+<p>Covered-perimeter demonstration results are not a complete statutory return. Review coverage exceptions and separate synthetic stress portfolios before interpreting results.</p>
 </main><script type="module" src="./april-2027-ui.mjs"></script></body></html>
