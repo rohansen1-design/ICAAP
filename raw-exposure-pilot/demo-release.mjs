@@ -56,9 +56,34 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   }
   snapshot.irMarketControls.grossDirtyValue=snapshot.irMarketPositions.reduce((n,x)=>n+Number(x.dirtyValue),0);
  }
+ const fxChanges=[];
+ const fxShock=scenario.fxShockPct??0;
+ if(!Number.isFinite(fxShock)||fxShock<=-100||fxShock>100)throw Error('FX shock must be greater than -100% and at most 100%.');
+ if(fxShock&&base.ready){
+  if(snapshot.options?.length||snapshot.structural||snapshot.positions.some(x=>!['ASSET','LIABILITY','RECEIVE','PAY'].includes(x.type)))throw Error('FX stress supports plain spot and forward positions only.');
+  const factor=1+fxShock/100;
+  for(const q of snapshot.benchmarks){if(q.currency==='XAU')throw Error('Gold is outside this scenario.');q.rate=Number(q.rate)*factor;}
+  for(const p of base.workings.fx.workings.filter(x=>x.included&&['ASSET','LIABILITY'].includes(x.type))){
+   const pnl=p.inrCrore*(factor-1);loss-=pnl;fxChanges.push({id:p.id,pnl});
+  }
+  for(const trade of snapshot.ccrTrades.filter(x=>x.product==='FX_FORWARD')){
+   const terms=snapshot.irDerivativeTerms.find(x=>x.tradeId===trade.id);
+   if(!terms)throw Error('Missing FX forward terms.');
+   let pnl=0;
+   for(const side of ['receive','pay']){
+    if(terms[side+'Currency']==='INR')continue;
+    const old=Number(terms[side+'FairValue']),value=old*factor;
+    pnl+=(value-old)*(side==='receive'?1:-1);terms[side+'FairValue']=value;
+   }
+   trade.mtm=Number(trade.mtm)+pnl;
+   trade.notional=Number(trade.notional)*factor;
+   loss-=pnl;fxChanges.push({id:trade.id,pnl,stressedMtm:trade.mtm});
+  }
+  snapshot.ccrControls.netMtm=snapshot.ccrTrades.reduce((n,x)=>n+Number(x.mtm),0);
+ }
  const stressed=demoRelease(snapshot,[]);
  if(!base.ready||!stressed.ready)return {ready:false,scope:base.scope,baseline:base.baseline,questions:stressed.workings,pending:stressed.pending};
  const rwa=stressed.baseline.rwa,totalCapital=stressed.baseline.totalCapital-loss,cet1=stressed.baseline.cet1-loss;
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,bondChanges,rows,pending:stressed.pending,method:'Rating, equity and cash-bond exposure recomputation; pre-tax market P&L recognised once in CET1. Derivative valuations unchanged; no default, tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,bondChanges,fxChanges,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. No default, tax relief or management actions.'};
 }
