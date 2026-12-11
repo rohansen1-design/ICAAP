@@ -22,3 +22,16 @@ test('exact threshold, overall limit and unsupported significant holdings',()=>{
  assert.throws(()=>calculate([h('a','CET1',121)],basis));
  assert.throws(()=>calculate([h('a','CET1',20,{ownershipPct:11})],basis));
 });
+
+import {previewCombinedHoldings} from './holding-thresholds.mjs';
+test('combined holdings reconcile disjoint deductions and residuals',()=>{
+ const holdings=[h('a','CET1',100),h('b','AT1',20,{reciprocal:'YES'}),h('c','CET1',150,{ownershipPct:15,significantEligibility:'INDEPENDENTLY_CONFIRMED'}),h('d','TIER2',30,{ownershipPct:15,significantEligibility:'INDEPENDENTLY_CONFIRMED'})];
+ const controls={adjustedCet1:800,totalCapitalBeforeHoldings:4000,significantAdjustedCet1:1000,basisEvidence:'Synthetic'};
+ const r=previewCombinedHoldings(holdings,controls);
+ const result=reconcileHoldingDeductions(holdings,r.decisions);
+ assert.deepEqual(result.deductions,{CET1:70,AT1:20,TIER2:30});
+ assert.equal(result.working.reduce((s,x)=>s+x.residual,0),180);
+ assert.equal(r.significant.indicativeResidualEquityRwa,250);
+ assert.throws(()=>previewCombinedHoldings([...holdings,holdings[0]],controls));
+ assert.throws(()=>previewCombinedHoldings(holdings,{...controls,totalCapitalBeforeHoldings:2000}));
+});
