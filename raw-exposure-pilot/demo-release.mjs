@@ -18,3 +18,30 @@ export function demoRelease(data=aprilDemo(),scenarios=demoScenarios){
  }):[];
  return {scope,ready,baseline,results,rows:result.bridge.rows,pending:result.bridge.pending,workings:result};
 }
+
+export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrades:[{id:'CORP-1',rating:'BB',odrPct:0}],equityDeclinePct:40}){
+ const base=demoRelease(data,[]),snapshot=structuredClone(data);
+ const pct=scenario.equityDeclinePct??0;
+ if(!Number.isFinite(pct)||pct<0||pct>=100)throw Error('Equity decline must be in [0,100).');
+ const changes=[],seen=new Set();
+ for(const shock of scenario.downgrades??[]){
+  const row=snapshot.facilities.find(f=>f.id===shock.id);
+  if(!row||seen.has(shock.id)||row.ratingStatus!=='SINGLE_LONG_TERM'||!['CORPORATE','NBFC'].includes(row.classification))throw Error('Select unique supported rated facilities.');
+  const ladder=['AAA','AA','A','BBB','BB','B','C','D'];
+  const before=ladder.indexOf(String(row.rating).replace(/[+-]$/,''));
+  if(before<0||ladder.indexOf(shock.rating)<=before||!Number.isFinite(shock.odrPct)||shock.odrPct<0||shock.odrPct>100)throw Error('Supply a lower grade and explicit scenario ODR.');
+  seen.add(shock.id);changes.push({id:row.id,openingRating:row.rating,stressedRating:shock.rating});
+  Object.assign(row,{rating:shock.rating,odrPct:shock.odrPct,ratingEvidence:'Synthetic stress assumption',odrEvidence:'Synthetic stress ODR assumption'});
+ }
+ let loss=0;
+ for(const row of snapshot.equityPositions??[]){
+  if(pct&&row.side!=='LONG')throw Error('Only long equity positions supported in this scenario.');
+  const delta=Number(row.value)*pct/100;loss+=delta;row.value=Number(row.value)-delta;
+ }
+ if(pct)snapshot.equityControls.grossValue=snapshot.equityPositions.reduce((n,x)=>n+Number(x.value),0);
+ const stressed=demoRelease(snapshot,[]);
+ if(!base.ready||!stressed.ready)return {ready:false,scope:base.scope,baseline:base.baseline,questions:stressed.workings,pending:stressed.pending};
+ const rwa=stressed.baseline.rwa,totalCapital=stressed.baseline.totalCapital-loss,cet1=stressed.baseline.cet1-loss;
+ const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,rows,pending:stressed.pending,method:'Rating and equity exposure recomputation; pre-tax equity loss charged once to CET1; no default, tax relief or management actions.'};
+}
