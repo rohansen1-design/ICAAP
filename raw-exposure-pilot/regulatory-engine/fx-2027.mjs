@@ -132,8 +132,13 @@ export function calculateFx2027({asOf,scope,controls={},positions=[],benchmarks=
  if (!number(controls.rowCount) || Number(controls.rowCount) !== positions.length || !text(controls.reconciliationEvidence)) {
   ask('reconciliationEvidence','Supply the independent extract row count and reconciliation reference for the complete reporting perimeter.');
  }
+ if(controls.grossTranslatedValue!==undefined){
+  const gross=workings.reduce((sum,row)=>sum+Math.abs(row.nominal*row.spotRate/1e7),0);
+  if(!number(controls.grossTranslatedValue)||Number(controls.grossTranslatedValue)<0||!Number.isFinite(gross)||Math.abs(gross-Number(controls.grossTranslatedValue))>1e-7||!text(controls.grossTranslationEvidence))ask('grossTranslatedValue','Reconcile gross translated source positions before option carve-outs, guarantee filters and structural exclusions.');
+ }
  const adjustments = structuralAdjustments({structural,eligible,asOf,scope,ask});
  for (const {currency,exclusion} of adjustments) totals.set(currency,totals.get(currency)-exclusion);
+ if([...totals.values()].some(x=>!Number.isFinite(x)))ask('positions','Resolve nonfinite currency aggregation before NOOP calculation.');
  const currencies = [...totals].filter(([currency])=>!['INR','XAU'].includes(currency));
  const longs = currencies.reduce((sum,[,value])=>sum+Math.max(value,0),0);
  const shorts = currencies.reduce((sum,[,value])=>sum+Math.max(-value,0),0);
