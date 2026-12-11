@@ -349,7 +349,13 @@ export function calculateAprilV23(data) {
 }
 
 export function calculateApril(data) {
- return calculateAprilV13(data,'OTHER_PROPERTY');
+ const result=calculateAprilV13(data,'OTHER_PROPERTY');
+ const approved=result.capital.approvedHoldingCapital;
+ if(approved){
+  result.bridge.holdingCapitalBridge={...approved,coveredRwa:result.bridge.coveredSubtotal,ready:false,reason:'Independent source exposure exclusion and leverage denominator reconciliation required'};
+  result.bridge.pending=[...result.bridge.pending,'Financial institution holding exposure exclusion and leverage reconciliation'];
+ }
+ return result;
 }
 
 export function leverageDisclosureCsv(disclosure) {
