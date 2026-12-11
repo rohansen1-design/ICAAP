@@ -70,3 +70,16 @@ export function applyCorrespondingDeductions(capital, deductions){
  }
  return {excludedAmount:expected.reduce((s,w)=>s+w.deduction,0),sourceIds:[...sourceIds],readyForInventoryCheck:true};
  }
+
+ // Restricted banking-book residual bridge: externally verified risk weights, no trading-book linear approximation.
+ export function calculateBankingHoldingResiduals(working,holdings,weights){
+ const allocations=[];
+ for(const w of working){
+  if(w.residual===0)continue;
+  const h=holdings.find(x=>x.id===w.holdingId),matches=weights.filter(x=>x.holdingId===w.holdingId),a=matches[0];
+  if(!h||h.book!=='BANKING'||matches.length!==1||!Number.isFinite(a.riskWeightPct)||a.riskWeightPct<0||a.approval!=='INDEPENDENT_REVIEW_APPROVED'||typeof a.evidence!=='string'||!a.evidence.trim())throw Error('Unverified banking holding residual weight: '+w.holdingId);
+  allocations.push({holdingId:w.holdingId,book:h.book,exposure:w.residual,rwa:w.residual*a.riskWeightPct/100,evidence:a.evidence});
+ }
+ if(weights.some(a=>!allocations.some(x=>x.holdingId===a.holdingId)))throw Error('Orphan residual risk weight');
+ return reconcileResidualCoverage(working,holdings,allocations);
+ }
