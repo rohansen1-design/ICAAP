@@ -81,9 +81,23 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   }
   snapshot.ccrControls.netMtm=snapshot.ccrTrades.reduce((n,x)=>n+Number(x.mtm),0);
  }
+ const collateralChanges=[];
+ const haircut=scenario.cashCollateralDeclinePct??0;
+ const operationalLoss=scenario.operationalLoss??0;
+ const provisionLoss=scenario.incrementalProvisionLoss??0;
+ if(!Number.isFinite(haircut)||haircut<0||haircut>100||![operationalLoss,provisionLoss].every(x=>Number.isFinite(x)&&x>=0))throw Error('Supply valid collateral and loss assumptions.');
+ if(haircut){
+  if(snapshot.financialCollateral?.length)throw Error('This collateral scenario supports own-bank cash deposits only.');
+  for(const row of snapshot.collateral??[]){
+   if(row.type!=='OWN_CASH_DEPOSIT')throw Error('Unsupported collateral type.');
+   const opening=Number(row.amount),stressed=opening*(1-haircut/100);
+   row.amount=stressed;collateralChanges.push({id:row.id,opening,stressed});
+  }
+ }
+ loss+=operationalLoss+provisionLoss;
  const stressed=demoRelease(snapshot,[]);
  if(!base.ready||!stressed.ready)return {ready:false,scope:base.scope,baseline:base.baseline,questions:stressed.workings,pending:stressed.pending};
  const rwa=stressed.baseline.rwa,totalCapital=stressed.baseline.totalCapital-loss,cet1=stressed.baseline.cet1-loss;
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,bondChanges,fxChanges,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. No default, tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,bondChanges,fxChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Cash deposit protection withdrawal recomputes credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. No default, tax relief or management actions.'};
 }
