@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 const files=new Map([['/','index.html'],['/style.css','style.css'],['/ui.mjs','ui.mjs'],['/engine.mjs','engine.mjs'],['/demo.mjs','demo.mjs'],['/capital-buffer.mjs','capital-buffer.mjs'],['/fx.mjs','fx.mjs'],['/ccr.mjs','ccr.mjs'],['/integrated.html','integrated.html'],['/integrated-ui.mjs','integrated-ui.mjs'],['/integrated.mjs','integrated.mjs'],['/report-pack.mjs','report-pack.mjs'],['/report-view.mjs','report-view.mjs'],['/irrbb.mjs','irrbb.mjs'],['/coverage-register.mjs','coverage-register.mjs'],['/integrated-irs.mjs','integrated-irs.mjs'],['/irs-set.mjs','irs-set.mjs'],['/irs-portfolio.mjs','irs-portfolio.mjs'],['/integrated-forward.mjs','integrated-forward.mjs'],['/integrated-demo.mjs','integrated-demo.mjs']]);
 files.set('/pilot.html','pilot.html');
 files.set('/pilot-ui.mjs','pilot-ui.mjs');
+files.set('/regulatory-engine/capital-overlays.mjs','regulatory-engine/capital-overlays.mjs');
 files.set('/regulatory-engine/eligible-capital.mjs','regulatory-engine/eligible-capital.mjs');
 files.set('/regulatory-engine/holding-thresholds.mjs','regulatory-engine/holding-thresholds.mjs');
 files.set('/regulatory-engine/capital-deduction-waterfall.mjs','regulatory-engine/capital-deduction-waterfall.mjs');
