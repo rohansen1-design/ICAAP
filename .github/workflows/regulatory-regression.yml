@@ -35,6 +35,10 @@ jobs:
           ICAAP_PILOT_DATA=/tmp/icaap-demo-data node raw-exposure-pilot/start.mjs > /tmp/icaap-server.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:8822/april-2027.html >/dev/null && break; sleep 1; done
           node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFile } from 'node:fs/promises';
+          import { aprilTradingHoldingDemo } from './raw-exposure-pilot/april-2027.mjs';
+          import { completeSyntheticStatutoryControls } from './raw-exposure-pilot/statutory-controls-fixture.mjs';
           import { chromium } from '/tmp/icaap-browser/node_modules/playwright/index.mjs';
           const browser=await chromium.launch({headless:true});
           try {
@@ -83,11 +87,26 @@ jobs:
             await page.getByText('Source records and evidence — upload and templates',{exact:true}).click();
             const statutoryTemplate=page.waitForEvent('download');
             await page.getByRole('button',{name:'Download statutory evidence template',exact:true}).click();
-            if((await statutoryTemplate).suggestedFilename()!=='ICAAP_April_statutory_controls.json')throw Error('Missing statutory controls template');
+            const templateFile=await statutoryTemplate;
+            assert.equal(templateFile.suggestedFilename(),'ICAAP_April_statutory_controls.json');
+            const template=JSON.parse(await readFile(await templateFile.path(),'utf8'));
             await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
               name:'statutory-controls.json',mimeType:'application/json',buffer:Buffer.from('{"inventory":{}}')
             });
             await page.getByText(/Bank-wide dated perimeter and independent inventory controls are missing/).waitFor();
+            const completed=completeSyntheticStatutoryControls(aprilTradingHoldingDemo(),template);
+            await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
+              name:'synthetic-statutory-controls.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(completed))
+            });
+            await page.getByText('Statutory controls loaded.',{exact:true}).waitFor();
+            const evidence=page.waitForEvent('download');
+            await page.getByRole('button',{name:'Download calculation and evidence',exact:true}).click();
+            const report=JSON.parse(await readFile(await (await evidence).path(),'utf8'));
+            const {inventory,overlays,provisionBasis,releaseEvidence}=report.result.bridge.statutoryControls;
+            assert.ok([inventory,overlays,provisionBasis,releaseEvidence].every(control=>control.ready));
+            assert.equal(report.result.bridge.releaseAssessment.componentReconciliation,true);
+            assert.equal(report.result.bridge.releaseAssessment.statutoryRwa,null);
+            assert.equal(report.result.bridge.releaseAssessment.statutoryCrar,null);
             if(errors.length)throw Error(errors.join('; '));
           } finally {await browser.close();}
           JS

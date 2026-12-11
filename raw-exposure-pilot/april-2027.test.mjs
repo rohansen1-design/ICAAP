@@ -1,9 +1,10 @@
 import {createHash} from 'node:crypto';
-import {replayApril} from './april-2027-review.mjs';
+import {newAprilReview,replayApril,updateApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {completeSyntheticStatutoryControls} from './statutory-controls-fixture.mjs';
 import {exposureStress} from './demo-release.mjs';
-import {aprilDemo,aprilHoldingDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {aprilDemo,aprilHoldingDemo,aprilTradingHoldingDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -820,4 +821,30 @@ test('statutory evidence template exports identifiers but leaves independent val
  assert.ok(template.releaseEvidence.ccrClasses.every(row=>row.rwa===null));
  assert.ok(template.releaseEvidence.supervisoryRegister.every(row=>row.rate===null));
  assert.equal(calculateApril({...data,statutoryControls:template}).bridge.releaseAssessment.statutoryReady,false);
+});
+
+test('a complete synthetic evidence template passes the data gates and withholds statutory ratios',()=>{
+ const data=aprilTradingHoldingDemo();
+ const statutoryControls=JSON.parse(JSON.stringify(completeSyntheticStatutoryControls(data)));
+ const result=calculateApril({...data,statutoryControls});
+ const {inventory,overlays,provisionBasis,releaseEvidence}=result.bridge.statutoryControls;
+ assert.ok([inventory,overlays,provisionBasis,releaseEvidence].every(control=>control.ready));
+ assert.equal(result.bridge.releaseAssessment.componentReconciliation,true);
+ assert.equal(result.capital.ready,true);
+ assert.ok(result.leverage.result);
+ assert.equal(result.bridge.releaseAssessment.statutoryReady,false);
+ assert.equal(result.bridge.releaseAssessment.statutoryRwa,null);
+ assert.equal(result.bridge.releaseAssessment.statutoryCrar,null);
+ assert.ok(result.bridge.releaseAssessment.issues.some(issue=>issue.includes('operative source clauses')));
+ const review=newAprilReview();
+ const maker={email:'synthetic-maker@example.test',role:'Maker'};
+ const approver={email:'synthetic-reviewer@example.test',role:'Approver'};
+ const act=(action,actor,fields={})=>updateApril(review,action,actor,{revision:review.revision,comment:'Synthetic covered evidence',...fields});
+ act('save',maker,{data:{...data,statutoryControls}});
+ act('submit',maker);
+ act('decision',approver,{decision:'Approve'});
+ assert.equal(review.status,'Approved');
+ const approved=act('export',approver).submissions.at(-1);
+ assert.deepEqual(replayApril(approved),result);
+ assert.equal(approved.payload.result.bridge.releaseAssessment.statutoryCrar,null);
 });
