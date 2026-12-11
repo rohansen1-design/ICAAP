@@ -13,3 +13,16 @@ test('negative CET1 is not artificially floored',()=>{
  assert.equal(apply({CET1:1,AT1:0,TIER2:0},{CET1:0,AT1:0,TIER2:5}).remaining.CET1,-4);
 });
 test('reject invalid deductions',()=>assert.throws(()=>apply({CET1:100,AT1:10,TIER2:5},{CET1:0,AT1:-1,TIER2:0})));
+
+import {reconcileResidualCoverage} from './capital-deduction-waterfall.mjs';
+test('residual coverage reconciles by book and rejects double counting',()=>{
+ const holdings=[{id:'a',book:'BANKING'},{id:'b',book:'HFT'},{id:'c',book:'HFT'}];
+ const working=[{holdingId:'a',residual:30},{holdingId:'b',residual:15},{holdingId:'c',residual:0}];
+ const allocations=[{holdingId:'a',book:'BANKING',exposure:30,rwa:75,evidence:'Synthetic'},{holdingId:'b',book:'HFT',exposure:15,rwa:20,evidence:'Synthetic'}];
+ const r=reconcileResidualCoverage(working,holdings,allocations);
+ assert.equal(r.creditRwa,75);assert.equal(r.marketRwa,20);
+ assert.throws(()=>reconcileResidualCoverage(working,holdings,[...allocations,allocations[0]]));
+ assert.throws(()=>reconcileResidualCoverage(working,holdings,allocations.slice(0,1)));
+ assert.throws(()=>reconcileResidualCoverage(working,holdings,[{...allocations[0],exposure:50},allocations[1]]));
+ assert.throws(()=>reconcileResidualCoverage(working,holdings,[{...allocations[0],book:'HFT'},allocations[1]]));
+});
