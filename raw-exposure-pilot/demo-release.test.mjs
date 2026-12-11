@@ -23,3 +23,27 @@ test('missing source evidence withholds demo capital',()=>{
  const data=aprilDemo();delete data.creditControls.evidence;
  assert.equal(demoRelease(data).ready,false);
 });
+
+test('zero shocks preserve opening capital and RWA',()=>{
+ const r=exposureStress(aprilDemo(),{id:'ZERO'});
+ assert.equal(r.ready,true);near(r.stressed.rwa,r.baseline.rwa);near(r.stressed.totalCapital,r.baseline.totalCapital);
+});
+test('cash bond yield shock reprices contractual cash flow',()=>{
+ const r=exposureStress(aprilDemo(),{id:'IR',bondYieldShockBps:100});
+ assert.equal(r.ready,true);near(r.bondChanges[0].stressedValue,10/1.01);
+ near(r.loss,10-10/1.01);
+});
+test('FX shock reconciles spot and forward P&L without double counting',()=>{
+ const r=exposureStress(aprilDemo(),{id:'FX',fxShockPct:10});
+ assert.equal(r.ready,true);near(r.loss,-.8);
+ near(r.fxChanges.find(x=>x.id==='FWD-1').stressedMtm,12);
+});
+test('direct loss and cash protection withdrawal reconcile',()=>{
+ const r=exposureStress(aprilDemo(),{id:'LOSS',cashCollateralDeclinePct:20,incrementalProvisionLoss:5,operationalLoss:2});
+ assert.equal(r.ready,true);near(r.loss,7);near(r.collateralChanges[0].stressed,8);
+ near(r.stressed.totalCapital,r.baseline.totalCapital-7);
+});
+test('moderate multifactor scenario returns finite reconciled outputs',()=>{
+ const r=exposureStress(aprilDemo(),{id:'MODERATE',downgrades:[{id:'CORP-1',rating:'BB',odrPct:2}],equityDeclinePct:40,bondYieldShockBps:100,fxShockPct:10,cashCollateralDeclinePct:20,incrementalProvisionLoss:5,operationalLoss:2});
+ assert.equal(r.ready,true);near(r.stressed.rwa,r.rows.reduce((n,x)=>n+x.stressed,0));near(r.stressed.crar,100*r.stressed.totalCapital/r.stressed.rwa);
+});
