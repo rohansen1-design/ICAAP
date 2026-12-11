@@ -1,7 +1,7 @@
 export const cvaFields={
  cvaControls:'asOf scope method perimeterEvidence methodEvidence',
  cvaCounterparties:'borrowerId sector issuerCreditQuality issuerEvidence sectorEvidence applicability applicabilityEvidence',
- cvaMaturity:'tradeId method floorTreatment evidence'
+ cvaMaturity:'tradeId method floorTreatment evidence cashflowsJson'
 };
 const rule={source:'https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13729',
  clauses:'6–7 and 10–17, Table 1'};
@@ -51,12 +51,22 @@ export function calculateCva({asOf,scope,ccrTrades=[],cvaControls={},cvaCounterp
    const maturityRows=[];
    for(const trade of set.trades){
     const decision=cvaMaturity.find(row=>row.tradeId===trade.id);
-    if(decision?.method!=='FINAL_MATURITY_FALLBACK'||decision.floorTreatment!=='STANDARD_ONE_YEAR'||
+    if(!['FINAL_MATURITY_FALLBACK','CONTRACTUAL_CASHFLOW_WEIGHTED'].includes(decision?.method)||decision.floorTreatment!=='STANDARD_ONE_YEAR'||
        !present(decision.evidence)){
      ask('cvaMaturity','Document why cash-flow maturity cannot be calculated, confirm final contractual maturity and confirm the one-year floor applies.',trade.id);
      continue;
     }
-    maturityRows.push({id:trade.id,notional:Number(trade.notional),years:trade.endYears,decision});
+    let years=trade.endYears;
+    if(decision.method==='CONTRACTUAL_CASHFLOW_WEIGHTED'){
+     let flows;try{flows=JSON.parse(decision.cashflowsJson);}catch{}
+     if(!Array.isArray(flows)||!flows.length||flows.some(f=>!Number.isFinite(f.years)||f.years<=0||f.years>trade.endYears+1e-8||!Number.isFinite(f.amount)||f.amount<=0)){
+      ask('cvaMaturity','Supply evidenced positive contractual cash-flow weights and payment times within final maturity.',trade.id);continue;
+     }
+     const total=flows.reduce((n,f)=>n+f.amount,0);
+     years=flows.reduce((n,f)=>n+f.amount*f.years,0)/total;
+     if(!Number.isFinite(total)||!Number.isFinite(years)){ask('cvaMaturity','Resolve cash-flow maturity numeric range.',trade.id);continue;}
+    }
+    maturityRows.push({id:trade.id,notional:Number(trade.notional),years,decision});
    }
    if(maturityRows.length!==set.trades.length)continue;
    const nominal=maturityRows.reduce((sum,row)=>sum+row.notional,0);
