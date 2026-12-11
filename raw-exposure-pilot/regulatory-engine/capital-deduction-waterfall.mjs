@@ -49,3 +49,10 @@ export function applyCorrespondingDeductions(capital, deductions){
  if(holdings.some(x=>!seen.has(x.id))||allocations.some(x=>!seen.has(x.holdingId)))throw Error('Orphan residual allocation');
  return {rows,creditRwa:rows.filter(x=>x.book==='BANKING').reduce((s,x)=>s+x.rwa,0),marketRwa:rows.filter(x=>x.book==='HFT').reduce((s,x)=>s+x.rwa,0),previewOnly:true};
  }
+
+ // Reconcile the actual Tier 1 reduction, including Tier 2 shortfalls cascading into Tier 1.
+ export function reconcileHoldingLeverage(waterfall,{accountingAssetDeduction,evidence}){
+ const tier1Reduction=waterfall.working.filter(w=>w.tier==='CET1'||w.tier==='AT1').reduce((s,w)=>s+w.applied,0);
+ if(!Number.isFinite(accountingAssetDeduction)||accountingAssetDeduction<0||accountingAssetDeduction>tier1Reduction+1e-8||typeof evidence!=='string'||!evidence.trim())throw Error('Unreconciled holding leverage asset deduction');
+ return {tier1Reduction,accountingAssetDeduction,unallocatedTier1Reduction:tier1Reduction-accountingAssetDeduction,evidence,previewOnly:true};
+ }
