@@ -57,3 +57,16 @@ test('integrated SFT exposure excludes accounting assets already counted',()=>{
  assert.throws(()=>previewIntegratedSft({principal,master,agency,controls:{...controls,grossAssetControl:199}}));
  assert.throws(()=>previewIntegratedSft({principal,master,agency:[{...agency[0],id:'P'}],controls}));
 });
+
+import {calculateLeverage} from './leverage-2027.mjs';
+test('combined denominator counts netted derivatives and incremental SFT once',()=>{
+ const asOf='2027-04-01',scope='SOLO';
+ const trades=[{id:'T1',mtm:20,addon:10},{id:'T2',mtm:-15,addon:8}];
+ const data={asOf,scope,facilities:[],ccrTrades:trades,ccrSets:[{id:'S',nettingStatus:'ENFORCEABLE',marginMode:'UNMARGINED'}],leverageControls:{asOf,scope,grossAccountingAssets:1020,loanAssets:0,otherAssets:1000,derivativeAssets:20,assetDeduction:0,evidence:'Synthetic',noSftEvidence:'Synthetic',obsScopeEvidence:'Synthetic',derivativePolicyEvidence:'Synthetic'},leverageMargins:[{setId:'S',asOf,treatment:'NETTING_OR_VM_RELIEF_CLAIMED',nettingReview:'ELIGIBLE_CONFIRMED',vmReview:'NO_VM_RELIEF',evidence:'Synthetic'}],leverageSft:{principal:[{id:'P',product:'REVERSE_REPO',role:'PRINCIPAL',netting:'NONE',saleAccounting:'NO',restorationAmount:0,grossAsset:100,cashAndSecuritiesDelivered:100,cashAndSecuritiesReceived:98,evidence:'Synthetic'}],controls:{grossAssetControl:100,evidence:'Synthetic'}}};
+ const deps={capital:{ready:true,deducted:0,tier1:100},credit:{creditRwa:0},ccr:{rwa:10,workings:[{setId:'S',trades,value:5,current:{addOn:6},evidence:{}}]}};
+ const r=calculateLeverage(data,deps);
+ assert.equal(r.result,null);
+ assert.ok(Math.abs(r.combinedPreview.exposure-1017.4)<1e-8);
+ assert.equal(r.combinedPreview.sftAdjustment,2);
+ assert.equal(r.combinedPreview.previewOnly,true);
+});
