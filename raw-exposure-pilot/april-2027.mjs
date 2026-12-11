@@ -368,7 +368,18 @@ export function calculateApril(data) {
   const valid=exclusions.length===holdings.filter(h=>h.carryingValue>0).length&&new Set(exclusions.map(e=>e.sourceId)).size===exclusions.length&&holdings.filter(h=>h.carryingValue>0).every(h=>exclusions.filter(e=>e.holdingId===h.id&&e.instrumentId===h.instrumentId&&e.book===h.book&&Math.abs(Number(e.excludedAmount)-h.carryingValue)<1e-8&&e.rwaInventoryExcluded==='YES'&&String(e.evidence??'').trim()&&String(e.sourceId??'').trim()).length===1)&&!inventory.some(row=>exclusions.some(e=>row.id===e.sourceId||row.instrumentId===e.instrumentId||row.instrument===e.instrumentId));
   b.coveredInventoryChecked=valid;
   const w=assessment.waterfall;
-  b.coveredRatios=valid&&b.indicativeRwa>0&&result.capital.questions.every(q=>q.field==='holdingsEvidence')?{cet1:100*w.remaining.CET1/b.indicativeRwa,tier1:100*w.tier1/b.indicativeRwa,total:100*w.total/b.indicativeRwa,previewOnly:true}:null;
+  const trading=assessment.reconciliation.working.some(x=>x.residual>0&&holdings.find(h=>h.id===x.holdingId)?.book==='HFT');
+  if(trading&&data.capitalHoldingMarketPositions){
+   try{
+    const rerun=previewCombinedHoldingMarketRerun(data,assessment.reconciliation.working,holdings,data.capitalHoldingMarketPositions);
+    const baseMarket=result.market.rows.filter(x=>x.id==='ir'||x.id==='equity').reduce((sum,x)=>sum+x.rwa,0);
+    if(result.market.rwa===null||Math.abs(baseMarket-rerun.baseMarketRwa)>1e-7)throw Error('Market RWA base mismatch');
+    b.marketRerun=rerun;
+    b.marketRwa=rerun.incrementalMarketRwa;
+    b.indicativeRwa=b.baseCoveredRwa===null?null:b.baseCoveredRwa+b.creditRwa+b.marketRwa;
+   }catch(e){b.marketRerunError=e.message;}
+  }
+  b.coveredRatios=valid&&(!trading||!!b.marketRerun)&&b.indicativeRwa>0&&result.capital.questions.every(q=>q.field==='holdingsEvidence')?{cet1:100*w.remaining.CET1/b.indicativeRwa,tier1:100*w.tier1/b.indicativeRwa,total:100*w.total/b.indicativeRwa,previewOnly:true}:null;
  }
  const approved=result.capital.approvedHoldingCapital;
  if(approved){
