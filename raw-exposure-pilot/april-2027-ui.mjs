@@ -257,7 +257,7 @@ function renderStressDemo(){
  rating.disabled=!candidate;ratingLabel.append(rating);panel.append(ratingLabel,document.createElement('br'));
  for(const [label,values,grade] of [['Moderate',[40,100,10,20,5,2],'BB'],['Severe',[60,250,20,50,15,5],'B'],['Reset shocks',[0,0,0,0,0,0],'NONE']]){
   const button=document.createElement('button');button.textContent=label;button.onclick=()=>{
-   fields.forEach(([key],i)=>controls[key].value=values[i]);rating.value=candidate?grade:'NONE';npa.value='';concentration.value='';severity.value='50';assumptions.value='';
+   fields.forEach(([key],i)=>controls[key].value=values[i]);rating.value=candidate?grade:'NONE';npa.value='';concentration.value='';severity.value='50';assumptions.value='';syntheticRiskInputs=null;
    output.textContent='Parameters changed. Run scenario again.';dashboard.replaceChildren();exportButton.disabled=true;reportButton.disabled=true;
   };panel.append(button);
  }
@@ -280,7 +280,21 @@ function renderStressDemo(){
  const example=document.createElement('button');example.textContent='Load illustrative capital plan';example.type='button';example.onclick=()=>{
   assumptions.value=JSON.stringify({pillar2:{targetRatioPct:13,charges:[{risk:'Concentration',amount:5,basis:'RESIDUAL_AFTER_PILLAR1_AND_STRESS',evidence:'Synthetic residual charge'}],evidence:'Synthetic management target'},capitalPlan:{evidence:'Synthetic plan',years:[1,2,3].map(year=>({year,rwaGrowthPct:5,netProfit:8,dividends:2,cet1Issuance:year===2?10:0,at1Issuance:0,tier2Issuance:0,at1Redemption:0,tier2Redemption:0,residualPillar2:5,evidence:'Synthetic annual assumptions'}))},riskAppetite:{cet1Pct:10,tier1Pct:11,totalPct:13,evidence:'Synthetic appetite'},compareManagementActions:true},null,2);
   assumptions.dispatchEvent(new Event('input'));
- };assessment.append(example);panel.append(assessment);
+ };assessment.append(example);
+ const integrated=document.createElement('button');integrated.type='button';integrated.textContent='Load synthetic IRRBB and liquidity scenario';integrated.onclick=()=>{
+  const d=structuredClone(data);
+  d.bankingBook=[{id:'BB-A',currency:'INR',side:'ASSET',principal:100,maturityYears:3,rateType:'FIXED',couponPct:7,evidence:'Synthetic'},{id:'BB-L',currency:'INR',side:'LIABILITY',principal:100,maturityYears:1,rateType:'FLOAT',couponPct:5,firstResetYears:0,evidence:'Synthetic'}];
+  d.irrbbCurves=[{currency:'INR',baseYieldPct:6,upBps:200,downBps:-200,assetControl:100,liabilityControl:100,curveEvidence:'Synthetic',ledgerEvidence:'Synthetic'}];
+  d.irrbbPolicy={scopeEvidence:'Synthetic',scenarioApproval:'Synthetic',modelApproval:'Synthetic',frequency:'Annual',nmdTreatment:'EXCLUDED_NONE',prepaymentTreatment:'EXCLUDED_NONE'};
+  const date=new Date(Date.parse(d.asOf)+86400000).toISOString().slice(0,10),endDate=new Date(Date.parse(d.asOf)+40*86400000).toISOString().slice(0,10);
+  d.liquidityControls={openingCash:10,currency:'INR',perimeterEvidence:'Synthetic',cashEvidence:'Synthetic',calendarEvidence:'Synthetic',approval:'Synthetic'};
+  d.liquidityScenarios=[{type:'COMBINED',severity:'SEVERE',endDate,approval:'Synthetic'}];
+  d.liquidityPositions=[{id:'L1',sourceId:'GL1',category:'CONTRACT_OUT',amount:50,combinedDate:date,evidence:'Synthetic'}];
+  d.liquidityReconciliation=[{category:'CONTRACT_OUT',amount:50,records:1,evidence:'Synthetic'}];
+  syntheticRiskInputs=d;
+  assumptions.value=JSON.stringify({irrbbDirection:'up',liquidityScenario:{type:'COMBINED',severity:'SEVERE'},transmission:{niiRecognitionPct:50,fundingSpreadBps:250,fundingDays:365,evidence:'Synthetic'}},null,2);
+  assumptions.dispatchEvent(new Event('input'));
+ };let syntheticRiskInputs=null;assessment.append(integrated);panel.append(assessment);
  const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
  const run=document.createElement('button');run.textContent='Run multifactor stress';
  const exportButton=document.createElement('button');exportButton.textContent='Download scenario workings';exportButton.disabled=true;
@@ -298,7 +312,7 @@ function renderStressDemo(){
     if(!extra||Array.isArray(extra)||typeof extra!=='object'||Object.keys(extra).some(k=>!allowed.includes(k)))throw Error('Use only supported advanced ICAAP assumption keys.');
     Object.assign(scenario,extra);
    }
-   const r=exposureStress(data,scenario);
+   const r=exposureStress((scenario.irrbbDirection||scenario.liquidityScenario)&&syntheticRiskInputs?syntheticRiskInputs:data,scenario);
    if(!r.ready){output.textContent='Scenario withheld: review source controls and coverage.';return;}
    const fmt=x=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:2});
    for(const [label,value,detail] of [['Baseline CRAR',fmt(r.baseline.crar)+'%','Covered perimeter'],['Stressed CRAR',fmt(r.stressed.crar)+'%',fmt(r.stressed.crar-r.baseline.crar)+' percentage points'],['Capital depletion','₹'+fmt(r.loss)+' cr','Pre-tax net loss'],['Capital headroom','₹'+fmt(r.stressed.headroomAt9)+' cr','Against 9% minimum only']]){
