@@ -1,7 +1,7 @@
 import {reportingRegime} from './rule-applicability.mjs';
 
 export const irMarketFields={
- irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book specificCategory rating1 rating2 agency1 agency2 ratingEvidence guarantorType guaranteeEvidence',
+ irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book specificCategory rating1 rating2 agency1 agency2 ratingEvidence guarantorType guaranteeEvidence hostTreatment hostEvidence',
  irDerivativeTerms:'tradeId asOf scope book bookEvidence receiveCurrency payCurrency receiveNominal payNominal receiveFairValue payFairValue receiveYieldPct payYieldPct fixedSide fixedCouponPct paymentsPerYear nextReset receiveNextReset payNextReset valuationEvidence termsEvidence',
  irMarketControls:'asOf scope rowCount grossDirtyValue scopeEvidence reconciliationEvidence'
 };
@@ -61,7 +61,7 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
  for(const row of irMarketPositions){
   const frequency=Number(row.paymentsPerYear);
   if(!validDate(asOf)||!present(row.id)||ids.has(row.id)||!present(row.instrument)||
-     !['CENTRAL_GOVT','STATE_GOVT','CORPORATE'].includes(row.issuerType)||row.currency!=='INR'||row.book!=='HFT'||
+     !['CENTRAL_GOVT','STATE_GOVT','CORPORATE','FOREIGN_SOVEREIGN'].includes(row.issuerType)||!(row.issuerType==='FOREIGN_SOVEREIGN'?/^[A-Z]{3}$/.test(row.currency):row.currency==='INR')||row.book!=='HFT'||
      row.asOf!==asOf||row.scope!==scope||!['LONG','SHORT'].includes(row.side)||
      !validDate(row.maturity)||row.maturity<=asOf||(Date.parse(row.maturity)-Date.parse(asOf))/86400000>36500||
      !money(row.faceValue)||Number(row.faceValue)===0||!money(row.couponPct)||
@@ -76,7 +76,16 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
    continue;
   }
   let specificRate=0;
-  if(row.issuerType==='CORPORATE'&&row.specificCategory==='GOVERNMENT_GUARANTEED'){
+  if(row.issuerType==='FOREIGN_SOVEREIGN'){
+   if(row.side!=='LONG'||row.hostTreatment!=='STANDARD_TABLE_CONFIRMED'||!present(row.hostEvidence)||!present(row.ratingEvidence)){ask('specificRisk','Confirm foreign sovereign rating, INR-equivalent valuation and no applicable host override.',row.id);continue;}
+   const grade=String(row.rating1??'').replace(/[+-]$/,'');
+   const boundary=months=>{const d=new Date(asOf),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));return d.toISOString().slice(0,10);};
+   if(['AAA','AA'].includes(grade))specificRate=0;
+   else if(['A','BBB'].includes(grade))specificRate=row.maturity<=boundary(6)?.0025:row.maturity<=boundary(24)?.01:.016;
+   else if(['BB','B','UNRATED'].includes(grade))specificRate=.08;
+   else if(['CCC','CC','C','D'].includes(grade))specificRate=.12;
+   else{ask('specificRisk','Supply supported normalized sovereign rating.',row.id);continue;}
+  }else if(row.issuerType==='CORPORATE'&&row.specificCategory==='GOVERNMENT_GUARANTEED'){
    if(row.side!=='LONG'||!['CENTRAL_GOVT','STATE_GOVT'].includes(row.guarantorType)||!present(row.guaranteeEvidence)){ask('specificRisk','Supply evidenced eligible government guarantee for the entire long debt position.',row.id);continue;}
    const boundary=months=>{const d=new Date(asOf),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));return d.toISOString().slice(0,10);};
    specificRate=row.guarantorType==='CENTRAL_GOVT'?0:row.maturity<=boundary(6)?.0025:row.maturity<=boundary(24)?.01:.016;
@@ -97,14 +106,15 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
    ask('irValuation','Resolve an invalid calculated duration or sensitivity.',row.id);
    continue;
   }
-  const signature=JSON.stringify([row.issuerType,row.maturity,Number(row.couponPct),frequency,Number(row.yieldPct)]);
+  const signature=JSON.stringify([row.currency,row.issuerType,row.maturity,Number(row.couponPct),frequency,Number(row.yieldPct)]);
   const previous=instruments.get(row.instrument);
   if(previous&&previous.signature!==signature)ask('irTerms','Reconcile inconsistent terms or marks for this instrument before netting.',row.id);
-  if(!previous)instruments.set(row.instrument,{signature,band,sensitivity:0});
+  if(!previous)instruments.set(row.instrument,{signature,band,currency:row.currency,sensitivity:0});
   instruments.get(row.instrument).sensitivity+=sensitivity*(row.side==='LONG'?1:-1);
   positions.push({id:row.id,instrument:row.instrument,specificRate,specificCharge:Number(row.dirtyValue)*specificRate,...working,band,shock:ladder[band][2],sensitivity,evidence:row});
  }
- const currencyEntries=new Map([['INR',[...instruments.values()]]]);
+ const currencyEntries=new Map([['INR',[]]]);
+ for(const entry of instruments.values()){if(!currencyEntries.has(entry.currency))currencyEntries.set(entry.currency,[]);currencyEntries.get(entry.currency).push(entry);}
  const derivativeLegs=includeDerivatives?buildDerivativeLegs({asOf,scope,ccrTrades,irDerivativeTerms,ask}):[];
  for(const leg of derivativeLegs){
   if(!currencyEntries.has(leg.currency))currencyEntries.set(leg.currency,[]);
