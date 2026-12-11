@@ -1,4 +1,4 @@
-import {aprilRuleVerification,assessAprilStatutoryEvidence,reconcileAprilInventory,reconcileAprilOverlays,reconcileAprilProvisionBasis} from './regulatory-engine/april-release-controls.mjs';
+import {aprilRuleVerification,assessAprilCashSettlements,assessAprilStatutoryEvidence,reconcileAprilInventory,reconcileAprilOverlays,reconcileAprilProvisionBasis} from './regulatory-engine/april-release-controls.mjs';
 import {assessCapitalOverlays} from './regulatory-engine/capital-overlays.mjs';
 import {adcFields,finishedPropertyFields,otherPropertyFields} from './regulatory-engine/real-estate-2027.mjs';
 import {specialisedFields} from './regulatory-engine/specialised-lending-2027.mjs';
@@ -493,6 +493,8 @@ export function calculateApril(data) {
   const overlays=reconcileAprilOverlays(data,inventory);
   const provisionBasis=reconcileAprilProvisionBasis(data,result,inventory);
   result.bridge.statutoryControls={inventory,overlays,provisionBasis,ruleVerification:aprilRuleVerification};
+  const cashSettlements=assessAprilCashSettlements(data);
+  if(cashSettlements)result.bridge.statutoryControls.cashSettlements=cashSettlements;
   if(!data[legacyAprilEvidence]&&data.statutoryControls.releaseEvidence)
    result.bridge.statutoryControls.releaseEvidence=assessAprilStatutoryEvidence(data,result,result.bridge.statutoryControls);
   if(data[legacyAprilProvisionCalculation]&&Number(data.capitalControls?.generalProvisions)>0&&provisionBasis.ready&&
@@ -548,6 +550,11 @@ export function assessAprilRelease(result,{legacy=false,legacyEvidence=false}={}
    issues.push(...controls.inventory.issues,...controls.overlays.issues,...controls.provisionBasis.issues,...controls.ruleVerification.issues);
    if(controls.releaseEvidence)issues.push(...controls.releaseEvidence.issues);
    else if(!legacyEvidence)issues.push('Independent class-level CCR reconciliation and dated bank supervisory evidence are missing.');
+   if(controls.cashSettlements){
+    issues.push(...controls.cashSettlements.issues);
+    if(controls.cashSettlements.workings.length)
+     issues.push('Cash settlement workings await statutory RWA and general-provision basis mapping.');
+   }
    if(!result.leverage.result)issues.push('Leverage exposure or qualifying Tier 1 reconciliation is unresolved.');
   }else{
    issues.push('Bank-wide exposure inventory and independent completeness controls are outside the supported portfolio scope.');

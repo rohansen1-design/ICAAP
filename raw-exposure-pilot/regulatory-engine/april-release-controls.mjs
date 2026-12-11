@@ -180,3 +180,65 @@ export function assessAprilStatutoryEvidence(data,result,controls){
   issues.push('The covered statutory basis requires the bilateral counterparty default RWA inclusion interpretation.');
  return {ready:issues.length===0,issues};
 }
+
+export function assessAprilCashSettlements(data){
+ const pack=data.statutoryControls?.cashSettlements;
+ if(pack===undefined)return null;
+ const issues=[],workings=[];
+ const nonnegative=value=>number(value)&&Number(value)>=0;
+ if(pack?.asOf!==data.asOf||pack?.scope!==data.scope||!text(pack?.evidence)||!text(pack?.calendarEvidence)||
+    !Array.isArray(pack?.rows)||pack.rowCount!==pack.rows.length||!nonnegative(pack?.grossTransferred)){
+  return {ready:false,issues:['Reconcile the dated cash settlement inventory, business-day calendar and independent transfer control.'],workings};
+ }
+ const ids=new Set();
+ const ccrIds=new Set((data.ccrTrades??[]).map(trade=>trade.id));
+ const classControl=data.statutoryControls?.releaseEvidence?.ccrClasses;
+ if(Array.isArray(classControl)){
+  const reported=classControl.find(row=>row?.kind==='CASH_SETTLEMENT')?.positionIds;
+  if(!Array.isArray(reported)||reported.length!==pack.rows.length||new Set(reported).size!==reported.length||
+     pack.rows.some(row=>!reported.includes(row?.id)))
+   issues.push('Cash settlement position IDs do not reconcile to the independent CCR class schedule.');
+ }
+ for(const row of pack.rows){
+  if(!text(row?.id)||ids.has(row.id)||ccrIds.has(row.id)||!['SECURITIES','FX','GOLD'].includes(row.product)||
+     !['DVP','FREE_DELIVERY'].includes(row.method)||row.status!=='FAILED_OPEN'||!text(row.evidence)||
+     !iso(row.dueDate)||row.dueDate>data.asOf||!Number.isInteger(row.daysOverdue)||row.daysOverdue<0||row.daysOverdue>(Date.parse(data.asOf)-Date.parse(row.dueDate))/86400000||
+     !nonnegative(row.transferred)||!number(row.replacementCost)){
+   issues.push('Reconcile unique open cash settlement failure, valuation and aging for '+(row?.id??'the source record')+'.');
+   continue;
+  }
+  ids.add(row.id);
+  const replacementCost=Math.max(0,Number(row.replacementCost));
+  const transferred=Number(row.transferred),days=row.daysOverdue;
+  if(row.method==='DVP'){
+   if(transferred!==0){
+    issues.push('Confirm simultaneous settlement and zero delivered amount for failed DvP '+row.id+'.');
+    continue;
+   }
+   const factor=days<5?0:days<=15?.09:days<=30?.5:days<=45?.75:1;
+   workings.push({id:row.id,method:row.method,days,replacementCost,factor,capitalCharge:replacementCost*factor,rwa:null});
+   continue;
+  }
+  if(row.firstLegDelivered!=='YES'||row.sameValueDate!=='NO'||transferred<=0||
+     (days<5&&(!nonnegative(row.counterpartyRiskWeightPct)||!text(row.riskWeightEvidence)))){
+   issues.push('Evidence the delivered first leg, unresolved second leg and applicable counterparty risk weight for '+row.id+'.');
+   continue;
+  }
+  const exposure=transferred+(days>=5?replacementCost:0);
+  const riskWeightPct=days>=5?1250:Number(row.counterpartyRiskWeightPct);
+  const rwa=exposure*riskWeightPct/100;
+  if(!Number.isFinite(rwa)){
+   issues.push('Resolve numeric range for '+row.id+'.');
+   continue;
+  }
+  workings.push({id:row.id,method:row.method,days,exposure,riskWeightPct,capitalCharge:null,rwa});
+ }
+ const gross=pack.rows.reduce((sum,row)=>sum+Number(row?.transferred),0);
+ if(!equal(gross,pack.grossTransferred))issues.push('Cash settlement delivered amounts do not reconcile to the independent control.');
+ const dvpCapitalCharge=workings.reduce((sum,r)=>sum+(r.capitalCharge??0),0);
+ const freeDeliveryRwa=workings.reduce((sum,r)=>sum+(r.rwa??0),0);
+ if(![dvpCapitalCharge,freeDeliveryRwa].every(Number.isFinite))issues.push('Resolve settlement totals outside finite numeric range.');
+ return {ready:issues.length===0,issues,workings,dvpCapitalCharge:issues.length?null:dvpCapitalCharge,
+  freeDeliveryRwa:issues.length?null:freeDeliveryRwa,provisionCapMapped:false,
+  source:'https://www.rbi.org.in/scripts/BS_ViewMasDirections.aspx?id=13159',clause:'86(3)–(5), Table 18'};
+}

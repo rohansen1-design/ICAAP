@@ -107,6 +107,16 @@ jobs:
             assert.equal(report.result.bridge.releaseAssessment.componentReconciliation,true);
             assert.equal(report.result.bridge.releaseAssessment.statutoryRwa,null);
             assert.equal(report.result.bridge.releaseAssessment.statutoryCrar,null);
+            completed.cashSettlements={asOf:completed.inventory.asOf,scope:completed.inventory.scope,
+              evidence:'Synthetic ledger',calendarEvidence:'Synthetic calendar',rowCount:1,grossTransferred:0,
+              rows:[{id:'DVP-01',product:'SECURITIES',method:'DVP',status:'FAILED_OPEN',dueDate:'2027-03-22',
+                daysOverdue:5,transferred:0,replacementCost:100,evidence:'Synthetic settlement failure'}]};
+            completed.releaseEvidence.ccrClasses.find(row=>row.kind==='CASH_SETTLEMENT').positionIds=['DVP-01'];
+            await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
+              name:'synthetic-cash-settlements.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(completed))
+            });
+            await page.getByText('Failed cash settlement workings',{exact:true}).click();
+            await page.getByText(/"dvpCapitalCharge": 9/).waitFor();
             if(errors.length)throw Error(errors.join('; '));
           } finally {await browser.close();}
           JS

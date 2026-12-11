@@ -848,3 +848,25 @@ test('a complete synthetic evidence template passes the data gates and withholds
  assert.deepEqual(replayApril(approved),result);
  assert.equal(approved.payload.result.bridge.releaseAssessment.statutoryCrar,null);
 });
+
+test('failed cash settlement workings keep DvP charges apart from free-delivery RWA',()=>{
+ const data=aprilDemo(),base=calculateApril(data);
+ const rows=[4,5,15,16,30,31,45,46].map(days=>({id:'DVP-'+days,product:'SECURITIES',method:'DVP',
+  status:'FAILED_OPEN',dueDate:'2026-12-01',daysOverdue:days,transferred:0,replacementCost:100,evidence:'Synthetic'}));
+ rows.push(...[4,5].map(days=>({id:'FREE-'+days,product:'FX',method:'FREE_DELIVERY',status:'FAILED_OPEN',
+  dueDate:'2027-03-22',daysOverdue:days,transferred:10,replacementCost:2,firstLegDelivered:'YES',
+  sameValueDate:'NO',counterpartyRiskWeightPct:50,riskWeightEvidence:'Synthetic risk weight',evidence:'Synthetic'})));
+ data.statutoryControls={cashSettlements:{asOf:data.asOf,scope:data.scope,evidence:'Synthetic inventory',calendarEvidence:'Synthetic calendar',
+  rowCount:rows.length,grossTransferred:20,rows}};
+ const result=calculateApril(data);
+ const cash=result.bridge.statutoryControls.cashSettlements;
+ assert.equal(cash.ready,true);
+ assert.deepEqual(cash.workings.map(row=>row.capitalCharge),[0,9,9,50,50,75,75,100,null,null]);
+ assert.deepEqual(cash.workings.slice(-2).map(row=>row.rwa),[5,150]);
+ assert.equal(cash.freeDeliveryRwa,155);
+ assert.equal(cash.provisionCapMapped,false);
+ assert.equal(result.bridge.coveredSubtotal,base.bridge.coveredSubtotal);
+ assert.equal(result.bridge.releaseAssessment.statutoryRwa,null);
+ rows[1].id=data.ccrTrades[0].id;
+ assert.equal(calculateApril(data).bridge.statutoryControls.cashSettlements.ready,false);
+});
