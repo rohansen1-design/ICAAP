@@ -33,6 +33,22 @@ export function previewPrincipalSft(rows,{grossAssetControl,evidence}){
  if(!Number.isFinite(grossAssets+counterpartyExposure))throw Error('SFT exposure overflow');
  return {working,grossAssets,counterpartyExposure,exposure:grossAssets+counterpartyExposure,previewOnly:true};
 }
+// Preview only: legal enforceability and accounting netting are separate determinations.
+export function previewSftMasterNetting(rows,controls){
+ const ids=new Set(),sets=new Map();
+ const gross=previewPrincipalSft(rows.map(r=>({...r,netting:'NONE'})),controls);
+ for(const r of rows){
+  if(r.netting!=='MASTER'||!present(r.setId)||!present(r.counterpartyId)||!present(r.legalEvidence)||r.enforceable!=='YES'||ids.has(r.id))throw Error('Unresolved SFT master netting eligibility');
+  ids.add(r.id);
+  const set=sets.get(r.setId)??{setId:r.setId,counterpartyId:r.counterpartyId,delivered:0,received:0};
+  if(set.counterpartyId!==r.counterpartyId)throw Error('Mixed counterparties in SFT netting set');
+  set.delivered+=r.cashAndSecuritiesDelivered;set.received+=r.cashAndSecuritiesReceived;sets.set(r.setId,set);
+ }
+ const working=[...sets.values()].map(s=>({...s,counterpartyExposure:Math.max(0,s.delivered-s.received)}));
+ const counterpartyExposure=working.reduce((a,s)=>a+s.counterpartyExposure,0);
+ if(!Number.isFinite(counterpartyExposure+gross.grossAssets))throw Error('SFT exposure overflow');
+ return {working,grossAssets:gross.grossAssets,counterpartyExposure,exposure:gross.grossAssets+counterpartyExposure,previewOnly:true};
+}
 export function calculateLeverage(data,{capital,credit,ccr}){
  const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
  const questions=[];
