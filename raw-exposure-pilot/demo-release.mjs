@@ -34,6 +34,17 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   Object.assign(row,{rating:shock.rating,odrPct:shock.odrPct,ratingEvidence:'Synthetic stress assumption',odrEvidence:'Synthetic stress ODR assumption'});
  }
  let loss=0;
+ const npaChanges=[];
+ for(const shock of scenario.npaMigrations??[]){
+  const row=snapshot.facilities.find(f=>f.id===shock.id);
+  if(!row||seen.has(shock.id)||row.status!=='PERFORMING'||!['CORPORATE','NBFC','HOUSING'].includes(row.classification)||row.collateralId||row.financialCollateralId||row.guaranteeId||Number(row.undrawn)!==0)throw Error('Select unique supported funded NPA migration without other protection or rating shock.');
+  const provision=shock.specificProvision;
+  if(!Number.isFinite(provision)||provision<0||provision>Number(row.drawn))throw Error('Invalid incremental specific provision.');
+  if(row.classification==='HOUSING'&&shock.propertyDependentRepayment!=='NO')throw Error('Confirm non-property-dependent repayment.');
+  seen.add(shock.id);loss+=provision;
+  Object.assign(row,{status:'NPA',specificProvision:provision,npaSecurity:row.classification==='HOUSING'?'QUALIFYING_RESIDENTIAL':'FULLY_UNSECURED',propertyDependentRepayment:shock.propertyDependentRepayment,npaEvidence:'Synthetic scenario migration assumption'});
+  npaChanges.push({id:row.id,openingStatus:'PERFORMING',stressedStatus:'NPA',incrementalProvision:provision});
+ }
  for(const row of snapshot.equityPositions??[]){
   if(pct&&row.side!=='LONG')throw Error('Only long equity positions supported in this scenario.');
   const delta=Number(row.value)*pct/100;loss+=delta;row.value=Number(row.value)-delta;
@@ -115,5 +126,5 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  const warnings=[];
  if(stressed.workings.capital.at1>0&&cet1/rwa<=.06125)warnings.push('AT1 loss absorption requires instrument-level assessment; stressed capital stack is pre-trigger illustrative only.');
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,bondChanges,fxChanges,propertyChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. No default, tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
 }
