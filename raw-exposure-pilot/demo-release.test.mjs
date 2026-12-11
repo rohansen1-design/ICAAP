@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {demoRelease,exposureStress} from './demo-release.mjs';
-import {aprilDemo} from './april-2027.mjs';
+import {aprilDemo,calculateApril,financialCrmDemo} from './april-2027.mjs';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 test('covered baseline reconciles risk rows and capital',()=>{
  const r=demoRelease();assert.equal(r.ready,true);
@@ -90,4 +90,26 @@ test('Pillar 2, capital planning, appetite and issuance comparison reconcile',()
  assert.throws(()=>exposureStress(aprilDemo(),{pillar2:{...pillar2,charges:[...pillar2.charges,...pillar2.charges]}}));
  assert.throws(()=>exposureStress(aprilDemo(),{capitalPlan:{years:[{...year,tier2Redemption:1000}],evidence:'Synthetic'}}));
  assert.throws(()=>exposureStress(aprilDemo(),{transmission:{niiRecognitionPct:100,fundingSpreadBps:0,fundingDays:0,evidence:'Synthetic'}}));
+});
+
+test('cash secured NPA migration and write-off reconciliation',()=>{
+ const d=aprilDemo();
+ const f=d.facilities.find(x=>x.id==='CASH-1');
+ // Existing cash facility has an undrawn commitment; reconcile it before using funded-only migration.
+ const r=exposureStress(d,{npaMigrations:[{id:'CORP-1',specificProvision:25}]});
+ assert.equal(r.ready,true);near(r.loss,25);
+ const c=d.facilities.find(x=>x.id==='CORP-1');
+ Object.assign(c,{status:'NPA',npaSecurity:'FULLY_UNSECURED',npaEvidence:'Synthetic',specificProvision:15,partialWriteOff:10,npaGrossBasis:'BEFORE_WRITE_OFF',writeOffEvidence:'Synthetic ledger'});
+ const result=calculateApril(d);
+ assert.notEqual(result.credit.creditRwa,null);
+ near(result.credit.creditRwa-calculateApril(aprilDemo()).credit.creditRwa,-25);
+ delete c.writeOffEvidence;
+ assert.equal(calculateApril(d).credit.creditRwa,null);
+});
+test('financial collateral NPA migration retains eligible protection',()=>{
+ const d=financialCrmDemo();
+ const r=exposureStress(d,{npaMigrations:[{id:'CORP-1',specificProvision:25}]});
+ assert.equal(r.ready,true);near(r.loss,25);
+ near(r.stressed.totalCapital,r.baseline.totalCapital-25);
+ near(r.rows.find(x=>x.id==='credit').stressed-r.rows.find(x=>x.id==='credit').baseline,-25);
 });
