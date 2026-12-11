@@ -416,13 +416,15 @@ export function calculateApril(data) {
   try{
    const holdings=result.capital.holdingWorking;
    // The whole holding is excluded from source RWA before residual exposures are added back.
-   const excluded=holdings.map(h=>({holdingId:h.id,carryingValue:h.carryingValue,residual:0,deduction:h.carryingValue}));
+   const exclusionInventory=[...holdings,...(result.capital.timingDta??[]).map(w=>({id:w.id,instrumentId:w.id,book:'BANKING',carryingValue:w.gross}))];
+   if(new Set(exclusionInventory.map(h=>h.id)).size!==exclusionInventory.length)throw Error('Duplicate identifier in investment and DTA inventory.');
+   const excluded=exclusionInventory.map(h=>({holdingId:h.id,carryingValue:h.carryingValue,residual:0,deduction:h.carryingValue}));
    const exclusions=(data.capitalHoldingExclusions??[]).map(e=>({...e,excludedAmount:String(e.excludedAmount??'').trim()?Number(e.excludedAmount):NaN}));
-   const checked=reconcileExcludedHoldings(excluded,holdings,exclusions);
+   const checked=reconcileExcludedHoldings(excluded,exclusionInventory,exclusions);
    const inventory=[...(data.facilities??[]),...(data.positions??[]),...(data.equityPositions??[]),...(data.irMarketPositions??[]),...(data.ccrTrades??[])];
    if(inventory.some(row=>exclusions.some(e=>row.id===e.sourceId||row.instrumentId===e.instrumentId||row.instrument===e.instrumentId)))throw Error('Holding already present in covered RWA inventory.');
    if(!Number.isFinite(result.bridge.coveredSubtotal)||result.bridge.coveredSubtotal<=0)throw Error('Resolve base RWA before applying holding adjustments.');
-   const holding=assessCoveredBankingHoldings(data,holdings,result.capital.preHoldingCapital);
+   const holding=assessCoveredBankingHoldings(data,holdings,result.capital.preHoldingCapital,result.capital.timingDta);
    const {waterfall:w,residual}=holding;
    result.capital={...result.capital,ready:true,cet1:w.remaining.CET1,at1:w.remaining.AT1,tier1:w.tier1,tier2:w.remaining.TIER2,total:w.total,holdingAssessment:holding};
    result.bridge.coveredSubtotal+=residual.creditRwa;
@@ -501,8 +503,9 @@ export function readUpload(group,source) {
  if (row.length||pending) rows.push([...row,cell]);
  const [columns,...records]=rows.filter(cells=>cells.some(value=>value.trim()!==''));
  const keys=inputs[group].split(' ');
- if (!columns||columns.length!==keys.length||new Set(columns).size!==columns.length||
-     columns.some(key=>!keys.includes(key))) throw Error('Use the column headers in the downloaded template.');
+ const expectedKeys=group==='capitalControls'&&columns?.length===keys.length-1&&!columns.includes('timingDtaGross')?keys.filter(key=>key!=='timingDtaGross'):keys;
+ if (!columns||columns.length!==expectedKeys.length||new Set(columns).size!==columns.length||
+     columns.some(key=>!expectedKeys.includes(key))) throw Error('Use the column headers in the downloaded template.');
  if (records.some(cells=>cells.length!==columns.length)) throw Error('A record has the wrong number of columns.');
  const parsed=records.map(cells=>Object.fromEntries(columns.map((key,i)=>[
   key,key==='loanOrdinal'&&cells[i]!==''?Number(cells[i]):cells[i]

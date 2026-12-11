@@ -152,3 +152,20 @@ test('significant common shares apply both recognition caps and risk-weight only
  assert.equal(individual.waterfall.remaining.CET1,95);
  assert.throws(()=>assessCoveredBankingHoldings(input,[{...holding,significantEligibility:'INDEPENDENTLY_CONFIRMED'}],capital));
 });
+
+test('mixed holdings use the shared opening CET1 basis illustrated in RBI C-2 and D-1',()=>{
+ const equity={tier:'CET1',book:'BANKING',reciprocal:'NO',evidence:'Benchmark'};
+ const holdings=[
+  {...equity,id:'ORD',issuerId:'A',instrumentId:'EA',ownershipPct:5,carryingValue:51,eligibility:'DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION'},
+  {...equity,id:'SIG',issuerId:'B',instrumentId:'EB',ownershipPct:15,carryingValue:45,
+   eligibility:'DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION',significantEligibility:'INDEPENDENTLY_CONFIRMED_NO_TIMING_DTA'}
+ ];
+ const weights=holdings.map(h=>({holdingId:h.id,approval:'INDEPENDENT_REVIEW_APPROVED',riskWeightPct:250,evidence:'Benchmark'}));
+ const r=assessCoveredBankingHoldings({capitalControls:{holdingActivationEvidence:'Synthetic'},capitalHoldingRiskWeights:weights},
+  holdings,{CET1:400,AT1:200,TIER2:600});
+ assert.equal(r.thresholds.threshold,40);
+ assert.equal(r.thresholds.significantCommonShares.individualLimit,40);
+ assert.equal(r.thresholds.significantCommonShares.cet1BeforeCommonShares,389);
+ assert.equal(r.reconciliation.deductions.CET1,16);
+ assert.equal(r.residual.creditRwa,200);
+});

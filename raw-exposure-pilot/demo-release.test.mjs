@@ -230,3 +230,33 @@ test('significant common shares reapply the recognition limit in stress and proj
  near(r.stressed.holding.residual.creditRwa,27.75);
  near(r.capitalPlan.years[0].closing.holding.residual.creditRwa,29.75);
 });
+
+test('joint recognition reconciles timing DTA and significant shares and transmits through forecasts',()=>{
+ const data=aprilHoldingDemo();
+ Object.assign(data.capitalHoldings[0],{ownershipPct:12,eligibility:'DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION',
+  significantEligibility:'INDEPENDENTLY_CONFIRMED_JOINT_TIMING_DTA'});
+ data.capitalAdjustments.push({id:'DTA-01',kind:'TIMING_DTA',gross:10,dtl:0,notAlreadyReflected:'YES',evidence:'Synthetic timing-difference tax asset'});
+ data.capitalControls.timingDtaGross=10;
+ data.capitalHoldingExclusions.push({holdingId:'DTA-01',instrumentId:'DTA-01',sourceId:'TAX-GL-01',book:'BANKING',
+  excludedAmount:10,rwaInventoryExcluded:'YES',evidence:'Synthetic tax GL control'});
+ const recognised=98*15/85;
+ data.capitalControls.holdingLeverageAssetDeduction=23-recognised;
+ data.leverageControls.assetDeduction=4+23-recognised;
+ const base=demoRelease(data,[]);
+ assert.equal(base.ready,true);
+ assert.ok(base.workings.leverage.result);
+ const {thresholds}=base.workings.capital.holdingAssessment;
+ near(thresholds.significantCommonShares.recognised,recognised*12.1/22.1);
+ near(thresholds.timingDifferenceDta.recognised,recognised*10/22.1);
+ near(base.baseline.cet1,98+recognised);
+ const raw=demoRelease(aprilDemo(),[]).baseline.rwa;
+ near(base.baseline.rwa,raw+2.5*recognised);
+ const r=exposureStress(data,{id:'JOINT',operationalLoss:10,capitalPlan:{evidence:'Synthetic',
+  years:[{year:1,rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+   at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'}]}});
+ assert.equal(r.ready,true);
+ near(r.stressed.rwa,raw+2.5*(88*15/85));
+ near(r.capitalPlan.years[0].closing.rwa,raw+2.5*(96*15/85));
+ data.capitalHoldingExclusions.pop();
+ assert.equal(demoRelease(data,[]).ready,false);
+});

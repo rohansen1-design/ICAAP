@@ -9,7 +9,7 @@ export const demoScenarios=[
  {id:'SEVERE',label:'Illustrative severe capital sensitivity',loss:25,rwaIncreasePct:15}
 ];
 function coveredHoldingPosition(data,run,preHoldingCapital,baseRwa,holdings=run.capital.holdingWorking){
- const holding=assessCoveredBankingHoldings(data,holdings,preHoldingCapital);
+ const holding=assessCoveredBankingHoldings(data,holdings,preHoldingCapital,run.capital.timingDta);
  const {waterfall:w,residual}=holding;
  const rwa=baseRwa+residual.creditRwa;
  if(!Number.isFinite(rwa)||rwa<=0)throw Error('Resolve covered holding-adjusted RWA.');
