@@ -56,3 +56,17 @@ test('FX option delta signs and forward aggregation',()=>{
  d.ccrTrades=[{...a,strike:0}];d.ccrControls.tradeCount=1;d.ccrControls.netMtm=0;
  assert.equal(calculateCcr(d,credit).rwa,null);
 });
+
+test('elevated MPOR floors, dispute doubling and unmargined cap',()=>{
+ const d=aprilDemo(),credit=calculateApril(d).credit,s=d.ccrSets[0];
+ Object.assign(s,{marginMode:'DAILY_BILATERAL_CASH_INR',estimatedMpor:5,variationMargin:0,netIndependentCollateral:0,threshold:0,minimumTransfer:0,standardFloorEvidence:'Synthetic floor review',mporTreatment:'ELEVATED_REVIEW',illiquidCollateral:'NO',hardToReplaceTrades:'NO',priorQuarterTradeCount:5000,repeatedMarginDisputes:'NO',mporReviewEvidence:'Synthetic'});
+ for(const [changes,floor] of [[{},10],[{priorQuarterTradeCount:5001},20],[{repeatedMarginDisputes:'YES'},40],[{priorQuarterTradeCount:5000},20],[{repeatedMarginDisputes:'NO',illiquidCollateral:'YES'},20],[{illiquidCollateral:'NO',hardToReplaceTrades:'YES'},20]]){
+  Object.assign(s,changes);
+  const r=calculateCcr(d,credit);assert.deepEqual(r.questions,[]);
+  const w=r.workings[0];for(const t of w.trades){near(t.mporFloor,floor);near(t.mf,1.5*Math.sqrt(floor/250));}
+  assert.ok(w.ead<=w.cap.ead+1e-8);
+ }
+ s.estimatedMpor=60;
+ const r=calculateCcr(d,credit);assert.deepEqual(r.questions,[]);near(r.workings[0].trades[0].mpor,60);
+ delete s.mporReviewEvidence;assert.equal(calculateCcr(d,credit).rwa,null);
+});
