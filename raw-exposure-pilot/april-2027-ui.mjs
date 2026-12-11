@@ -258,15 +258,16 @@ function renderStressDemo(){
  for(const [label,values,grade] of [['Moderate',[40,100,10,20,5,2],'BB'],['Severe',[60,250,20,50,15,5],'B'],['Reset shocks',[0,0,0,0,0,0],'NONE']]){
   const button=document.createElement('button');button.textContent=label;button.onclick=()=>{
    fields.forEach(([key],i)=>controls[key].value=values[i]);rating.value=candidate?grade:'NONE';
-   output.textContent='Parameters changed. Run scenario again.';dashboard.replaceChildren();exportButton.disabled=true;
+   output.textContent='Parameters changed. Run scenario again.';dashboard.replaceChildren();exportButton.disabled=true;reportButton.disabled=true;
   };panel.append(button);
  }
  const dashboard=document.createElement('div');dashboard.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0';
  const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
  const run=document.createElement('button');run.textContent='Run multifactor stress';
  const exportButton=document.createElement('button');exportButton.textContent='Download scenario workings';exportButton.disabled=true;
+ const reportButton=document.createElement('button');reportButton.textContent='Download management report (CSV)';reportButton.disabled=true;
  run.onclick=()=>{
-  exportButton.disabled=true;dashboard.replaceChildren();
+  exportButton.disabled=true;reportButton.disabled=true;dashboard.replaceChildren();
   try{
    const scenario={id:'CUSTOM',...Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]))};
    if(candidate&&rating.value!=='NONE')scenario.downgrades=[{id:candidate.id,rating:rating.value,odrPct:rating.value==='BB'?2:5}];
@@ -297,10 +298,16 @@ function renderStressDemo(){
    capitalRows.forEach((cells,i)=>{const tr=document.createElement('tr');cells.forEach(value=>{const td=document.createElement(i?'td':'th');td.style.cssText='padding:8px;border-bottom:1px solid #94a3b8;text-align:left';td.textContent=value;tr.append(td);});table.append(tr);});dashboard.append(table);
    const buffer=document.createElement('p');buffer.style.gridColumn='1/-1';buffer.textContent='Illustrative domestic non-D-SIB thresholds: total capital minimum 9%; including 2.5% CCB, 11.5%. Stressed total capital headroom at 11.5%: ₹'+fmt(r.stressed.totalCapital-.115*r.stressed.rwa)+' crore. Separate CET1 and Tier 1 tests and other overlays are required.';dashboard.append(buffer);
    output.textContent=['Measure | Baseline | Stressed',...['rwa','cet1','totalCapital','crar'].map(k=>k+' | '+fmt(r.baseline[k])+' | '+fmt(r.stressed[k])),...r.rows.map(x=>x.label+' | '+fmt(x.baseline)+' | '+fmt(x.stressed)),'Capital loss: '+fmt(r.loss),'Headroom at 9%: '+fmt(r.stressed.headroomAt9),r.method].join('\n');
+   reportButton.disabled=false;reportButton.onclick=()=>{
+    const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
+    const rows=[['ICAAP management scenario report'],['Reporting date',data.asOf],['Scope',r.scope],['Units','INR crore except ratios and shock parameters'],['Scenario',scenario.id],...Object.entries(scenario).filter(([k])=>k!=='id').map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):v]),[],...capitalRows,[],['Risk','Baseline RWA','Stressed RWA','Change'],...r.rows.map(x=>[x.label,x.baseline,x.stressed,x.stressed-x.baseline]),['Total',r.baseline.rwa,r.stressed.rwa,r.stressed.rwa-r.baseline.rwa],['Net capital loss',r.loss],['Method',r.method],...r.pending.map(x=>['Coverage exception',x])];
+    download('ICAAP_management_scenario.csv',rows.map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+   };
    exportButton.disabled=false;exportButton.onclick=()=>download('ICAAP_scenario_workings.json',JSON.stringify({scenario,result:r},null,2),'application/json');
   }catch(e){output.textContent=e.message;}
  };
- panel.append(run,exportButton,dashboard,output);get('results').append(panel);
+ for(const control of [...Object.values(controls),rating])control.addEventListener('input',()=>{exportButton.disabled=true;reportButton.disabled=true;dashboard.replaceChildren();output.textContent='Parameters changed. Run scenario again.';});
+ panel.append(run,exportButton,reportButton,dashboard,output);get('results').append(panel);
 }
 
 function renderLiquidityDemo(){
