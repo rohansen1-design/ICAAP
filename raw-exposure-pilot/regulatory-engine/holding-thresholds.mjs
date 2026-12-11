@@ -16,3 +16,16 @@ export function calculateHoldingThresholds(holdings,{adjustedCet1,totalCapitalBe
  const threshold=.1*adjustedCet1,excess=Math.max(0,pool-threshold);
  return {gross,limit,pool,threshold,excess,decisions:holdings.map(h=>({holdingId:h.id,tier:h.tier,amount:h.reciprocal==='YES'?h.carryingValue:pool?excess*h.carryingValue/pool:0,evidence:h.evidence}))};
 }
+
+ // Restricted significant holding preview; basis is externally reconciled after applicable prior adjustments.
+ export function previewSignificantHoldings(holdings,{adjustedCet1,evidence}){
+ if(!Number.isFinite(adjustedCet1)||adjustedCet1<0||typeof evidence!=='string'||!evidence.trim())throw Error('Invalid significant holding basis');
+ const ids=new Set();
+ for(const h of holdings){
+  if(!h.id||ids.has(h.id)||!['CET1','AT1','TIER2'].includes(h.tier)||!Number.isFinite(h.carryingValue)||h.carryingValue<0||h.significantEligibility!=='INDEPENDENTLY_CONFIRMED'||h.reciprocal!=='NO'||!h.evidence)throw Error('Unresolved significant holding');
+  ids.add(h.id);
+ }
+ const equity=holdings.filter(h=>h.tier==='CET1').reduce((s,h)=>s+h.carryingValue,0),threshold=.1*adjustedCet1,excess=Math.max(0,equity-threshold);
+ const decisions=holdings.map(h=>({holdingId:h.id,tier:h.tier,amount:h.tier==='CET1'?(equity?excess*h.carryingValue/equity:0):h.carryingValue,evidence:h.evidence}));
+ return {equity,threshold,excess,decisions,indicativeResidualEquityRwa:2.5*(equity-excess),previewOnly:true};
+ }
