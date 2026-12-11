@@ -17,3 +17,18 @@ test('ILM neutral, low and high loss sensitivity',()=>{
  assert.throws(()=>lossMultiplierPreview(1500,[100]));
  assert.throws(()=>lossMultiplierPreview(1500,Array(10).fill(-1)));
 });
+
+import {calculateOperationalRisk,reconcileAnnualLossHistory} from './op-risk-2027.mjs';
+test('larger bank BIC and ILM preview reconciles financial and loss histories',()=>{
+ const asOf='2027-04-01',scope='SOLO';
+ const finance=[2027,2026,2025].map(y=>({yearEnd:y+'-03-31',scope,interestIncome:10000,interestExpense:0,interestAssets:1000000,dividendIncome:0,feeIncome:0,feeExpense:0,otherIncome:0,otherExpense:0,tradingPnl:0,bankingPnl:0,mappingEvidence:'Synthetic',reconciliationEvidence:'Synthetic'}));
+ const opLossHistory=Array.from({length:10},(_,i)=>({yearEnd:(2027-i)+'-03-31',scope,grossLoss:100,recoveries:16, evidence:'Synthetic'}));
+ const opLossControls={years:10,controlTotal:840,evidence:'Synthetic'};
+ const r=calculateOperationalRisk({asOf,scope,finance,opControls:{standaloneBucket1:'NO',noScopeAdjustments:'YES',evidence:'Synthetic'},opLossHistory,opLossControls});
+ assert.equal(r.result,null);
+ assert.equal(r.bicPreview.bic,1260);
+ assert.equal(r.lossPreview.lossComponent,1260);
+ assert.ok(Math.abs(r.lossPreview.ilm-1)<1e-10);
+ assert.equal(r.lossPreview.rwa,15750);
+ assert.throws(()=>reconcileAnnualLossHistory(opLossHistory.slice(1),{...opLossControls,asOf,scope}));
+});
