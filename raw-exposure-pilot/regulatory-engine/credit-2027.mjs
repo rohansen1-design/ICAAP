@@ -187,12 +187,17 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
   const convertedUndrawn=Number(row.undrawn)*ccf/100;
   const ead=Number(row.drawn)+convertedUndrawn;
   if(row.status!=='PERFORMING'){
+   const writeOff=row.partialWriteOff==null||row.partialWriteOff===''?0:Number(row.partialWriteOff);
+   if(!money(writeOff)||!money(row.specificProvision)||Number(row.specificProvision)+writeOff>ead||
+      (writeOff>0&&(row.npaGrossBasis!=='BEFORE_WRITE_OFF' || !present(row.writeOffEvidence)))){
+    question('partialWriteOff','Reconcile gross exposure before partial write-offs and separately evidenced specific provisions and write-offs.');continue;
+   }
    if(row.classification==='HOUSING'){
     if(row.npaSecurity!=='QUALIFYING_RESIDENTIAL'||row.propertyDependentRepayment!=='NO'||row.qualifyingPurchase!=='YES'||!present(row.propertyEvidence)||!present(row.npaEvidence)||row.collateralId||row.financialCollateralId||row.guaranteeId||!money(row.specificProvision)||Number(row.specificProvision)>ead||ead<=0||![row.originationValue,row.currentRealisableValue,row.purchasePrice].every(x=>money(x)&&Number(x)>0)){
      question('npaEvidence','Provide evidenced paragraph 16(2) qualifying residential exposure, non-property-dependent repayment and specific provisions including partial write-offs.');continue;
     }
-    const provision=Number(row.specificProvision),netEad=ead-provision;
-    workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,clause:'17(2)',riskWeight:100,ccf,convertedUndrawn,ead,netEad,rwa:netEad,specificProvision:provision,coverage:provision/ead,cashValue:0,evidence:{...row}});continue;
+    const provision=Number(row.specificProvision)+writeOff,netEad=ead-provision;
+    workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,clause:'17(2)',riskWeight:100,ccf,convertedUndrawn,ead,netEad,rwa:netEad,specificProvision:Number(row.specificProvision),partialWriteOff:writeOff,totalDeduction:provision,coverage:provision/ead,cashValue:0,evidence:{...row}});continue;
    }
    if(!['CORPORATE','NBFC'].includes(row.classification)||row.guaranteeId||own.length||!['FULLY_UNSECURED','ELIGIBLE_CASH','ELIGIBLE_FINANCIAL'].includes(row.npaSecurity)||!present(row.npaEvidence)||!money(row.specificProvision)||Number(row.specificProvision)>ead||ead<=0){
     question('npaEvidence','Supply evidenced fully unsecured NPA/Stage 3 corporate or NBFC exposure and specific provisions; secured cases require separate treatment.');continue;
@@ -203,7 +208,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
     if(!cash||cash.type!=='OWN_CASH_DEPOSIT'||cash.currency!=='INR'||!money(cash.amount)||cash.eligibility!=='VERIFIED_NO_MATURITY_MISMATCH'||!present(cash.evidence)||cash.asOf!==asOf){question('cashCollateral','Supply eligible dated own-bank cash protection.');continue;}
     cashValue=Number(cash.amount);
    }else if(row.collateralId){question('npaSecurity','Reconcile linked cash protection to NPA classification.');continue;}
-   const provision=Number(row.specificProvision);
+   const provision=Number(row.specificProvision)+writeOff;
    let crm=null;
    if(row.npaSecurity==='ELIGIBLE_FINANCIAL'){
     if(!useFinancialCrm||row.collateralId||!present(row.financialCollateralId)){question('npaSecurity','Supply standalone eligible financial collateral.');continue;}
@@ -211,7 +216,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
     if(!crm)continue;
    }else if(row.financialCollateralId){question('npaSecurity','Reconcile linked financial protection to NPA classification.');continue;}
    const coverage=provision/ead,riskWeight=coverage>=.5?50:coverage>=.2?100:150,netEad=Math.max(0,ead-provision-cashValue-(crm?.eligibleCollateral??0));
-   workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,clause:'17(1), 17(3), 37(6)–(7)',riskWeight,ccf,convertedUndrawn,ead,netEad,rwa:netEad*riskWeight/100,specificProvision:provision,coverage,cashValue,...(crm?{financialCrm:crm}:{}),evidence:{...row}});continue;
+   workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,clause:'17(1), 17(3), 37(6)–(7)',riskWeight,ccf,convertedUndrawn,ead,netEad,rwa:netEad*riskWeight/100,specificProvision:Number(row.specificProvision),partialWriteOff:writeOff,totalDeduction:provision,coverage,cashValue,...(crm?{financialCrm:crm}:{}),evidence:{...row}});continue;
   }
   let mapped=row.classification==='MIXED_PROPERTY'?(supportedMixedShared?sharedMixedPropertyWeight(row,shared,question,weight,ccf):mixedPropertyWeight(row,question,weight,ccf)):row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight,retail):row.classification==='FINISHED_PROPERTY'?(supportedShared?sharedFinishedPropertyWeight(row,shared,question,weight):finishedPropertyWeight(row,question,weight)):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
