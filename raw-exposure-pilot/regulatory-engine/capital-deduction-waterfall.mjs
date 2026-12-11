@@ -32,3 +32,19 @@ export function applyCorrespondingDeductions(capital, deductions){
  if(decisions.some(d=>!ids.has(d.holdingId)))throw new Error('Orphan deduction decision');
  return {deductions,working};
  }
+
+ // Preview reconciliation: downstream amounts must be independently calculated under the applicable book rules.
+ export function reconcileResidualCoverage(working,holdings,allocations){
+ const seen=new Set(),rows=[];
+ for(const w of working){
+  const h=holdings.find(x=>x.id===w.holdingId);
+  if(!h||seen.has(w.holdingId)||!Number.isFinite(w.residual)||w.residual<0)throw Error('Invalid residual holding');
+  seen.add(w.holdingId);
+  const a=allocations.filter(x=>x.holdingId===w.holdingId);
+  if(w.residual===0&&a.length===0)continue;
+  if(a.length!==1||a[0].book!==h.book||!Number.isFinite(a[0].exposure)||Math.abs(a[0].exposure-w.residual)>1e-8||!Number.isFinite(a[0].rwa)||a[0].rwa<0||(w.residual===0&&a[0].rwa!==0)||typeof a[0].evidence!=='string'||!a[0].evidence.trim())throw Error('Unreconciled residual exposure: '+w.holdingId);
+  rows.push(a[0]);
+ }
+ if(allocations.some(x=>!seen.has(x.holdingId)))throw Error('Orphan residual allocation');
+ return {rows,creditRwa:rows.filter(x=>x.book==='BANKING').reduce((s,x)=>s+x.rwa,0),marketRwa:rows.filter(x=>x.book==='HFT').reduce((s,x)=>s+x.rwa,0),previewOnly:true};
+ }
