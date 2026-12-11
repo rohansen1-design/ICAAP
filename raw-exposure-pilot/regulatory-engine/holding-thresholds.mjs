@@ -29,3 +29,22 @@ export function calculateHoldingThresholds(holdings,{adjustedCet1,totalCapitalBe
  const decisions=holdings.map(h=>({holdingId:h.id,tier:h.tier,amount:h.tier==='CET1'?(equity?excess*h.carryingValue/equity:0):h.carryingValue,evidence:h.evidence}));
  return {equity,threshold,excess,decisions,indicativeResidualEquityRwa:2.5*(equity-excess),previewOnly:true};
  }
+
+ // Combined preview requires separately reconciled threshold bases; no automatic sequencing assumption.
+ export function previewCombinedHoldings(holdings,{adjustedCet1,totalCapitalBeforeHoldings,significantAdjustedCet1,basisEvidence}){
+ if(typeof basisEvidence!=='string'||!basisEvidence.trim()||!Number.isFinite(totalCapitalBeforeHoldings)||totalCapitalBeforeHoldings<0)throw Error('Unresolved combined threshold basis');
+ if(new Set(holdings.map(h=>h.id)).size!==holdings.length)throw Error('Duplicate holding');
+ const ownership=new Map();
+ for(const h of holdings){
+  if(!h.issuerId||!Number.isFinite(h.ownershipPct)||h.ownershipPct<0||h.ownershipPct>100||!Number.isFinite(h.carryingValue)||h.carryingValue<0||h.eligibility!=='DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED'||!['YES','NO'].includes(h.reciprocal))throw Error('Unresolved holding classification');
+  if(ownership.has(h.issuerId)&&ownership.get(h.issuerId)!==h.ownershipPct)throw Error('Inconsistent issuer ownership');
+  ownership.set(h.issuerId,h.ownershipPct);
+ }
+ const gross=holdings.reduce((s,h)=>s+h.carryingValue,0);
+ if(gross>.1*totalCapitalBeforeHoldings+1e-8)throw Error('Overall investment limit breached');
+ const significant=holdings.filter(h=>h.reciprocal==='NO'&&h.ownershipPct>10);
+ const ordinary=holdings.filter(h=>!significant.includes(h));
+ const a=calculateHoldingThresholds(ordinary,{adjustedCet1,totalCapitalBeforeHoldings});
+ const b=previewSignificantHoldings(significant,{adjustedCet1:significantAdjustedCet1,evidence:basisEvidence});
+ return {gross,ordinary:a,significant:b,decisions:[...a.decisions,...b.decisions],previewOnly:true};
+ }
