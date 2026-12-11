@@ -170,11 +170,20 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  const obs=commitments.reduce((s,r)=>s+r.exposure,0);
  const derivative=derivatives.reduce((s,r)=>s+r.exposure,0);
  const exposure=onBalance+obs+derivative;
+ let sftPreview=null;
+ if(data.leverageSft){
+  try{
+   sftPreview=previewIntegratedSft(data.leverageSft);
+   if(sftPreview.alreadyInAccountingAssets>Number(c.otherAssets))throw Error('SFT accounting assets exceed reconciled other assets');
+   sftPreview={...sftPreview,indicativeDenominator:exposure+sftPreview.incrementalExposure};
+  }catch(e){ask('leverageSft',e.message);sftPreview=null;}
+  ask('leverageSft','Nonzero SFT perimeter requires regulatory eligibility and accounting reconciliation before live denominator release.');
+ }
  if(!Number.isFinite(exposure)||exposure<=0)ask('leverageExposure','Supply a reconciled positive exposure denominator.');
  const quarterEnd=/(03-31|06-30|09-30|12-31)$/.test(asOf??'');
  const ready=!questions.length;
  const ratio=ready?100*capital.tier1/exposure:null;
- return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,nettingPreviews,quarterEnd,
+ return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,nettingPreviews,sftPreview,quarterEnd,
   result:ready?{onBalance,obs,derivative,sft:0,exposure,tier1:capital.tier1,
    indicativeRatioPct:ratio,quarterEndRatioPct:quarterEnd?ratio:null}:null};
 }
