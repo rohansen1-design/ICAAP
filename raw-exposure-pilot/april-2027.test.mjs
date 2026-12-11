@@ -646,3 +646,16 @@ test('listed equity holding residual reruns market portfolio and rejects duplica
  assert.throws(()=>previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[p,p]}));
  assert.throws(()=>previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[{...p,value:6}]}));
 });
+
+test('combined residual market rerun reconciles debt and equity portfolios',()=>{
+ const d=aprilDemo();
+ const holdings=[{id:'E',book:'HFT',instrumentId:'INV-E'},{id:'D',book:'HFT',instrumentId:'INV-D'}];
+ const working=[{holdingId:'E',residual:5},{holdingId:'D',residual:5}];
+ const e={...d.equityPositions[0],id:'EQ-H',holdingId:'E',instrument:'INV-E',value:5};
+ const p={...d.irMarketPositions[0],id:'IR-H',holdingId:'D',instrument:'INV-D',faceValue:5,dirtyValue:5,residualEligibility:'INDEPENDENT_REVIEW_APPROVED',residualEvidence:'Synthetic'};
+ const r=previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[e],debtPositions:[p]});
+ assert.ok(Number.isFinite(r.debt.incrementalMarketRwa));
+ assert.ok(Math.abs(r.incrementalMarketRwa-(r.recomputedMarketRwa-r.baseMarketRwa))<1e-8);
+ assert.throws(()=>previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[e],debtPositions:[{...p,residualEligibility:'NO'}]}));
+ assert.throws(()=>previewCombinedHoldingMarketRerun(d,working,holdings,{equityPositions:[e]}));
+});
