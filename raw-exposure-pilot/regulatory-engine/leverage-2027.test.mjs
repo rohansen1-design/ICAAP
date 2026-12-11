@@ -21,3 +21,18 @@ test('principal SFT exposure and accounting reconciliation',()=>{
  assert.throws(()=>previewPrincipalSft([...rows,rows[0]],controls));
  assert.throws(()=>previewPrincipalSft([{...rows[0],netting:'MASTER'},rows[1]],controls));
 });
+
+import {previewSftMasterNetting,previewSftCashNetting} from './leverage-2027.mjs';
+test('SFT master netting retains gross assets and segregates counterparties',()=>{
+ const b={product:'REVERSE_REPO',role:'PRINCIPAL',netting:'MASTER',saleAccounting:'NO',evidence:'Synthetic',setId:'S',counterpartyId:'C',legalEvidence:'Synthetic',enforceable:'YES'};
+ const rows=[{...b,id:'A',grossAsset:100,cashAndSecuritiesDelivered:100,cashAndSecuritiesReceived:90},{...b,id:'B',grossAsset:200,cashAndSecuritiesDelivered:200,cashAndSecuritiesReceived:215}];
+ const c={grossAssetControl:300,evidence:'Synthetic'};
+ assert.equal(previewSftMasterNetting(rows,c).exposure,300);
+ assert.throws(()=>previewSftMasterNetting([rows[0],{...rows[1],counterpartyId:'D'}],c));
+});
+test('cash netting preview requires settlement and legal evidence',()=>{
+ const r={id:'A',counterpartyId:'C',cashReceivable:100,cashPayable:80,sameSettlementDate:'YES',enforceable:'YES',netOrSimultaneousSettlement:'YES',evidence:'Synthetic'};
+ assert.equal(previewSftCashNetting([r]).offset,80);
+ assert.throws(()=>previewSftCashNetting([{...r,sameSettlementDate:'NO'}]));
+ assert.throws(()=>previewSftCashNetting([r,r]));
+});
