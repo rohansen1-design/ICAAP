@@ -214,8 +214,22 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   const periods=[assess('Opening',base.baseline),assess('Post-stress',{rwa,cet1,tier1,totalCapital}),...(capitalPlan?.years??[]).map(y=>assess('Year '+y.year,y.closing))];
   appetite={periods,evidence:a.evidence,firstBreach:periods.find(p=>p.metrics.some(m=>m.breach))?.period??null};
  }
+ let managementComparison=null;
+ if(scenario.compareManagementActions===true){
+  if(!capitalPlan)throw Error('Management comparison requires a capital plan.');
+  let opening={rwa,cet1,tier1,totalCapital};
+  const periods=capitalPlan.years.map(y=>{
+   const a=y.assumptions;
+   const closing={rwa:opening.rwa*(1+a.rwaGrowthPct/100),cet1:opening.cet1+a.netProfit-a.dividends,tier1:opening.tier1+a.netProfit-a.dividends-a.at1Redemption,totalCapital:opening.totalCapital+a.netProfit-a.dividends-a.at1Redemption-a.tier2Redemption};
+   if(closing.tier1<closing.cet1||closing.totalCapital<closing.tier1)throw Error('Unmitigated redemption exceeds opening instruments; reconcile contractual maturities.');
+   const withoutIssuance={...closing,crar:100*closing.totalCapital/closing.rwa,headroom:closing.totalCapital-y.requiredCapital};
+   opening=closing;
+   return {year:y.year,withoutIssuance,withIssuance:{...y.closing,crar:y.crar,headroom:y.headroom},capitalBenefit:y.closing.totalCapital-closing.totalCapital,ratioBenefitBps:100*(y.crar-withoutIssuance.crar)};
+  });
+  managementComparison={periods,method:'Counterfactual excludes planned new capital issuance only; retains dividends, contractual redemptions, earnings, RWA and residual Pillar 2 assumptions. No assertion of issuance feasibility.'};
+ }
  const warnings=[];
  if(stressed.workings.capital.at1>0&&cet1/rwa<=.06125)warnings.push('AT1 loss absorption requires instrument-level assessment; stressed capital stack is pre-trigger illustrative only.');
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,irrbbStress,liquidityStress,transmission,pillar2,capitalPlan,appetite,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,irrbbStress,liquidityStress,transmission,pillar2,capitalPlan,appetite,managementComparison,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
 }
