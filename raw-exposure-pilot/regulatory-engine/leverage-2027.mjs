@@ -3,6 +3,7 @@ const factors={ORDINARY_UP_TO_ONE_YEAR:.4,ORDINARY_OVER_ONE_YEAR:.4,UNCONDITIONA
 const present=x=>typeof x==='string'&&x.trim()!=='';
 const amount=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x))&&Number(x)>=0;
 const near=(a,b)=>Math.abs(a-Number(b))<1e-7;
+export const legacyLeverageMarginModes=Symbol('legacy leverage margin modes');
 export const legacyLeveragePresentation=Symbol('legacy leverage presentation');
 export const leverageFields={
  leverageControls:'asOf scope grossAccountingAssets loanAssets otherAssets derivativeAssets assetDeduction evidence noSftEvidence obsScopeEvidence derivativePolicyEvidence',
@@ -98,6 +99,7 @@ export function previewIntegratedSft({principal=[],master=[],agency=[],controls}
 }
 export function calculateLeverage(data,{capital,credit,ccr}){
  const legacy=data[legacyLeveragePresentation];
+ const legacyModes=data[legacyLeverageMarginModes]||legacy;
  const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
  const questions=[];
  const ask=(field,question,row=null)=>questions.push({field,question,row});
@@ -143,7 +145,7 @@ export function calculateLeverage(data,{capital,credit,ccr}){
   const [decision]=decisions;
   if(decision?.treatment==='NETTING_OR_VM_RELIEF_CLAIMED'){
    const source=(data.ccrSets??[]).find(x=>x.id===set.setId);
-   if(decisions.length===1&&decision.asOf===asOf&&present(decision.evidence)&&decision.nettingReview==='ELIGIBLE_CONFIRMED'&&decision.vmReview==='NO_VM_RELIEF'&&source?.nettingStatus==='ENFORCEABLE'&&new Set(set.trades.map(t=>t.product)).size===1&&source.marginMode==='UNMARGINED'&&Number.isFinite(set.value)&&Number.isFinite(set.current?.addOn)&&set.current.addOn>=0){
+   if(decisions.length===1&&decision.asOf===asOf&&present(decision.evidence)&&decision.nettingReview==='ELIGIBLE_CONFIRMED'&&decision.vmReview==='NO_VM_RELIEF'&&source?.nettingStatus==='ENFORCEABLE'&&new Set(set.trades.map(t=>t.product)).size===1&&source.marginMode===(legacyModes?'UNMARGINED':'UNMARGINED_NO_COLLATERAL')&&Number.isFinite(set.value)&&Number.isFinite(set.current?.addOn)&&set.current.addOn>=0){
     const replacementCost=Math.max(0,set.value),pfe=set.current.addOn;
     nettingPreviews.push({setId:set.setId,replacementCost,pfe,multiplier:1,alpha:1.4,exposure:1.4*(replacementCost+pfe),previewOnly:true});
    }
@@ -154,7 +156,7 @@ export function calculateLeverage(data,{capital,credit,ccr}){
     }catch(e){ask('leverageMargin',e.message,set.setId);}
    }
    const candidate=nettingPreviews.find(p=>p.setId===set.setId);
-   if(candidate&&(decision.vmReview==='NO_VM_RELIEF'||(decision.vmReview==='CASH_VM_ELIGIBILITY_CONFIRMED'&&decision.vmActivation==='INDEPENDENT_REVIEW_APPROVED'&&source?.marginMode==='MARGINED'&&new Set(set.trades.map(t=>t.product)).size===1))&&decision.nettingActivation==='INDEPENDENT_REVIEW_APPROVED'&&present(decision.activationEvidence)&&set.trades.every(t=>present(t.id)&&!reconciledTradeIds.has(t.id)&&(data.ccrTrades??[]).filter(x=>x.id===t.id&&Number(x.mtm)===Number(t.mtm)).length===1)&&new Set(set.trades.map(t=>t.id)).size===set.trades.length){
+   if(candidate&&(decision.vmReview==='NO_VM_RELIEF'||(decision.vmReview==='CASH_VM_ELIGIBILITY_CONFIRMED'&&decision.vmActivation==='INDEPENDENT_REVIEW_APPROVED'&&source?.marginMode===(legacyModes?'MARGINED':'DAILY_BILATERAL_CASH_INR')&&new Set(set.trades.map(t=>t.product)).size===1))&&decision.nettingActivation==='INDEPENDENT_REVIEW_APPROVED'&&present(decision.activationEvidence)&&set.trades.every(t=>present(t.id)&&!reconciledTradeIds.has(t.id)&&(data.ccrTrades??[]).filter(x=>x.id===t.id&&Number(x.mtm)===Number(t.mtm)).length===1)&&new Set(set.trades.map(t=>t.id)).size===set.trades.length){
     activeVmAdjustment+=candidate.postedVmReceivableAdjustment??0;
     for(const t of set.trades)reconciledTradeIds.add(t.id);
     derivatives.push({...candidate,id:set.setId,tradeIds:set.trades.map(t=>t.id),previewOnly:false,evidence:decision.activationEvidence});
