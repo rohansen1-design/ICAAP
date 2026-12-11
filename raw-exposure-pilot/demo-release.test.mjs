@@ -77,3 +77,17 @@ test('borrower and segment concentration reconcile and prevent duplicate migrati
  delete d.facilities[0].segmentEvidence;
  assert.throws(()=>exposureStress(d,{segmentDefaults:[{dimension:'sectorId',id:'CORP-A',provisionPct:20}]}));
 });
+
+test('Pillar 2, capital planning, appetite and issuance comparison reconcile',()=>{
+ const year={year:1,rwaGrowthPct:10,netProfit:5,dividends:2,cet1Issuance:10,at1Issuance:3,tier2Issuance:4,at1Redemption:0,tier2Redemption:0,residualPillar2:8,evidence:'Synthetic'};
+ const pillar2={targetRatioPct:13,evidence:'Synthetic',charges:[{risk:'IRRBB',amount:8,basis:'RESIDUAL_AFTER_PILLAR1_AND_STRESS',evidence:'Synthetic'}]};
+ const r=exposureStress(aprilDemo(),{operationalLoss:5,pillar2,capitalPlan:{years:[year],evidence:'Synthetic'},riskAppetite:{cet1Pct:10,tier1Pct:11,totalPct:13,evidence:'Synthetic'},compareManagementActions:true});
+ assert.equal(r.ready,true);
+ near(r.pillar2.requiredCapital,.13*r.stressed.rwa+8);
+ const y=r.capitalPlan.years[0];near(y.closing.rwa,1.1*r.stressed.rwa);near(y.closing.cet1,r.stressed.cet1+13);near(y.closing.totalCapital,r.stressed.totalCapital+20);
+ near(r.managementComparison.periods[0].capitalBenefit,17);
+ assert.equal(r.appetite.periods.length,3);
+ assert.throws(()=>exposureStress(aprilDemo(),{pillar2:{...pillar2,charges:[...pillar2.charges,...pillar2.charges]}}));
+ assert.throws(()=>exposureStress(aprilDemo(),{capitalPlan:{years:[{...year,tier2Redemption:1000}],evidence:'Synthetic'}}));
+ assert.throws(()=>exposureStress(aprilDemo(),{transmission:{niiRecognitionPct:100,fundingSpreadBps:0,fundingDays:0,evidence:'Synthetic'}}));
+});
