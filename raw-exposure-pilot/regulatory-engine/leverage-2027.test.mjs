@@ -45,3 +45,15 @@ test('agency SFT limited indemnity preview rejects wider economic exposure',()=>
  assert.throws(()=>previewAgencySft([{...r,otherEconomicExposure:'YES'}]));
  assert.throws(()=>previewAgencySft([r,r]));
 });
+
+import {previewIntegratedSft} from './leverage-2027.mjs';
+test('integrated SFT exposure excludes accounting assets already counted',()=>{
+ const principal=[{id:'P',product:'REPO',role:'PRINCIPAL',netting:'NONE',saleAccounting:'YES',restorationAmount:100,restorationEvidence:'Synthetic',grossAsset:0,cashAndSecuritiesDelivered:100,cashAndSecuritiesReceived:95,evidence:'Synthetic'}];
+ const master=[{id:'M',product:'REVERSE_REPO',role:'PRINCIPAL',netting:'MASTER',saleAccounting:'NO',grossAsset:200,cashAndSecuritiesDelivered:200,cashAndSecuritiesReceived:205,evidence:'Synthetic',setId:'S',counterpartyId:'C',legalEvidence:'Synthetic',enforceable:'YES'}];
+ const agency=[{id:'A',role:'AGENT',indemnityScope:'COUNTERPARTY_SHORTFALL_ONLY',otherEconomicExposure:'NO',evidence:'Synthetic',delivered:100,received:95}];
+ const controls={grossAssetControl:200,evidence:'Synthetic'};
+ const r=previewIntegratedSft({principal,master,agency,controls});
+ assert.equal(r.exposure,310);assert.equal(r.incrementalExposure,110);
+ assert.throws(()=>previewIntegratedSft({principal,master,agency,controls:{...controls,grossAssetControl:199}}));
+ assert.throws(()=>previewIntegratedSft({principal,master,agency:[{...agency[0],id:'P'}],controls}));
+});
