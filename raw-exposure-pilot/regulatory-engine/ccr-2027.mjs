@@ -2,7 +2,7 @@ import {reportingRegime} from './rule-applicability.mjs';
 
 export const ccrFields={
  ccrTrades:'id setId product asOf start maturity notional mtm valuationEvidence termsEvidence supervisoryDelta hedgingCurrency currencyPair receiveCurrency payCurrency fixedSide receiveIndex payIndex optionType optionSide underlyingPrice strike optionExpiry optionEvidence',
- ccrSets:'id borrowerId riskFacilityId riskEvidence nettingStatus nettingEvidence marginMode marginDate marginEvidence variationMargin netIndependentCollateral threshold minimumTransfer estimatedMpor standardFloorEvidence zeroIncurredCvaEvidence',
+ ccrSets:'id borrowerId riskFacilityId riskEvidence nettingStatus nettingEvidence marginMode marginDate marginEvidence variationMargin netIndependentCollateral threshold minimumTransfer estimatedMpor standardFloorEvidence mporTreatment illiquidCollateral hardToReplaceTrades priorQuarterTradeCount repeatedMarginDisputes mporReviewEvidence zeroIncurredCvaEvidence',
  ccrControls:'asOf scope tradeCount netMtm methodEvidence reconciliationEvidence'
 };
 const rule={source:'https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13730&Mode=0',
@@ -70,6 +70,17 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
        !nonnegative(s.estimatedMpor)||!text(s.standardFloorEvidence)))) {
    ask('marginEvidence','Provide the dated margin statement, agreement terms and MPOR evidence, including confirmation of no elevated floor or disputes, or attest to no margin and no collateral.',s.id);
   }
+  let mporFloor=10;
+  if(margined&&s.mporTreatment==='ELEVATED_REVIEW'){
+   if(!['YES','NO'].includes(s.illiquidCollateral)||!['YES','NO'].includes(s.hardToReplaceTrades)||!['YES','NO'].includes(s.repeatedMarginDisputes)||!nonnegative(s.priorQuarterTradeCount)||!Number.isInteger(Number(s.priorQuarterTradeCount))||!text(s.mporReviewEvidence)){
+    ask('mporReview','Supply evidenced prior-quarter trade count, illiquidity, replacement difficulty and qualifying margin dispute review.',s.id);
+   }else{
+    if(Number(s.priorQuarterTradeCount)>5000||s.illiquidCollateral==='YES'||s.hardToReplaceTrades==='YES')mporFloor=20;
+    if(s.repeatedMarginDisputes==='YES')mporFloor*=2;
+   }
+  }else if(margined&&text(s.mporTreatment)&&s.mporTreatment!=='STANDARD'){
+   ask('mporReview','Select standard or evidenced elevated MPOR review.',s.id);
+  }
   const lines=[];
   for(const t of trades) {
    if(t.asOf!==asOf||!number(t.mtm)||!text(t.valuationEvidence)) {
@@ -89,7 +100,7 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
    const factor=basis?.0025:ir?.005:.04;
    const adjustedNotional=Number(t.notional)*duration;
    const unmarginedMf=Math.sqrt(Math.min(1,Math.max(end,10/250)));
-   const mpor=margined?Math.max(10,Number(s.estimatedMpor)):null;
+   const mpor=margined?Math.max(mporFloor,Number(s.estimatedMpor)):null;
    const mf=margined?1.5*Math.sqrt(mpor/250):unmarginedMf;
    if(basis){
     if(!/^[A-Z]{3}$/.test(t.hedgingCurrency??'')||t.receiveCurrency!==t.hedgingCurrency||t.payCurrency!==t.hedgingCurrency||!text(t.receiveIndex)||!text(t.payIndex)||t.receiveIndex.trim().toUpperCase()===t.payIndex.trim().toUpperCase()){ask('basisTerms','Supply same-currency distinct full reference-rate identifiers including tenor.',t.id);continue;}
@@ -113,7 +124,7 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
       (ir?!/^[A-Z]{3}$/.test(t.hedgingCurrency??''):!(/^[A-Z]{3}\/[A-Z]{3}$/.test(t.currencyPair??'')&&t.currencyPair.split('/')[0]<t.currencyPair.split('/')[1])))){
     ask('hedgingSets','For multiple trades supply signed supervisory delta and canonical currency or currency pair, supported by trade terms.',t.id);continue;
    }
-   lines.push({...t,...(option?{supervisoryDelta:optionDelta}:{}),startYears:start,endYears:end,duration,adjustedNotional,factor,mpor,mf,unmarginedMf,
+   lines.push({...t,...(option?{supervisoryDelta:optionDelta}:{}),startYears:start,endYears:end,duration,adjustedNotional,factor,mporFloor,mpor,mf,unmarginedMf,
     addon:adjustedNotional*factor*mf,unmarginedAddon:adjustedNotional*factor*unmarginedMf});
   }
   if(questions.length!==before)continue;
