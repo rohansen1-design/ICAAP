@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateCcr} from './ccr-2027.mjs';
+import {calculateCcr,fxOptionDelta} from './ccr-2027.mjs';
 import {aprilDemo,calculateApril} from '../april-2027.mjs';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 function setup(){
@@ -40,5 +40,19 @@ test('basis swaps offset only within the same canonical index pair',()=>{
  const ordinary={...b,product:'FIXED_FLOAT_IR_SWAP',fixedSide:'RECEIVE'};
  near(run(d,credit,[a,ordinary]).current.addOn,3*single.current.addOn);
  d.ccrTrades=[{...a,supervisoryDelta:-1}];d.ccrControls.tradeCount=1;d.ccrControls.netMtm=0;
+ assert.equal(calculateCcr(d,credit).rwa,null);
+});
+
+test('FX option delta signs and forward aggregation',()=>{
+ const {d,credit}=setup();
+ const a={id:'O1',setId:d.ccrSets[0].id,product:'FX_OPTION',asOf:d.asOf,maturity:'2029-04-01',optionExpiry:'2028-04-01',mtm:0,notional:100,valuationEvidence:'Synthetic',termsEvidence:'Synthetic',optionEvidence:'Synthetic',currencyPair:'INR/USD',receiveCurrency:'INR',payCurrency:'USD',optionType:'CALL',optionSide:'BUY',underlyingPrice:100,strike:100};
+ const delta=fxOptionDelta(a,d.asOf);
+ assert.ok(delta>.529&&delta<.531);
+ near(fxOptionDelta({...a,optionSide:'SELL'},d.asOf),-delta);
+ near(fxOptionDelta({...a,optionType:'PUT'},d.asOf),delta-1);
+ near(run(d,credit,[a]).current.addOn,4*delta);
+ const f={...a,id:'F1',product:'FX_FORWARD',receiveCurrency:'USD',payCurrency:'INR',supervisoryDelta:-1};
+ near(run(d,credit,[a,f]).current.addOn,4*(1-delta));
+ d.ccrTrades=[{...a,strike:0}];d.ccrControls.tradeCount=1;d.ccrControls.netMtm=0;
  assert.equal(calculateCcr(d,credit).rwa,null);
 });
