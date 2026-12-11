@@ -59,6 +59,18 @@ export function previewSftCashNetting(rows){
  }
  return {working,offset:working.reduce((s,r)=>s+r.offset,0),previewOnly:true};
 }
+// Restricted agency SFT preview; only evidenced indemnity limited to counterparty shortfall.
+export function previewAgencySft(rows){
+ const ids=new Set(),working=[];
+ for(const r of rows){
+  if(!present(r.id)||ids.has(r.id)||r.role!=='AGENT'||r.indemnityScope!=='COUNTERPARTY_SHORTFALL_ONLY'||r.otherEconomicExposure!=='NO'||!present(r.evidence)||[r.delivered,r.received].some(x=>!Number.isFinite(x)||x<0))throw Error('Unsupported agency SFT: '+r.id);
+  ids.add(r.id);
+  working.push({...r,exposure:Math.max(0,r.delivered-r.received)});
+ }
+ const exposure=working.reduce((s,r)=>s+r.exposure,0);
+ if(!Number.isFinite(exposure))throw Error('Agency exposure overflow');
+ return {working,exposure,previewOnly:true};
+}
 export function calculateLeverage(data,{capital,credit,ccr}){
  const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
  const questions=[];
