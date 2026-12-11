@@ -35,8 +35,17 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  }
  let loss=0;
  const npaChanges=[],concentrationChanges=[],migrations=[...(scenario.npaMigrations??[])];
- const borrowers=new Set();
- for(const shock of scenario.borrowerDefaults??[]){
+ const borrowers=new Set(),borrowerShocks=[...(scenario.borrowerDefaults??[])],segmentChanges=[];
+ for(const shock of scenario.segmentDefaults??[]){
+  if(!['groupId','sectorId'].includes(shock.dimension)||typeof shock.id!=='string'||!shock.id.trim())throw Error('Supply a group or sector identifier.');
+  const corporate=snapshot.facilities.filter(f=>['CORPORATE','NBFC'].includes(f.classification));
+  if(corporate.some(f=>typeof f[shock.dimension]!=='string'||!f[shock.dimension].trim()||!f.segmentEvidence))throw Error('Reconcile complete corporate group or sector mapping before concentration stress.');
+  const members=[...new Set(corporate.filter(f=>f[shock.dimension]===shock.id).map(f=>f.borrowerId))];
+  if(!members.length)throw Error('No matching segment members.');
+  segmentChanges.push({dimension:shock.dimension,id:shock.id,members,provisionPct:shock.provisionPct});
+  borrowerShocks.push(...members.map(borrowerId=>({borrowerId,provisionPct:shock.provisionPct})));
+ }
+ for(const shock of borrowerShocks){
   if(typeof shock.borrowerId!=='string'||!shock.borrowerId.trim()||borrowers.has(shock.borrowerId)||!Number.isFinite(shock.provisionPct)||shock.provisionPct<0||shock.provisionPct>100)throw Error('Supply unique borrower IDs and provision percentages between 0 and 100.');
   borrowers.add(shock.borrowerId);
   const facilities=snapshot.facilities.filter(f=>f.borrowerId===shock.borrowerId);
@@ -138,5 +147,5 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  const warnings=[];
  if(stressed.workings.capital.at1>0&&cet1/rwa<=.06125)warnings.push('AT1 loss absorption requires instrument-level assessment; stressed capital stack is pre-trigger illustrative only.');
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
 }
