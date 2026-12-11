@@ -397,7 +397,24 @@ export function calculateApril(data) {
    result.bridge.holdingCapitalBridge.coveredRatios=leverage.result&&result.bridge.coveredSubtotal>0?{cet1:100*approved.cet1/result.bridge.coveredSubtotal,tier1:100*approved.tier1/result.bridge.coveredSubtotal,total:100*approved.total/result.bridge.coveredSubtotal,leverage:leverage.result.ratio,previewOnly:true}:null;
   }catch(e){result.bridge.holdingCapitalBridge.exclusionError=e.message;}
  }
+ result.bridge.releaseAssessment=assessAprilRelease(result);
  return result;
+}
+
+export function assessAprilRelease(result){
+ const expected=['credit','operational','ccr','cva','ir','equity','fx'];
+ const rows=result.bridge.rows;
+ const issues=[];
+ for(const id of expected){
+  const matches=rows.filter(r=>r.id===id);
+  if(matches.length!==1||!Number.isFinite(matches[0].rwa)||matches[0].rwa<0)issues.push('Unreconciled RWA component: '+id);
+ }
+ if(rows.some(r=>!expected.includes(r.id)))issues.push('Unexpected RWA component');
+ const sum=rows.reduce((s,r)=>s+r.rwa,0);
+ if(!Number.isFinite(result.bridge.coveredSubtotal)||Math.abs(sum-result.bridge.coveredSubtotal)>1e-7)issues.push('Covered subtotal reconciliation failed');
+ if(!result.capital.ready)issues.push('Eligible capital numerator unresolved');
+ if(result.bridge.pending.length)issues.push(...result.bridge.pending);
+ return {componentReconciliation:issues.filter(x=>x.includes('RWA component')||x.includes('subtotal')).length===0,issues,statutoryReady:false,statutoryRwa:null,statutoryCrar:null};
 }
 
 export function leverageDisclosureCsv(disclosure) {
