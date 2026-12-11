@@ -1,3 +1,6 @@
+import {calculateIrrbb} from './irrbb.mjs';
+import {irrbbCase,npaShockCase,singleNameShockCase,groupDefaultCase,segmentDefaultCase} from './integrated-demo.mjs';
+import {reportPack} from './report-pack.mjs';
 import {calculateLiquidityStress} from './regulatory-engine/liquidity-stress.mjs';
 import {liquidityAnnexCase} from './integrated-demo.mjs';
 import {demoRelease,exposureStress} from './demo-release.mjs';
@@ -80,6 +83,7 @@ function render() {
  get('results').append(title,bridge,pending);
  renderStressDemo();
  renderLiquidityDemo();
+ renderAdditionalStress();
 }
 
 function load(next,message) {
@@ -292,4 +296,33 @@ function renderLiquidityDemo(){
   }catch(e){output.textContent=e.message;}
  };
  panel.append(run,save,output);get('results').append(panel);
+}
+
+function renderAdditionalStress(){
+ const panel=document.createElement('section'),heading=document.createElement('h3');
+ heading.textContent='Banking-book and detailed credit stress — separate synthetic cases';panel.append(heading);
+ const note=document.createElement('p');note.textContent='Current-framework pilot cases, not combined with the April capital portfolio. EVE and NII sensitivities are not automatically deducted from capital.';panel.append(note);
+ const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
+ const save=document.createElement('button');save.textContent='Download detailed stress workings';save.disabled=true;
+ const cases=[
+ ['IRRBB',()=>calculateIrrbb(irrbbCase())],
+ ['NPA migration',()=>reportPack(npaShockCase(),{}).npaShock],
+ ['Single borrower default',()=>reportPack(singleNameShockCase(),{}).singleNameShock],
+ ['Group default',()=>reportPack(groupDefaultCase(),{}).singleNameShock],
+ ['Sector default',()=>reportPack(segmentDefaultCase(),{}).singleNameShock]
+ ];
+ for(const [label,compute] of cases){
+  const run=document.createElement('button');run.textContent=label;
+  run.onclick=()=>{
+   save.disabled=true;
+   try{
+    const r=compute();
+    if(!r?.ready){output.textContent=JSON.stringify(r?.questions??['Scenario unavailable'],null,2);return;}
+    const summary=label==='IRRBB'?r.results.map(x=>({currency:x.currency,openingEve:x.base.eve,openingNii:x.base.nii,upBps:x.up.shockBps,upDeltaEve:x.up.deltaEve,upDeltaNii:x.up.deltaNii,downBps:x.down.shockBps,downDeltaEve:x.down.deltaEve,downDeltaNii:x.down.deltaNii})):r.scenarios;
+    output.textContent=JSON.stringify(summary,null,2);
+    save.disabled=false;save.onclick=()=>download('ICAAP_detailed_stress.json',JSON.stringify({label,result:r},null,2),'application/json');
+   }catch(e){output.textContent=e.message;}
+  };panel.append(run);
+ }
+ panel.append(save,output);get('results').append(panel);
 }
