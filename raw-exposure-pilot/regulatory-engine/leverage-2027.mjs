@@ -5,7 +5,7 @@ const amount=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x))&&N
 const near=(a,b)=>Math.abs(a-Number(b))<1e-7;
 export const leverageFields={
  leverageControls:'asOf scope grossAccountingAssets loanAssets otherAssets derivativeAssets assetDeduction evidence noSftEvidence obsScopeEvidence derivativePolicyEvidence',
- leverageMargins:'setId asOf treatment evidence nettingReview vmReview receivedCashVm postedCashVm postedVmReceivable vmAccountingEvidence vmNonSegregated vmDailyExchange vmCurrencyEligible vmFullSettlement vmSingleMna vmNotAlreadyInMtm'
+ leverageMargins:'setId asOf treatment evidence nettingReview vmReview receivedCashVm postedCashVm postedVmReceivable vmAccountingEvidence vmNonSegregated vmDailyExchange vmCurrencyEligible vmFullSettlement vmSingleMna vmNotAlreadyInMtm nettingActivation activationEvidence'
 };
 
 // Arithmetic preview only: eligibility, accounting treatment and applicable add-on must be established separately.
@@ -148,7 +148,12 @@ export function calculateLeverage(data,{capital,credit,ccr}){
      nettingPreviews.push({setId:set.setId,...preview});
     }catch(e){ask('leverageMargin',e.message,set.setId);}
    }
-   ask('leverageMargin','Leverage-specific netting or cash VM relief requires separate regulatory eligibility and calculation review; no relief is granted by this release.',set.setId);continue;
+   const candidate=nettingPreviews.find(p=>p.setId===set.setId);
+   if(candidate&&decision.vmReview==='NO_VM_RELIEF'&&decision.nettingActivation==='INDEPENDENT_REVIEW_APPROVED'&&present(decision.activationEvidence)&&set.trades.every(t=>present(t.id)&&!reconciledTradeIds.has(t.id)&&(data.ccrTrades??[]).filter(x=>x.id===t.id&&Number(x.mtm)===Number(t.mtm)).length===1)&&new Set(set.trades.map(t=>t.id)).size===set.trades.length){
+    for(const t of set.trades)reconciledTradeIds.add(t.id);
+    derivatives.push({...candidate,id:set.setId,tradeIds:set.trades.map(t=>t.id),previewOnly:false,evidence:decision.activationEvidence});
+    nettingPreviews.splice(nettingPreviews.indexOf(candidate),1);
+   }else ask('leverageMargin','Leverage-specific netting or cash VM relief requires separate regulatory eligibility and calculation review.',set.setId);continue;
   }
   if(decisions.length!==1||decision.asOf!==asOf||decision.treatment!=='NO_VM_OFFSET'||
      !present(decision.evidence)||Number(set.evidence.variationMargin??0)<0){
@@ -181,9 +186,10 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  }
  if(!Number.isFinite(exposure)||exposure<=0)ask('leverageExposure','Supply a reconciled positive exposure denominator.');
  const previewSets=new Set(nettingPreviews.map(p=>p.setId));
- const coveredIds=new Set(derivatives.map(t=>t.id));
+ const grossCoverage=derivatives.flatMap(t=>t.tradeIds??[t.id]);
+ const coveredIds=new Set(grossCoverage);
  const sourceIds=new Set((data.ccrTrades??[]).map(t=>t.id));
- let exactCoverage=sourceIds.size===(data.ccrTrades??[]).length&&coveredIds.size===derivatives.length;
+ let exactCoverage=sourceIds.size===(data.ccrTrades??[]).length&&coveredIds.size===grossCoverage.length;
  for(const set of ccr.workings)if(previewSets.has(set.setId))for(const trade of set.trades){
   if(coveredIds.has(trade.id)||!sourceIds.has(trade.id))exactCoverage=false;
   coveredIds.add(trade.id);
