@@ -43,6 +43,7 @@ files.set('/regulatory-engine/financial-crm-2027.mjs','regulatory-engine/financi
 files.set('/regulatory-engine/retail-2027.mjs','regulatory-engine/retail-2027.mjs');
 files.set('/regulatory-engine/specialised-lending-2027.mjs','regulatory-engine/specialised-lending-2027.mjs');
 files.set('/regulatory-engine/real-estate-2027.mjs','regulatory-engine/real-estate-2027.mjs');
+files.set('/demo-release.mjs','demo-release.mjs');
 const origin='http://127.0.0.1:8822';
 const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v32/',import.meta.url)),origin);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};
