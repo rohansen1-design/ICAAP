@@ -81,6 +81,18 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   }
   snapshot.ccrControls.netMtm=snapshot.ccrTrades.reduce((n,x)=>n+Number(x.mtm),0);
  }
+ const propertyChanges=[];
+ const propertyDecline=scenario.propertyValueDeclinePct??0;
+ if(!Number.isFinite(propertyDecline)||propertyDecline<0||propertyDecline>=100)throw Error('Property decline must be in [0,100).');
+ if(propertyDecline){
+  const homes=snapshot.facilities.filter(x=>x.classification==='HOUSING');
+  if(!homes.length)throw Error('No supported housing collateral in portfolio.');
+  for(const row of homes){
+   if(!Number.isFinite(Number(row.currentRealisableValue))||Number(row.currentRealisableValue)<=0)throw Error('Missing property valuation.');
+   const opening=Number(row.currentRealisableValue),stressed=opening*(1-propertyDecline/100);
+   row.currentRealisableValue=stressed;propertyChanges.push({id:row.id,opening,stressed});
+  }
+ }
  const collateralChanges=[];
  const haircut=scenario.cashCollateralDeclinePct??0;
  const operationalLoss=scenario.operationalLoss??0;
@@ -103,5 +115,5 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  const warnings=[];
  if(stressed.workings.capital.at1>0&&cet1/rwa<=.06125)warnings.push('AT1 loss absorption requires instrument-level assessment; stressed capital stack is pre-trigger illustrative only.');
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,bondChanges,fxChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Cash deposit protection withdrawal recomputes credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. No default, tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,bondChanges,fxChanges,propertyChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. No default, tax relief or management actions.'};
 }
