@@ -17,6 +17,22 @@ export function previewCashVmExposure({netMtm,receivedCashVm,postedCashVm,posted
  if(!Number.isFinite(exposure))throw Error('Invalid derivative exposure');
  return {replacementCost,pfe,exposure,postedVmReceivableAdjustment:postedVmReceivable,previewOnly:true,evidence};
 }
+// Restricted principal SFT preview: gross accounting assets before netting and no sale-accounting adjustment.
+export function previewPrincipalSft(rows,{grossAssetControl,evidence}){
+ if(!Array.isArray(rows)||!Number.isFinite(grossAssetControl)||grossAssetControl<0||!present(evidence))throw Error('Invalid SFT controls');
+ const ids=new Set(),working=[];
+ for(const r of rows){
+  if(!present(r.id)||ids.has(r.id)||!['REPO','REVERSE_REPO','SECURITIES_LENDING','SECURITIES_BORROWING'].includes(r.product)||r.role!=='PRINCIPAL'||r.netting!=='NONE'||r.saleAccounting!=='NO'||!present(r.evidence)||[r.grossAsset,r.cashAndSecuritiesDelivered,r.cashAndSecuritiesReceived].some(x=>!Number.isFinite(x)||x<0))throw Error('Unsupported or invalid SFT: '+r.id);
+  ids.add(r.id);
+  const counterpartyExposure=Math.max(0,r.cashAndSecuritiesDelivered-r.cashAndSecuritiesReceived);
+  working.push({...r,counterpartyExposure,exposure:r.grossAsset+counterpartyExposure});
+ }
+ const grossAssets=working.reduce((s,r)=>s+r.grossAsset,0);
+ if(!near(grossAssets,grossAssetControl))throw Error('SFT accounting control mismatch');
+ const counterpartyExposure=working.reduce((s,r)=>s+r.counterpartyExposure,0);
+ if(!Number.isFinite(grossAssets+counterpartyExposure))throw Error('SFT exposure overflow');
+ return {working,grossAssets,counterpartyExposure,exposure:grossAssets+counterpartyExposure,previewOnly:true};
+}
 export function calculateLeverage(data,{capital,credit,ccr}){
  const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
  const questions=[];
