@@ -363,6 +363,10 @@ export function calculateApril(data) {
    const inventory=[...(data.facilities??[]),...(data.equityPositions??[]),...(data.irMarketPositions??[]),...(data.ccrTrades??[])];
    if(inventory.some(row=>exclusions.some(e=>row.id===e.sourceId||row.instrumentId===e.instrumentId||row.instrument===e.instrumentId)))throw Error('Deducted holding still present in covered RWA inventory');
    result.bridge.holdingCapitalBridge.exclusionCheck={...checked,coveredInventoryChecked:true};
+   const candidate={...result.capital,...approved,ready:true,deducted:result.capital.working.filter(w=>['GOODWILL','INTANGIBLE','LOSS_DTA'].includes(w.kind)).reduce((sum,w)=>sum+w.recognised,0)+approved.leverageAssetDeduction};
+   const leverage=calculateLeverage(data,{...result,capital:candidate});
+   result.bridge.holdingCapitalBridge.leverageCheck={ready:!!leverage.result,questions:leverage.questions,result:leverage.result??null};
+   result.bridge.holdingCapitalBridge.coveredRatios=leverage.result&&result.bridge.coveredSubtotal>0?{cet1:100*approved.cet1/result.bridge.coveredSubtotal,tier1:100*approved.tier1/result.bridge.coveredSubtotal,total:100*approved.total/result.bridge.coveredSubtotal,leverage:leverage.result.ratio,previewOnly:true}:null;
   }catch(e){result.bridge.holdingCapitalBridge.exclusionError=e.message;}
  }
  return result;
