@@ -6,6 +6,11 @@ const present=x=>typeof x==='string'&&x.trim()!=='';
 const numeric=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x));
 const mean=values=>values.reduce((sum,x)=>sum+x,0)/values.length;
 
+export function progressiveBic(bi){
+ if(!Number.isFinite(bi)||bi<0)throw Error('Invalid business indicator');
+ const bands=[{amount:Math.min(bi,8000),rate:.12},{amount:Math.min(Math.max(bi-8000,0),232000),rate:.15},{amount:Math.max(bi-240000,0),rate:.18}].map(x=>({...x,charge:x.amount*x.rate}));
+ return {bucket:bi<=8000?1:bi<=240000?2:3,bands,bic:bands.reduce((s,x)=>s+x.charge,0)};
+}
 export function calculateOperationalRisk({asOf,scope,finance=[],opControls={}}) {
  const questions=[];
  const ask=(field,question,row=null)=>questions.push({field,question,row});
@@ -49,11 +54,13 @@ export function calculateOperationalRisk({asOf,scope,finance=[],opControls={}}) 
  const sc=Math.max(avg('feeIncome'),avg('feeExpense'))+Math.max(avg('otherIncome'),avg('otherExpense'));
  const fc=avg('absoluteTradingPnl')+avg('absoluteBankingPnl');
  const businessIndicator=ildc+sc+fc;
- if(!Number.isFinite(businessIndicator)||businessIndicator>8000) {
-  ask('businessIndicator','The calculated business indicator requires bucket 2 or 3 treatment, including loss-data and supervisory evidence.');
+ if(!Number.isFinite(businessIndicator)||businessIndicator<0) {
+  ask('businessIndicator','Resolve invalid business indicator.');
   return withheld();
  }
- const capitalCharge=businessIndicator*.12;
+ const assessment=progressiveBic(businessIndicator);
+ if(assessment.bucket!==1){ask('businessIndicator','Bucket 2 or 3 requires loss-data and supervisory evidence before release.');return {...withheld(),bicPreview:assessment};}
+ const capitalCharge=assessment.bic;
  return {rule,questions,result:{annual,interestCap,ildc,sc,fc,businessIndicator,
-  bic:capitalCharge,ilm:1,capitalCharge,multiplier:12.5,rwa:capitalCharge*12.5}};
+  bucket:assessment.bucket,bands:assessment.bands,bic:capitalCharge,ilm:1,capitalCharge,multiplier:12.5,rwa:capitalCharge*12.5}};
 }
