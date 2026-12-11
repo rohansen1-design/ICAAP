@@ -19,6 +19,7 @@ import {creditPortfolio} from './credit-2027-samples/portfolio.mjs';
 import {reconcileExcludedHoldings} from './regulatory-engine/capital-deduction-waterfall.mjs';
 
 export const inputs = {
+ capitalHoldingRiskWeights:'holdingId riskWeightPct approval evidence',
  capitalHoldingExclusions:'holdingId sourceId instrumentId book excludedAmount rwaInventoryExcluded evidence',
  ...retailFields,
  financialCollateral:financialCrmFields,
@@ -105,7 +106,7 @@ export function aprilDemo() {
  const leverageMargins=[{setId:'SET-1',asOf,treatment:'NO_VM_OFFSET',evidence:'Synthetic no VM relief and no posted margin adjustment'}];
  const disclosureControls={asOf,scope,regime:'DOMESTIC_NON_DSIB_NO_OVERLAYS',policyEvidence:'Synthetic scope and minimum review',
   statementEvidence:'Synthetic published accounting assets',adjustmentNarrative:'Derivative fair values are replaced by leverage exposure. Deducted goodwill and converted commitments explain the remaining movements.'};
- return {...credit,retailUniverse:[],retailControls:{asOf,scope,candidateCount:0,grossExposure:0},financialCollateral:[],ratingRegister:[],guarantees:[],disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalHoldings:[],capitalHoldingExclusions:[],capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
+ return {...credit,retailUniverse:[],retailControls:{asOf,scope,candidateCount:0,grossExposure:0},financialCollateral:[],ratingRegister:[],guarantees:[],disclosureControls,leverageControls,leverageMargins,capitalInstruments,capitalAdjustments,capitalHoldings:[],capitalHoldingExclusions:[],capitalHoldingRiskWeights:[],capitalControls,irDerivativeTerms,irMarketPositions,irMarketControls,equityPositions,equityControls,cvaControls,cvaCounterparties,cvaMaturity,ccrControls,ccrSets,ccrTrades,creditControls:controls,fxControls:{rowCount:4,cutoffEvidence:'Treasury cutoff',
   unsupported:'NONE',scopeEvidence:'Treasury inventory',reconciliationEvidence:'Treasury control'},
   positions:[{id:'FX-1',currency:'USD',type:'ASSET',quantity:1000000,unit:'USD',evidence:'Synthetic Treasury extract'},
    {id:'FX-2',currency:'USD',type:'LIABILITY',quantity:12500000,unit:'USD',evidence:'Synthetic USD funding position'},
@@ -353,6 +354,12 @@ export function calculateAprilV23(data) {
 
 export function calculateApril(data) {
  const result=calculateAprilV13(data,'OTHER_PROPERTY');
+ const assessment=result.capital.holdingAssessment;
+ if(assessment?.residualCoverage&&assessment.reconciliation.working.some(w=>w.residual>0)){
+  const residual=assessment.residualCoverage;
+  const base=result.bridge.coveredSubtotal;
+  result.bridge.holdingResidualBridge={creditRwa:residual.creditRwa,marketRwa:residual.marketRwa,baseCoveredRwa:base,indicativeRwa:base===null?null:base+residual.creditRwa+residual.marketRwa,previewOnly:true,assumption:'Covered RWA excludes the entire holding inventory; independent source reconciliation required'};
+ }
  const approved=result.capital.approvedHoldingCapital;
  if(approved){
   result.bridge.holdingCapitalBridge={...approved,coveredRwa:result.bridge.coveredSubtotal,ready:false,reason:'Independent source exposure exclusion and leverage denominator reconciliation required'};
