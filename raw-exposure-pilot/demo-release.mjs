@@ -176,8 +176,20 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  const rwa=stressed.baseline.rwa,totalCapital=stressed.baseline.totalCapital-loss,cet1=stressed.baseline.cet1-loss;
  const tier1=stressed.baseline.tier1-loss;
  const capitalThresholds=[['CET1',cet1,5.5,8],['Tier 1',tier1,7,9.5],['Total',totalCapital,9,11.5]].map(([measure,amount,minimum,withCcb])=>({measure,amount,ratio:100*amount/rwa,minimum,withCcb,headroom:amount-rwa*withCcb/100,shortfall:Math.max(0,rwa*minimum/100-amount)}));
+ let pillar2=null;
+ if(scenario.pillar2!==undefined){
+  const p=scenario.pillar2;
+  if(!p||!Array.isArray(p.charges)||typeof p.evidence!=='string'||!p.evidence.trim()||!Number.isFinite(p.targetRatioPct)||p.targetRatioPct<11.5||p.targetRatioPct>100)throw Error('Supply approved Pillar 2 assessment and total capital target of at least 11.5%.');
+  const risks=new Set();
+  for(const c of p.charges){
+   if(typeof c.risk!=='string'||!c.risk.trim()||risks.has(c.risk.trim().toUpperCase())||!Number.isFinite(c.amount)||c.amount<0||typeof c.evidence!=='string'||!c.evidence.trim()||c.basis!=='RESIDUAL_AFTER_PILLAR1_AND_STRESS')throw Error('Supply unique evidenced residual capital charges, net of Pillar 1 and recognised scenario losses.');
+   risks.add(c.risk.trim().toUpperCase());
+  }
+  const additionalCapital=p.charges.reduce((n,c)=>n+c.amount,0),targetCapital=rwa*p.targetRatioPct/100,requiredCapital=targetCapital+additionalCapital;
+  pillar2={charges:p.charges,additionalCapital,targetRatioPct:p.targetRatioPct,targetCapital,requiredCapital,availableCapital:totalCapital,headroom:totalCapital-requiredCapital,shortfall:Math.max(0,requiredCapital-totalCapital),equivalentRequiredRatioPct:100*requiredCapital/rwa,evidence:p.evidence,method:'Additive management assessment of externally quantified residual Pillar 2 capital charges; no diversification benefit, no change to statutory RWA or CRAR. Completeness and overlap require independent review.'};
+ }
  const warnings=[];
  if(stressed.workings.capital.at1>0&&cet1/rwa<=.06125)warnings.push('AT1 loss absorption requires instrument-level assessment; stressed capital stack is pre-trigger illustrative only.');
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,irrbbStress,liquidityStress,transmission,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,irrbbStress,liquidityStress,transmission,pillar2,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
 }
