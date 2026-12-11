@@ -86,10 +86,16 @@ export function calculateOperationalRisk({asOf,scope,finance=[],opControls={},op
  const assessment=progressiveBic(businessIndicator);
  if(assessment.bucket!==1){
   let lossPreview=null;
+  if(opControls.standaloneBucket1==='NO'&&opLossControls.method==='BIC_ONLY'&&Number.isInteger(opLossControls.qualifyingYears)&&opLossControls.qualifyingYears>=0&&opLossControls.qualifyingYears<5&&opLossControls.noSupervisoryOverride==='YES'&&present(opLossControls.eligibilityEvidence)){
+   return {rule,questions,result:{annual,interestCap,ildc,sc,fc,businessIndicator,bucket:assessment.bucket,bands:assessment.bands,bic:assessment.bic,ilm:1,capitalCharge:assessment.bic,multiplier:12.5,rwa:assessment.bic*12.5}};
+  }
   try{
    if(opControls.standaloneBucket1!=='NO')throw Error('Reconcile declared bucket to calculated business indicator');
    const history=reconcileAnnualLossHistory(opLossHistory,{...opLossControls,asOf,scope});
    lossPreview={history,...lossMultiplierPreview(assessment.bic,history.annualLosses)};
+   if(opLossControls.method==='LOSS_BASED'&&opLossControls.paragraph39Validated==='YES'&&opLossControls.noSupervisoryOverride==='YES'&&present(opLossControls.eligibilityEvidence)&&(opLossControls.years===10||opLossControls.transitionWindowConfirmed==='YES')){
+    return {rule,questions,result:{annual,interestCap,ildc,sc,fc,businessIndicator,bucket:assessment.bucket,bands:assessment.bands,bic:assessment.bic,ilm:lossPreview.ilm,capitalCharge:lossPreview.capitalCharge,multiplier:12.5,rwa:lossPreview.rwa,lossHistory:history,lossComponent:lossPreview.lossComponent}};
+   }
   }catch(e){ask('opLossHistory',e.message);}
   ask('businessIndicator','Bucket 2 or 3 requires verified RBI loss eligibility and supervisory ILM treatment before release.');return {...withheld(),bicPreview:assessment,lossPreview};
  }
