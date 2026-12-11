@@ -49,6 +49,16 @@ export function previewSftMasterNetting(rows,controls){
  if(!Number.isFinite(counterpartyExposure+gross.grossAssets))throw Error('SFT exposure overflow');
  return {working,grossAssets:gross.grossAssets,counterpartyExposure,exposure:gross.grossAssets+counterpartyExposure,previewOnly:true};
 }
+// Accounting cash netting preview; legal and settlement eligibility must be independently established.
+export function previewSftCashNetting(rows){
+ const ids=new Set(),working=[];
+ for(const r of rows){
+  if(!present(r.id)||ids.has(r.id)||!present(r.counterpartyId)||!present(r.evidence)||r.sameSettlementDate!=='YES'||r.enforceable!=='YES'||r.netOrSimultaneousSettlement!=='YES'||[r.cashReceivable,r.cashPayable].some(x=>!Number.isFinite(x)||x<0))throw Error('Unresolved SFT accounting netting eligibility');
+  ids.add(r.id);
+  working.push({...r,offset:Math.min(r.cashReceivable,r.cashPayable)});
+ }
+ return {working,offset:working.reduce((s,r)=>s+r.offset,0),previewOnly:true};
+}
 export function calculateLeverage(data,{capital,credit,ccr}){
  const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
  const questions=[];
