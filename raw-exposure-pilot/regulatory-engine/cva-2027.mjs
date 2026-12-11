@@ -44,6 +44,10 @@ export function calculateCva({asOf,scope,ccrTrades=[],cvaControls={},cvaCounterp
    ask('cvaApplicability','Exemption claimed: independent regulatory review and supported exclusion treatment required before calculation.',borrowerId);continue;
   }
   if(mapping.applicability==='IN_SCOPE'&&!present(mapping.applicabilityEvidence)){ask('cvaApplicability','Supply evidence of CVA applicability.',borrowerId);continue;}
+  const classifications=new Set(ccr.workings.filter(x=>x.borrowerId===borrowerId).map(x=>x.counterpartyClassification).filter(Boolean));
+  if(classifications.size>1||[...classifications].some(c=>['DOMESTIC_BANK','NBFC'].includes(c)&&mapping.sector!=='FINANCIAL'||c==='DOMESTIC_SOVEREIGN'&&!['SOVEREIGN','PUBLIC'].includes(mapping.sector))){
+   ask('cvaCounterparty','Reconcile CVA sector to resolved SA-CCR counterparty classification.',borrowerId);continue;
+  }
   const riskWeight=weights[mapping.sector][mapping.issuerCreditQuality==='IG'?0:1];
   let standalone=0;
   for(const set of ccr.workings.filter(row=>row.borrowerId===borrowerId)){
