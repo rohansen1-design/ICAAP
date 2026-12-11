@@ -1,6 +1,6 @@
 export const cvaFields={
  cvaControls:'asOf scope method perimeterEvidence methodEvidence',
- cvaCounterparties:'borrowerId sector issuerCreditQuality issuerEvidence sectorEvidence',
+ cvaCounterparties:'borrowerId sector issuerCreditQuality issuerEvidence sectorEvidence applicability applicabilityEvidence',
  cvaMaturity:'tradeId method floorTreatment evidence'
 };
 const rule={source:'https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13729',
@@ -40,9 +40,14 @@ export function calculateCva({asOf,scope,ccrTrades=[],cvaControls={},cvaCounterp
    ask('cvaCounterparty','Supply a unique counterparty sector and approved issuer credit-quality classification with evidence.',borrowerId);
    continue;
   }
+  if(present(mapping.applicability)&&mapping.applicability!=='IN_SCOPE'){
+   ask('cvaApplicability','Exemption claimed: independent regulatory review and supported exclusion treatment required before calculation.',borrowerId);continue;
+  }
+  if(mapping.applicability==='IN_SCOPE'&&!present(mapping.applicabilityEvidence)){ask('cvaApplicability','Supply evidence of CVA applicability.',borrowerId);continue;}
   const riskWeight=weights[mapping.sector][mapping.issuerCreditQuality==='IG'?0:1];
   let standalone=0;
   for(const set of ccr.workings.filter(row=>row.borrowerId===borrowerId)){
+   if(!Number.isFinite(set.ead)||set.ead<0||!set.trades.length){ask('cvaExposure','Supply a resolved nonnegative SA-CCR exposure and reconciled trades.',set.setId);continue;}
    const maturityRows=[];
    for(const trade of set.trades){
     const decision=cvaMaturity.find(row=>row.tradeId===trade.id);
@@ -59,7 +64,7 @@ export function calculateCva({asOf,scope,ccrTrades=[],cvaControls={},cvaCounterp
    const maturity=Math.max(1,weighted);
    const discountFactor=-Math.expm1(-.05*maturity)/(.05*maturity);
    const contribution=riskWeight*set.ead*maturity*discountFactor/1.4;
-   if(!Number.isFinite(nominal)||!Number.isFinite(contribution)){
+   if(!Number.isFinite(nominal)||nominal<=0||!Number.isFinite(weighted)||weighted<=0||!Number.isFinite(contribution)){
     ask('cvaCalculation','Resolve numeric overflow in netting-set maturity or exposure.',set.setId);
     continue;
    }
