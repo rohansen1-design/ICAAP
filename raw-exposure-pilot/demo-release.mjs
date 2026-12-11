@@ -1,3 +1,4 @@
+import {calculateIrrbb} from './irrbb.mjs';
 import {calculateApril,aprilDemo} from './april-2027.mjs';
 export const demoScenarios=[
  {id:'BASE',label:'Baseline',loss:0,rwaIncreasePct:0},
@@ -138,6 +139,15 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
    row.amount=stressed;collateralChanges.push({id:row.id,opening,stressed});
   }
  }
+ let irrbbStress=null;
+ if(scenario.irrbbDirection!==undefined){
+  if(!['up','down'].includes(scenario.irrbbDirection))throw Error('Select up or down IRRBB scenario.');
+  const ir=calculateIrrbb(snapshot);
+  if(!ir.ready)throw Error('Reconcile banking-book positions and approved IRRBB curves before stress.');
+  if(ir.results.some(x=>x.currency!=='INR'))throw Error('Common portfolio IRRBB currently requires INR-only banking book.');
+  const results=ir.results.map(x=>({currency:x.currency,shockBps:x[scenario.irrbbDirection].shockBps,deltaNii:x[scenario.irrbbDirection].deltaNii,deltaEve:x[scenario.irrbbDirection].deltaEve}));
+  irrbbStress={direction:scenario.irrbbDirection,results,deltaNii:results.reduce((n,x)=>n+x.deltaNii,0),deltaEve:results.reduce((n,x)=>n+x.deltaEve,0),capitalImpact:0,method:'Separate banking-book EVE and first-year NII sensitivity; no automatic CET1 deduction or Pillar 1 RWA change.'};
+ }
  loss+=operationalLoss+provisionLoss;
  const stressed=demoRelease(snapshot,[]);
  if(!base.ready||!stressed.ready)return {ready:false,scope:base.scope,baseline:base.baseline,questions:stressed.workings,pending:stressed.pending};
@@ -147,5 +157,5 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  const warnings=[];
  if(stressed.workings.capital.at1>0&&cet1/rwa<=.06125)warnings.push('AT1 loss absorption requires instrument-level assessment; stressed capital stack is pre-trigger illustrative only.');
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,irrbbStress,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
 }
