@@ -59,6 +59,7 @@ test('integrated SFT exposure excludes accounting assets already counted',()=>{
 });
 
 import {calculateLeverage} from './leverage-2027.mjs';
+import {leverageDisclosure} from './leverage-disclosure-2027.mjs';
 test('combined denominator counts netted derivatives and incremental SFT once',()=>{
  const asOf='2027-04-01',scope='SOLO';
  const trades=[{id:'T1',mtm:20,addon:10},{id:'T2',mtm:-15,addon:8}];
@@ -71,11 +72,15 @@ test('combined denominator counts netted derivatives and incremental SFT once',(
  assert.equal(r.combinedPreview.previewOnly,true);
  Object.assign(data.leverageSft.controls,{activation:'INDEPENDENT_REVIEW_APPROVED',activationEvidence:'Synthetic review'});
  Object.assign(data.leverageMargins[0],{nettingActivation:'INDEPENDENT_REVIEW_APPROVED',activationEvidence:'Synthetic review'});
+ delete data.leverageControls.noSftEvidence;
  const sftLive=calculateLeverage(data,deps);
  assert.deepEqual(sftLive.questions,[]);
  assert.ok(Math.abs(sftLive.result.exposure-1017.4)<1e-8);
- assert.equal(sftLive.result.sft,2);
+ assert.equal(sftLive.result.sft,102);
+ assert.equal(sftLive.result.onBalance,900);
  delete data.leverageSft;
+ assert.ok(calculateLeverage(data,deps).questions.some(q=>q.field==='noSftEvidence'));
+ data.leverageControls.noSftEvidence='Synthetic zero SFT control';
  Object.assign(data.leverageMargins[0],{nettingActivation:'INDEPENDENT_REVIEW_APPROVED',activationEvidence:'Synthetic review'});
  const live=calculateLeverage(data,deps);
  assert.deepEqual(live.questions,[]);
@@ -92,5 +97,41 @@ test('combined denominator counts netted derivatives and incremental SFT once',(
  assert.equal(calculateLeverage(data,deps).result,null);
  data.leverageMargins[0].vmDailyExchange='YES';
  data.ccrTrades=[...trades,{...trades[0]}];
+ assert.equal(calculateLeverage(data,deps).result,null);
+});
+
+test('RBI paragraph 268(5) Bank A gross SFT example reconciles LR1 and LR2',()=>{
+ const asOf='2027-06-30',scope='SOLO';
+ const data={asOf,scope,
+  leverageControls:{asOf,scope,grossAccountingAssets:203,loanAssets:0,otherAssets:203,derivativeAssets:0,assetDeduction:0,
+   evidence:'RBI Bank A example',obsScopeEvidence:'Zero OBS',derivativePolicyEvidence:'Zero derivatives'},
+  leverageSft:{
+   principal:[
+    {id:'REV',product:'REVERSE_REPO',role:'PRINCIPAL',netting:'NONE',saleAccounting:'NO',restorationAmount:0,grossAsset:100,cashAndSecuritiesDelivered:100,cashAndSecuritiesReceived:104,evidence:'RBI example'},
+    {id:'REPO',product:'REPO',role:'PRINCIPAL',netting:'NONE',saleAccounting:'NO',restorationAmount:0,grossAsset:0,cashAndSecuritiesDelivered:53,cashAndSecuritiesReceived:50,evidence:'RBI example'}
+   ],
+   controls:{grossAssetControl:100,evidence:'RBI example',activation:'INDEPENDENT_REVIEW_APPROVED',activationEvidence:'Benchmark inputs'}
+  },
+  disclosureControls:{asOf,scope,regime:'DOMESTIC_NON_DSIB_NO_OVERLAYS',policyEvidence:'Test perimeter',statementEvidence:'RBI example',adjustmentNarrative:'SFT counterparty exposure of 3'}
+ };
+ const deps={capital:{ready:true,deducted:0,tier1:153},credit:{creditRwa:0},ccr:{rwa:0,workings:[]}};
+ const leverage=calculateLeverage(data,deps);
+ assert.deepEqual(leverage.questions,[]);
+ assert.equal(leverage.result.onBalance,103);
+ assert.equal(leverage.result.sft,103);
+ assert.equal(leverage.result.exposure,206);
+ const disclosure=leverageDisclosure(data,leverage);
+ assert.deepEqual(disclosure.questions,[]);
+ const lr1=Object.fromEntries(disclosure.lr1.map(row=>[row.row,row.value]));
+ const lr2=Object.fromEntries(disclosure.lr2.map(row=>[row.row,row.current]));
+ assert.equal(lr1['9'],3);
+ assert.equal(lr1['13'],206);
+ assert.equal(lr2['14'],100);
+ assert.equal(lr2['16'],3);
+ assert.equal(lr2['18'],103);
+ assert.equal(lr2['24'],206);
+ assert.equal(lr2['25'],100*153/206);
+ data.leverageControls.otherAssets=99;
+ data.leverageControls.grossAccountingAssets=99;
  assert.equal(calculateLeverage(data,deps).result,null);
 });

@@ -3,6 +3,7 @@ const factors={ORDINARY_UP_TO_ONE_YEAR:.4,ORDINARY_OVER_ONE_YEAR:.4,UNCONDITIONA
 const present=x=>typeof x==='string'&&x.trim()!=='';
 const amount=x=>(typeof x==='number'||present(x))&&Number.isFinite(Number(x))&&Number(x)>=0;
 const near=(a,b)=>Math.abs(a-Number(b))<1e-7;
+export const legacyLeveragePresentation=Symbol('legacy leverage presentation');
 export const leverageFields={
  leverageControls:'asOf scope grossAccountingAssets loanAssets otherAssets derivativeAssets assetDeduction evidence noSftEvidence obsScopeEvidence derivativePolicyEvidence',
  leverageMargins:'setId asOf treatment evidence nettingReview vmReview receivedCashVm postedCashVm postedVmReceivable vmAccountingEvidence vmNonSegregated vmDailyExchange vmCurrencyEligible vmFullSettlement vmSingleMna vmNotAlreadyInMtm nettingActivation activationEvidence vmActivation'
@@ -96,14 +97,17 @@ export function previewIntegratedSft({principal=[],master=[],agency=[],controls}
  return {principal:p,master:m,agency:a,exposure,alreadyInAccountingAssets:controls.grossAssetControl,incrementalExposure:exposure-controls.grossAssetControl,previewOnly:true};
 }
 export function calculateLeverage(data,{capital,credit,ccr}){
+ const legacy=data[legacyLeveragePresentation];
  const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
  const questions=[];
  const ask=(field,question,row=null)=>questions.push({field,question,row});
  const fields=['grossAccountingAssets','loanAssets','otherAssets','derivativeAssets','assetDeduction'];
  if(c.asOf!==asOf||c.scope!==scope||scope!=='SOLO'||fields.some(key=>!amount(c[key]))||
-    !present(c.evidence)||!present(c.noSftEvidence)||!present(c.obsScopeEvidence)||!present(c.derivativePolicyEvidence)){
-  ask('leverageControls','Supply the dated domestic solo accounting controls, confirm zero SFTs and other unsupported OBS items, and evidence the derivative accounting and leverage treatment.');
+    !present(c.evidence)||(legacy&&!present(c.noSftEvidence))||!present(c.obsScopeEvidence)||!present(c.derivativePolicyEvidence)){
+  ask('leverageControls',legacy?'Supply the dated domestic solo accounting controls, confirm zero SFTs and other unsupported OBS items, and evidence the derivative accounting and leverage treatment.':'Supply the dated domestic solo accounting controls, confirm the scope of other OBS items, and evidence the derivative accounting and leverage treatment.');
  }
+ const hasSftInventory=['principal','master','agency'].some(key=>Array.isArray(data.leverageSft?.[key])&&data.leverageSft[key].length>0);
+ if(!legacy&&!hasSftInventory&&!present(c.noSftEvidence))ask('noSftEvidence','Evidence the absence of SFTs when no transactions are supplied.');
  if(!capital.ready)ask('leverageCapital','Resolve the eligible Tier 1 numerator and supported asset deductions.');
  if(credit.creditRwa===null)ask('leverageObs','Resolve the linked CBS inventory and commitment terms.');
  if(ccr.rwa===null)ask('leverageDerivatives','Resolve the linked SA-CCR treasury inventory.');
@@ -174,21 +178,27 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  }
  if(reconciledTradeIds.size!==(data.ccrTrades??[]).length)ask('leverageDerivatives','Reconcile every source derivative exactly once to the leverage workings.');
  if(activeVmAdjustment>Number(c.otherAssets)-Number(c.assetDeduction))ask('leverageAssets','Approved posted VM receivables exceed available reconciled accounting assets.');
- const onBalance=Number(c.grossAccountingAssets)-Number(c.derivativeAssets)-Number(c.assetDeduction)-activeVmAdjustment;
+ let onBalance=Number(c.grossAccountingAssets)-Number(c.derivativeAssets)-Number(c.assetDeduction)-activeVmAdjustment;
  const obs=commitments.reduce((s,r)=>s+r.exposure,0);
  const derivative=derivatives.reduce((s,r)=>s+r.exposure,0);
- let exposure=onBalance+obs+derivative,activeSft=0;
+ let activeSft=0,sftAccountingAssets=0;
  let sftPreview=null;
  if(data.leverageSft){
   try{
    sftPreview=previewIntegratedSft(data.leverageSft);
    if(sftPreview.alreadyInAccountingAssets>Number(c.otherAssets))throw Error('SFT accounting assets exceed reconciled other assets');
-   sftPreview={...sftPreview,indicativeDenominator:exposure+sftPreview.incrementalExposure};
+   sftPreview={...sftPreview,indicativeDenominator:onBalance+obs+derivative+sftPreview.incrementalExposure};
   }catch(e){ask('leverageSft',e.message);sftPreview=null;}
   if(sftPreview&&data.leverageSft.controls.activation==='INDEPENDENT_REVIEW_APPROVED'&&present(data.leverageSft.controls.activationEvidence)&&sftPreview.alreadyInAccountingAssets<=Number(c.otherAssets)-Number(c.assetDeduction)-activeVmAdjustment){
-   activeSft=sftPreview.incrementalExposure;exposure+=activeSft;sftPreview={...sftPreview,activated:true};
+   if(!legacy){
+    sftAccountingAssets=sftPreview.alreadyInAccountingAssets;
+    onBalance-=sftAccountingAssets;
+   }
+   activeSft=legacy?sftPreview.incrementalExposure:sftPreview.exposure;
+   sftPreview={...sftPreview,activated:true};
   }else ask('leverageSft','Nonzero SFT perimeter requires regulatory eligibility and accounting reconciliation before live denominator release.');
  }
+ const exposure=(onBalance+obs+derivative)+activeSft;
  if(!Number.isFinite(exposure)||exposure<=0)ask('leverageExposure','Supply a reconciled positive exposure denominator.');
  const previewSets=new Set(nettingPreviews.map(p=>p.setId));
  const grossCoverage=derivatives.flatMap(t=>t.tradeIds??[t.id]);
@@ -208,6 +218,6 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  const ready=!questions.length;
  const ratio=ready?100*capital.tier1/exposure:null;
  return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,nettingPreviews,sftPreview,combinedPreview,quarterEnd,
-  result:ready?{onBalance,obs,derivative,activeVmAdjustment,sft:activeSft,exposure,tier1:capital.tier1,
+  result:ready?{onBalance,obs,derivative,activeVmAdjustment,...(legacy?{}:{sftAccountingAssets}),sft:activeSft,exposure,tier1:capital.tier1,
    indicativeRatioPct:ratio,quarterEndRatioPct:quarterEnd?ratio:null}:null};
 }

@@ -610,6 +610,7 @@ test('approved reciprocal holdings reconcile capital, exclusion and leverage wit
  assert.equal(b.cet1,116);
  assert.equal(b.exclusionCheck.coveredInventoryChecked,true);
  assert.equal(b.leverageCheck.ready,true);
+ assert.equal(b.coveredRatios.leverage,100*b.tier1/b.leverageCheck.result.exposure);
  assert.equal(b.coveredRatios.previewOnly,true);
  assert.equal(r.bridge.totalRwa,null);
  d.capitalHoldingExclusions[0].sourceId=d.facilities[0].id;

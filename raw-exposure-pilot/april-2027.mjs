@@ -5,7 +5,7 @@ import {financialCrmFields} from './regulatory-engine/financial-crm-2027.mjs';
 import {ratingRegisterFields} from './regulatory-engine/rating-register-2027.mjs';
 import {applyGuarantees,guaranteeFields} from './regulatory-engine/guarantee-2027.mjs';
 import {leverageDisclosure} from './regulatory-engine/leverage-disclosure-2027.mjs';
-import {calculateLeverage,leverageFields} from './regulatory-engine/leverage-2027.mjs';
+import {legacyLeveragePresentation,calculateLeverage,leverageFields} from './regulatory-engine/leverage-2027.mjs';
 import {assessEligibleCapital,capitalFields} from './regulatory-engine/eligible-capital.mjs';
 import {calculateIrMarket,irMarketFields} from './regulatory-engine/ir-market-2027.mjs';
 import {calculateEquity,equityFields} from './regulatory-engine/equity-2027.mjs';
@@ -394,7 +394,7 @@ export function calculateApril(data) {
    const candidate={...result.capital,...approved,ready:true,deducted:result.capital.working.filter(w=>['GOODWILL','INTANGIBLE','LOSS_DTA'].includes(w.kind)).reduce((sum,w)=>sum+w.recognised,0)+approved.leverageAssetDeduction};
    const leverage=calculateLeverage(data,{...result,capital:candidate});
    result.bridge.holdingCapitalBridge.leverageCheck={ready:!!leverage.result,questions:leverage.questions,result:leverage.result??null};
-   result.bridge.holdingCapitalBridge.coveredRatios=leverage.result&&result.bridge.coveredSubtotal>0?{cet1:100*approved.cet1/result.bridge.coveredSubtotal,tier1:100*approved.tier1/result.bridge.coveredSubtotal,total:100*approved.total/result.bridge.coveredSubtotal,leverage:leverage.result.ratio,previewOnly:true}:null;
+   result.bridge.holdingCapitalBridge.coveredRatios=leverage.result&&result.bridge.coveredSubtotal>0?{cet1:100*approved.cet1/result.bridge.coveredSubtotal,tier1:100*approved.tier1/result.bridge.coveredSubtotal,total:100*approved.total/result.bridge.coveredSubtotal,leverage:data[legacyLeveragePresentation]?undefined:leverage.result.indicativeRatioPct,previewOnly:true}:null;
   }catch(e){result.bridge.holdingCapitalBridge.exclusionError=e.message;}
  }
  result.bridge.releaseAssessment=assessAprilRelease(result);
