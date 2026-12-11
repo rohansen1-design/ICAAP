@@ -1,13 +1,13 @@
-import {calculateHoldingThresholds} from './holding-thresholds.mjs';
+import {calculateHoldingThresholds,previewCombinedHoldings} from './holding-thresholds.mjs';
 import {reconcileHoldingDeductions,applyCorrespondingDeductions,reconcileResidualCoverage} from './capital-deduction-waterfall.mjs';
 import {reportingRegime} from './rule-applicability.mjs';
 import {capitalConservation} from '../capital-buffer.mjs';
 
 export const capitalFields={
- capitalHoldings:['id','issuerId','instrumentId','tier','carryingValue','ownershipPct','reciprocal','book','eligibility','evidence'],
+ capitalHoldings:['id','issuerId','instrumentId','tier','carryingValue','ownershipPct','reciprocal','book','eligibility','significantEligibility','evidence'],
  capitalInstruments:['id','kind','gross','issueDate','maturityDate','paidUp','rupee','perpetual','subordinated','unsecured','noFunding','lossAbsorption','noRedemptionIncentive','discretionaryPayments','eligibleTerms','evidence'],
  capitalAdjustments:['id','kind','gross','dtl','dtlExtinguished','notAlreadyReflected','evidence'],
- capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence','holdingsGross','holdingsEvidence','holdingsAdjustedCet1','holdingsCapitalBasis','holdingsBasisEvidence']
+ capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence','holdingsGross','holdingsEvidence','holdingsAdjustedCet1','holdingsCapitalBasis','holdingsBasisEvidence','significantAdjustedCet1']
 };
 const treatment={
  COMMON_EQUITY:['commonEquity','¶12'],
@@ -123,7 +123,8 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  if(holdingWorking.some(h=>h.carryingValue>0)){
   try{
    if(!numeratorOnly||!has(c.holdingsBasisEvidence)||!money(c.holdingsAdjustedCet1)||!money(c.holdingsCapitalBasis))throw Error('Restricted April numerator preview requires independently evidenced threshold bases');
-   const thresholds=calculateHoldingThresholds(holdingWorking,{adjustedCet1:n(c.holdingsAdjustedCet1),totalCapitalBeforeHoldings:n(c.holdingsCapitalBasis)});
+   const basis={adjustedCet1:n(c.holdingsAdjustedCet1),totalCapitalBeforeHoldings:n(c.holdingsCapitalBasis)};
+   const thresholds=holdingWorking.some(h=>h.reciprocal==='NO'&&h.ownershipPct>10)?previewCombinedHoldings(holdingWorking,{...basis,significantAdjustedCet1:n(c.significantAdjustedCet1),basisEvidence:c.holdingsBasisEvidence}):calculateHoldingThresholds(holdingWorking,basis);
    const reconciliation=reconcileHoldingDeductions(holdingWorking,thresholds.decisions);
    const waterfall=applyCorrespondingDeductions({CET1:cet1,AT1:at1,TIER2:tier2},reconciliation.deductions);
    holdingAssessment={thresholds,reconciliation,waterfall,previewOnly:true};
