@@ -20,6 +20,22 @@ export function lossMultiplierPreview(bic,annualLosses){
  if(!Number.isFinite(capitalCharge))throw Error('Invalid loss multiplier result');
  return {averageAnnualLoss,lossComponent,ilm,capitalCharge,rwa:capitalCharge*12.5,previewOnly:true};
 }
+// Annual loss history reconciliation, not a regulatory eligibility determination.
+export function reconcileAnnualLossHistory(rows,{asOf,scope,years,controlTotal,evidence}){
+ if(![5,6,7,8,9,10].includes(years)||!present(evidence)||!numeric(controlTotal)||Number(controlTotal)<0||!/^\d{4}-\d\d-\d\d$/.test(asOf)||!Number.isFinite(Date.parse(asOf)))throw Error('Invalid loss history controls');
+ const y=Number(asOf.slice(0,4))-(asOf.slice(5)<'03-31'?1:0);
+ const expected=Array.from({length:years},(_,i)=>(y-i)+'-03-31');
+ if(rows.length!==years)throw Error('Incomplete annual loss history');
+ const annual=expected.map(yearEnd=>{
+  const matches=rows.filter(r=>r.yearEnd===yearEnd);
+  const r=matches[0];
+  if(matches.length!==1||r.scope!==scope||!present(r.evidence)||!numeric(r.grossLoss)||!numeric(r.recoveries)||Number(r.grossLoss)<0||Number(r.recoveries)<0||Number(r.recoveries)>Number(r.grossLoss))throw Error('Unreconciled annual loss: '+yearEnd);
+  return {yearEnd,grossLoss:Number(r.grossLoss),recoveries:Number(r.recoveries),netLoss:Number(r.grossLoss)-Number(r.recoveries),evidence:r.evidence};
+ });
+ const total=annual.reduce((s,r)=>s+r.netLoss,0);
+ if(Math.abs(total-Number(controlTotal))>1e-7)throw Error('Loss history control total mismatch');
+ return {annual,total,annualLosses:annual.map(r=>r.netLoss),previewOnly:true};
+}
 export function calculateOperationalRisk({asOf,scope,finance=[],opControls={}}) {
  const questions=[];
  const ask=(field,question,row=null)=>questions.push({field,question,row});
