@@ -60,9 +60,14 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
   if(!text(s.zeroIncurredCvaEvidence))
    ask('incurredCva','Supply evidence confirming zero incurred CVA for this supported case.',s.id);
   const proxy=credit.workings.find(t=>t.id===s.riskFacilityId&&t.borrowerId===s.borrowerId);
-  if(!proxy||!['CORPORATE','NBFC'].includes(proxy.evidence.classification)||
-     (!['UNRATED','SINGLE_LONG_TERM'].includes(proxy.evidence.ratingStatus)||(proxy.evidence.ratingStatus==='SINGLE_LONG_TERM'&&(!text(s.counterpartyWeightEvidence)||proxy.evidence.ratingScope!=='ISSUER')))||proxy.evidence.status!=='PERFORMING'||!Number.isFinite(proxy.riskWeight)||proxy.riskWeight<0||!text(s.riskEvidence)||credit.creditRwa===null) {
-   ask('counterparty','Link the same eligible performing borrower to a resolved credit record; rated proxies require issuer-level rating and independent derivative risk-weight evidence.',s.id);
+  const p=proxy?.evidence;
+  const corporate=p&&['CORPORATE','NBFC'].includes(p.classification)&&
+   (p.ratingStatus==='UNRATED'||p.ratingStatus==='SINGLE_LONG_TERM'&&text(s.counterpartyWeightEvidence)&&p.ratingScope==='ISSUER');
+  const publicCounterparty=p&&['DOMESTIC_SOVEREIGN','DOMESTIC_BANK'].includes(p.classification)&&
+   text(s.counterpartyWeightEvidence)&&!p.guaranteeId&&!p.collateralId&&!p.financialCollateralId&&
+   (p.classification==='DOMESTIC_BANK'||p.directClaim==='YES');
+  if(!proxy||!(corporate||publicCounterparty)||proxy.evidence.status!=='PERFORMING'||!Number.isFinite(proxy.riskWeight)||proxy.riskWeight<0||!text(s.riskEvidence)||credit.creditRwa===null) {
+   ask('counterparty','Link the same eligible performing borrower to a resolved credit record; rated proxies require issuer-level rating; domestic bank and sovereign proxies require independent derivative risk-weight evidence.',s.id);
   }
   const margined=s.marginMode==='DAILY_BILATERAL_CASH_INR';
   if(!['DAILY_BILATERAL_CASH_INR','UNMARGINED_NO_COLLATERAL'].includes(s.marginMode)||!text(s.marginEvidence)||s.marginDate!==asOf||
