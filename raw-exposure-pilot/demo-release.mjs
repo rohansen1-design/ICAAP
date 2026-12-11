@@ -39,9 +39,26 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   const delta=Number(row.value)*pct/100;loss+=delta;row.value=Number(row.value)-delta;
  }
  if(pct)snapshot.equityControls.grossValue=snapshot.equityPositions.reduce((n,x)=>n+Number(x.value),0);
+ const bondShock=scenario.bondYieldShockBps??0;
+ if(!Number.isFinite(bondShock)||Math.abs(bondShock)>10000)throw Error('Supply a finite bond yield shock in basis points.');
+ const bondChanges=[];
+ if(bondShock&&base.ready){
+  for(const row of snapshot.irMarketPositions??[]){
+   const opening=base.workings.irMarket.positions.find(x=>x.id===row.id);
+   if(!opening||!Number.isFinite(opening.price)||opening.price<=0)throw Error('Missing opening bond cash flows.');
+   const yieldPct=Number(row.yieldPct)+bondShock/100,frequency=Number(row.paymentsPerYear);
+   if(1+yieldPct/100/frequency<=0)throw Error('Invalid stressed discount rate.');
+   const pv=opening.cashflows.reduce((n,x)=>n+x.cash/(1+yieldPct/100/frequency)**(frequency*x.years),0);
+   const old=Number(row.dirtyValue),value=old*pv/opening.price;
+   const pnl=(value-old)*(row.side==='LONG'?1:-1);
+   loss-=pnl;bondChanges.push({id:row.id,openingValue:old,stressedValue:value,pnl});
+   Object.assign(row,{yieldPct,dirtyValue:value,valuationEvidence:'Synthetic cash-flow repricing'});
+  }
+  snapshot.irMarketControls.grossDirtyValue=snapshot.irMarketPositions.reduce((n,x)=>n+Number(x.dirtyValue),0);
+ }
  const stressed=demoRelease(snapshot,[]);
  if(!base.ready||!stressed.ready)return {ready:false,scope:base.scope,baseline:base.baseline,questions:stressed.workings,pending:stressed.pending};
  const rwa=stressed.baseline.rwa,totalCapital=stressed.baseline.totalCapital-loss,cet1=stressed.baseline.cet1-loss;
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,rows,pending:stressed.pending,method:'Rating and equity exposure recomputation; pre-tax equity loss charged once to CET1; no default, tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,bondChanges,rows,pending:stressed.pending,method:'Rating, equity and cash-bond exposure recomputation; pre-tax market P&L recognised once in CET1. Derivative valuations unchanged; no default, tax relief or management actions.'};
 }
