@@ -8,7 +8,7 @@ import {ratingRegisterFields} from './regulatory-engine/rating-register-2027.mjs
 import {applyGuarantees,guaranteeFields} from './regulatory-engine/guarantee-2027.mjs';
 import {leverageDisclosure} from './regulatory-engine/leverage-disclosure-2027.mjs';
 import {legacyLeveragePresentation,calculateLeverage,leverageFields} from './regulatory-engine/leverage-2027.mjs';
-import {assessCoveredBankingHoldings,assessEligibleCapital,capitalFields} from './regulatory-engine/eligible-capital.mjs';
+import {assessCoveredCapitalWithProvisions,assessEligibleCapital,capitalFields} from './regulatory-engine/eligible-capital.mjs';
 import {calculateIrMarket,irMarketFields} from './regulatory-engine/ir-market-2027.mjs';
 import {calculateEquity,equityFields} from './regulatory-engine/equity-2027.mjs';
 import {calculateCva,cvaFields} from './regulatory-engine/cva-2027.mjs';
@@ -381,8 +381,24 @@ export function calculateAprilV23(data) {
 
 export const legacyAprilReleaseAssessment=Symbol('legacy April release assessment');
 
+export const legacyAprilProvisionCalculation=Symbol('legacy April provision calculation');
+export const aprilScenarioProvisionBasis=Symbol('April scenario provision basis');
+
 export function calculateApril(data) {
  const result=calculateAprilV13(data,'OTHER_PROPERTY');
+ const inventoryControls=data.statutoryControls?reconcileAprilInventory(data,data.statutoryControls.inventory):null;
+ const sourceBasis=data.statutoryControls?.provisionBasis;
+ const scenarioBasis=data[aprilScenarioProvisionBasis];
+ const selectedBasis=scenarioBasis??sourceBasis;
+ const provisionEnabled=!data[legacyAprilProvisionCalculation]&&Number(data.capitalControls?.generalProvisions)>0&&(inventoryControls?.ready||scenarioBasis)&&
+  ['INCLUDED','EXCLUDED'].includes(selectedBasis?.ccrTreatment)&&String(selectedBasis?.ccrTreatmentEvidence??'').trim()&&
+  (!(data.capitalHoldings??[]).some(h=>Number(h.carryingValue)>0)||data.capitalControls?.holdingActivation==='COVERED_BANKING_HOLDINGS');
+ if(provisionEnabled&&Number.isFinite(result.credit.creditRwa)&&Number.isFinite(result.ccr.rwa)){
+  const capital=assessEligibleCapital(data,{totalRwa:null,creditRwa:null,numeratorOnly:true,aprilProvisionBasis:{ready:true,cap:0}});
+  result.capital={...capital,rule:result.capital.rule,
+   questions:capital.questions.map(item=>({...item,row:data[item.section]?.[item.row]?.id??item.row,question:item.message})),
+   capitalRatio:null,leverageRatio:null};
+ }
  const assessment=result.capital.holdingAssessment;
  if(assessment?.residualCoverage&&assessment.reconciliation.working.some(w=>w.residual>0)){
   const residual=assessment.residualCoverage;
@@ -438,11 +454,19 @@ export function calculateApril(data) {
    const inventory=[...(data.facilities??[]),...(data.positions??[]),...(data.equityPositions??[]),...(data.irMarketPositions??[]),...(data.ccrTrades??[])];
    if(inventory.some(row=>exclusions.some(e=>row.id===e.sourceId||row.instrumentId===e.instrumentId||row.instrument===e.instrumentId)))throw Error('Holding already present in covered RWA inventory.');
    if(!Number.isFinite(result.bridge.coveredSubtotal)||result.bridge.coveredSubtotal<=0)throw Error('Resolve base RWA before applying holding adjustments.');
-   const holding=assessCoveredBankingHoldings(data,holdings,result.capital.preHoldingCapital,result.capital.timingDta);
+   const provisionInput=provisionEnabled?{creditRwa:result.credit.creditRwa,ccrRwa:result.ccr.rwa,
+    ccrTreatment:selectedBasis.ccrTreatment,ccrTreatmentEvidence:selectedBasis.ccrTreatmentEvidence,
+    grossProvisions:result.capital.grossGeneralProvisions}:null;
+   const holding=assessCoveredCapitalWithProvisions(data,holdings,result.capital.preHoldingCapital,result.capital.timingDta,provisionInput);
+   if(holding.provision&&!scenarioBasis&&(!String(sourceBasis.creditRwa??'').trim()||!String(sourceBasis.ccrRwa??'').trim()||
+      !Number.isFinite(Number(sourceBasis.creditRwa))||!Number.isFinite(Number(sourceBasis.ccrRwa))||
+      Math.abs(Number(sourceBasis.creditRwa)-result.credit.creditRwa-holding.residual.creditRwa)>=1e-7||
+      Math.abs(Number(sourceBasis.ccrRwa)-result.ccr.rwa)>=1e-7||!String(sourceBasis.evidence??'').trim()))
+    throw Error('Reconcile independent credit RWA after holding residuals and the counterparty default RWA control.');
    const {waterfall:w,residual}=holding;
    const marketRerun=coveredHoldingMarket(data,holding,holdings);
    if(marketRerun)holding.marketRerun=marketRerun;
-   result.capital={...result.capital,ready:true,cet1:w.remaining.CET1,at1:w.remaining.AT1,tier1:w.tier1,tier2:w.remaining.TIER2,total:w.total,holdingAssessment:holding};
+   result.capital={...result.capital,ready:true,cet1:w.remaining.CET1,at1:w.remaining.AT1,tier1:w.tier1,tier2:w.remaining.TIER2,total:w.total,holdingAssessment:holding,...(holding.provision?{provisions:holding.provision.recognised,provisionCap:holding.provision.cap}:{})};
    result.bridge.coveredSubtotal+=residual.creditRwa+(marketRerun?.incrementalMarketRwa??0);
    const increments={credit:residual.creditRwa,ir:marketRerun?.debt.incrementalMarketRwa??0,equity:marketRerun?.equity.incrementalMarketRwa??0};
    result.bridge.rows=result.bridge.rows.map(row=>increments[row.id]?{...row,rwa:row.rwa+increments[row.id]}:row);
@@ -452,7 +476,10 @@ export function calculateApril(data) {
    const holdingTier1Deduction=holding.preHoldingCapital.CET1+holding.preHoldingCapital.AT1-w.tier1;
    const c=data.capitalControls;
    const assetDeduction=Number(c.holdingLeverageAssetDeduction);
-   if(typeof c.holdingLeverageEvidence==='string'&&c.holdingLeverageEvidence.trim()&&c.holdingLeverageAssetDeduction!==''&&Math.abs(assetDeduction-holdingTier1Deduction)<1e-7){
+   if(holding.provision&&holdingTier1Deduction===0&&!exclusionInventory.length){
+    result.leverage=calculateLeverage(data,result);
+    result.leverageDisclosure=leverageDisclosure(data,result.leverage);
+   }else if(typeof c.holdingLeverageEvidence==='string'&&c.holdingLeverageEvidence.trim()&&c.holdingLeverageAssetDeduction!==''&&Math.abs(assetDeduction-holdingTier1Deduction)<1e-7){
     result.leverage=calculateLeverage(data,{...result,capital:{...result.capital,deducted:result.capital.deducted+assetDeduction}});
     result.leverageDisclosure=leverageDisclosure(data,result.leverage);
    }
@@ -461,11 +488,11 @@ export function calculateApril(data) {
   }
  }
  if(data.statutoryControls){
-  const inventory=reconcileAprilInventory(data,data.statutoryControls.inventory);
+  const inventory=inventoryControls;
   const overlays=reconcileAprilOverlays(data,inventory);
   const provisionBasis=reconcileAprilProvisionBasis(data,result,inventory);
   result.bridge.statutoryControls={inventory,overlays,provisionBasis,ruleVerification:aprilRuleVerification};
-  if(Number(data.capitalControls?.generalProvisions)>0&&provisionBasis.ready&&
+  if(data[legacyAprilProvisionCalculation]&&Number(data.capitalControls?.generalProvisions)>0&&provisionBasis.ready&&
      !(data.capitalHoldings??[]).some(h=>Number(h.carryingValue)>0)&&
      !(data.capitalAdjustments??[]).some(w=>w.kind==='TIMING_DTA'&&Number(w.gross)>0)){
    const capital=assessEligibleCapital(data,{totalRwa:null,creditRwa:provisionBasis.rwa,numeratorOnly:true,aprilProvisionBasis:provisionBasis});

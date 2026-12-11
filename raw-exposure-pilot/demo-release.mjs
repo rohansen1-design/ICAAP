@@ -1,17 +1,17 @@
 import {calculateEquity} from './regulatory-engine/equity-2027.mjs';
 import {calculateIrMarket} from './regulatory-engine/ir-market-2027.mjs';
-import {anniversary,assessCoveredBankingHoldings,tier2Recognition} from './regulatory-engine/eligible-capital.mjs';
+import {anniversary,assessCoveredCapitalWithProvisions,tier2Recognition} from './regulatory-engine/eligible-capital.mjs';
 import {assessCapitalOverlays} from './regulatory-engine/capital-overlays.mjs';
 import {calculateLiquidityStress} from './regulatory-engine/liquidity-stress.mjs';
 import {calculateIrrbb} from './irrbb.mjs';
-import {calculateApril,aprilDemo,coveredHoldingMarket} from './april-2027.mjs';
+import {calculateApril,aprilDemo,aprilScenarioProvisionBasis,coveredHoldingMarket} from './april-2027.mjs';
 export const demoScenarios=[
  {id:'BASE',label:'Baseline',loss:0,rwaIncreasePct:0},
  {id:'MODERATE',label:'Illustrative moderate capital sensitivity',loss:10,rwaIncreasePct:5},
  {id:'SEVERE',label:'Illustrative severe capital sensitivity',loss:25,rwaIncreasePct:15}
 ];
-function coveredHoldingPosition(data,run,preHoldingCapital,baseRwa,holdings=run.capital.holdingWorking,checkGross=false){
- const holding=assessCoveredBankingHoldings(data,holdings,preHoldingCapital,run.capital.timingDta);
+function coveredHoldingPosition(data,run,preHoldingCapital,baseRwa,holdings=run.capital.holdingWorking,checkGross=false,provision=run.capital.holdingAssessment?.provision){
+ const holding=assessCoveredCapitalWithProvisions(data,holdings,preHoldingCapital,run.capital.timingDta,provision);
  const {waterfall:w,residual}=holding;
  const market=coveredHoldingMarket(data,holding,holdings,{checkGross});
  if(market)holding.marketRerun=market;
@@ -45,7 +45,9 @@ export function demoRelease(data=aprilDemo(),scenarios=demoScenarios){
  const results=ready?scenarios.map(s=>{
   if(!Number.isFinite(s.loss)||s.loss<0||!Number.isFinite(s.rwaIncreasePct)||s.rwaIncreasePct<0)throw Error('Supply nonnegative finite scenario parameters');
   const growth=1+s.rwaIncreasePct/100;
-  const stressed=capital.preHoldingCapital?coveredHoldingPosition(data,result,{...capital.preHoldingCapital,CET1:capital.preHoldingCapital.CET1-s.loss},(rwa-result.bridge.coveredHoldingCreditRwa-(result.bridge.coveredHoldingMarketRwa??0))*growth):{rwa:rwa*growth,cet1:capital.cet1-s.loss,totalCapital:capital.total-s.loss};
+  const provision=capital.holdingAssessment?.provision;
+  const grownProvision=provision?{...provision,creditRwa:provision.creditRwa*growth,ccrRwa:provision.ccrRwa*growth}:undefined;
+  const stressed=capital.preHoldingCapital?coveredHoldingPosition(data,result,{...capital.preHoldingCapital,CET1:capital.preHoldingCapital.CET1-s.loss},(rwa-result.bridge.coveredHoldingCreditRwa-(result.bridge.coveredHoldingMarketRwa??0))*growth,capital.holdingWorking,false,grownProvision):{rwa:rwa*growth,cet1:capital.cet1-s.loss,totalCapital:capital.total-s.loss};
   const {rwa:stressedRwa,totalCapital}=stressed;
   return {...s,...stressed,crar:100*totalCapital/stressedRwa,
    headroomAt9:totalCapital-.09*stressedRwa,capitalShortfallAt9:Math.max(0,.09*stressedRwa-totalCapital),
@@ -234,6 +236,8 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   loss+=transmission.netCapitalLoss;
  }
  loss+=operationalLoss+provisionLoss;
+ const openingProvision=base.workings.capital.holdingAssessment?.provision;
+ if(openingProvision)snapshot[aprilScenarioProvisionBasis]=openingProvision;
  const stressed=demoRelease(snapshot,[]);
  if(!base.ready||!stressed.ready)return {ready:false,scope:base.scope,baseline:base.baseline,questions:stressed.workings,pending:stressed.pending};
  const run=stressed.workings;
@@ -262,6 +266,7 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   let gross=openingGross,baseRwa=openingBaseRwa-(dated?carriedIrEquityRwa(openingRun):0);
   let recognisedDebt=preHolding.TIER2;
   let holdings=openingRun.capital.holdingWorking;
+  let provision=openingRun.capital.holdingAssessment?.provision;
   return years.map(y=>{
    const asOf=anniversary(data.asOf,y.year);
    const debt=snapshot.capitalInstruments.filter(i=>i.kind==='TIER2_DEBT').reduce((sum,i)=>sum+Number(i.gross)*tier2Recognition(asOf,i.maturityDate),0);
@@ -279,19 +284,23 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
      throw Error('Supply a complete annual holding carrying-value register.');
     holdings=holdings.map(h=>({...h,carryingValue:values[h.id]}));
    }
-   baseRwa*=1+y.rwaGrowthPct/100;
-   if(!dated)return coveredHoldingPosition(marketData,openingRun,gross,baseRwa,holdings);
+   const growth=1+y.rwaGrowthPct/100;
+   baseRwa*=growth;
+   if(y.generalProvisions!==undefined&&(!provision||!Number.isFinite(y.generalProvisions)||y.generalProvisions<0))
+    throw Error('Supply a nonnegative annual general-provision balance against an opening reconciled basis.');
+   if(provision)provision={...provision,creditRwa:provision.creditRwa*growth,ccrRwa:provision.ccrRwa*growth,
+    grossProvisions:y.generalProvisions??provision.grossProvisions};
+   if(!dated)return coveredHoldingPosition(marketData,openingRun,gross,baseRwa,holdings,false,provision);
    const book=y.tradingBook?.[path];
    const market=datedMarketProjection(book,asOf,data.scope);
    const trading=holdings.filter(h=>h.book==='HFT');
    const basePositions=[...book.irMarketPositions,...book.equityPositions,...book.ccrTrades];
    if(trading.some(h=>basePositions.some(p=>p.id===h.id||p.instrument===h.instrumentId||p.instrumentId===h.instrumentId)))
     throw Error('A projected holding is duplicated in the base trading book.');
-   return {...coveredHoldingPosition({...marketData,...book,capitalControls:marketData.capitalControls,capitalHoldingRiskWeights:marketData.capitalHoldingRiskWeights},openingRun,gross,baseRwa+market.total,holdings,true),market};
+   return {...coveredHoldingPosition({...marketData,...book,capitalControls:marketData.capitalControls,capitalHoldingRiskWeights:marketData.capitalHoldingRiskWeights},openingRun,gross,baseRwa+market.total,holdings,true,provision),market};
   });
  };
  if(scenario.capitalPlan!==undefined){
-  if(run.capital.provisions>0)throw Error('Project eligible general provisions against independently reconciled annual credit RWA before releasing this forecast.');
   const p=scenario.capitalPlan;
   if(!p||!Array.isArray(p.years)||p.years.length<1||p.years.length>5||typeof p.evidence!=='string'||!p.evidence.trim())throw Error('Supply an evidenced one-to-five-year capital plan.');
   for(const [i,y] of p.years.entries()){
@@ -341,7 +350,7 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
      tier1Ratio:100*tier1/closing.rwa,requiredCapital,headroom:totalCapital-requiredCapital,shortfall:Math.max(0,requiredCapital-totalCapital)};
    });
   }
-  capitalPlan={years,...(baselineYears?{baselineYears}:{}),evidence:p.evidence,method:(preHolding?'Each year recalculates covered investment deductions and residual RWA from gross capital and applies scheduled amortisation to opening Tier 2 instruments. ':'')+'Annual deterministic roll-forward from stressed opening capital. Profit is incremental after opening scenario losses; issuance and redemption are assumed eligible and approved, not validated instrument by instrument. No automatic management action or tax model.'};
+  capitalPlan={years,...(baselineYears?{baselineYears}:{}),evidence:p.evidence,method:(preHolding?'Each year recalculates covered investment deductions, residual RWA and eligible provisions, and applies scheduled amortisation to opening Tier 2 instruments. ':'')+'Annual deterministic roll-forward from stressed opening capital. Profit is incremental after opening scenario losses; issuance and redemption are assumed eligible and approved, not validated instrument by instrument. No automatic management action or tax model.'};
  }
  let appetite=null;
  if(scenario.riskAppetite!==undefined){

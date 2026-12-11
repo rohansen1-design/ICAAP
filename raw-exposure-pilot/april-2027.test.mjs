@@ -2,7 +2,8 @@ import {createHash} from 'node:crypto';
 import {replayApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aprilDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {exposureStress} from './demo-release.mjs';
+import {aprilDemo,aprilHoldingDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -746,4 +747,45 @@ test('independent April inventory controls reconcile the provision basis and ins
  const mismatch=calculateApril(d);
  assert.equal(mismatch.bridge.statutoryControls.inventory.ready,false);
  assert.equal(mismatch.capital.ready,false);
+ a.drawn=Number(a.drawn)-1;
+ b.drawn=Number(b.drawn)+1;
+ const h=aprilHoldingDemo();
+ Object.assign(d,{capitalHoldings:h.capitalHoldings,capitalHoldingExclusions:h.capitalHoldingExclusions,capitalHoldingRiskWeights:h.capitalHoldingRiskWeights,leverageControls:h.leverageControls});
+ Object.assign(d.capitalControls,h.capitalControls,{generalProvisions:20});
+ for(const [group,id,value,field] of [
+  ['capitalHoldings','HOLD-01',13,'carryingValue'],['capitalHoldingExclusions','HOLD-01',13,'excludedAmount']
+ ]){
+  const control=groups.find(g=>g.group===group);
+  control.rows.push({id,sourceId:group+'/'+id,[field]:value});
+  control.totals[field]=value;
+ }
+ d.statutoryControls.provisionBasis.creditRwa=initial.credit.creditRwa+30.25;
+ const coupled=calculateApril(d);
+ assert.equal(coupled.capital.ready,true);
+ assert.equal(coupled.bridge.statutoryControls.provisionBasis.ready,true);
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+ near(coupled.capital.provisions,.0125*(initial.credit.creditRwa+30.25+initial.ccr.rwa));
+ near(coupled.capital.tier2,initial.capital.tier2+coupled.capital.provisions);
+ const path=exposureStress(d,{id:'PROVISIONS',operationalLoss:10,capitalPlan:{evidence:'Synthetic',
+  years:[{year:1,rwaGrowthPct:10,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+   at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'}]}});
+ assert.equal(path.ready,true);
+ near(path.stressed.holding.provision.recognised,.0125*(initial.credit.creditRwa+27.75+initial.ccr.rwa));
+ const closing=path.capitalPlan.years[0].closing;
+ near(closing.holding.provision.recognised,.0125*((initial.credit.creditRwa+initial.ccr.rwa)*1.1+29.75));
+ near(closing.totalCapital-closing.tier1,8+closing.holding.provision.recognised);
+ assert.equal(coupled.bridge.releaseAssessment.statutoryReady,false);
+});
+
+test('incurred CVA lowers counterparty default RWA without reducing the BA-CVA exposure',()=>{
+ const data=aprilDemo(),base=calculateApril(data);
+ const set=base.ccr.workings[0];
+ data.statutoryControls={incurredCva:{asOf:data.asOf,scope:data.scope,total:.5,evidence:'Synthetic independent write-down total',
+  rows:[{borrowerId:set.borrowerId,amount:.5,dvaExcluded:'YES',notAlreadyInTradeValuations:'YES',evidence:'Synthetic recognised CVA'}]}};
+ const result=calculateApril(data);
+ assert.ok(Math.abs(result.ccr.rwa-(base.ccr.rwa-.5*set.riskWeight/100))<1e-9);
+ assert.equal(result.ccr.workings[0].ead,set.ead);
+ assert.equal(result.cva.result.rwa,base.cva.result.rwa);
+ data.statutoryControls.incurredCva.rows[0].dvaExcluded='NO';
+ assert.equal(calculateApril(data).ccr.rwa,null);
 });

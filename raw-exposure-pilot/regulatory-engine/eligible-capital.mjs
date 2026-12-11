@@ -155,8 +155,8 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  const provisions=provisionCap===null?0:Math.min(amount('GENERAL_PROVISION'),provisionCap);
  let tier2=tier2Debt+provisions,holdingAssessment=null;
  const timingDta=working.filter(w=>w.kind==='TIMING_DTA'&&w.gross>0);
- if(numeratorOnly&&c.holdingActivation==='COVERED_BANKING_HOLDINGS'&&(timingDta.length||holdingWorking.some(h=>h.carryingValue>0))){
-  return {active:true,ready:false,questions,working,holdingWorking,preHoldingCapital:{CET1:cet1,AT1:at1,TIER2:tier2},deducted,...(timingDta.length?{timingDta}:{})};
+ if(numeratorOnly&&((c.holdingActivation==='COVERED_BANKING_HOLDINGS'&&(timingDta.length||holdingWorking.some(h=>h.carryingValue>0)))||aprilProvisionBasis?.ready)){
+  return {active:true,ready:false,questions,working,holdingWorking,preHoldingCapital:{CET1:cet1,AT1:at1,TIER2:tier2},deducted,...(timingDta.length?{timingDta}:{}),...(aprilProvisionBasis?.ready?{grossGeneralProvisions:amount('GENERAL_PROVISION')}: {})};
  }
  if(holdingWorking.some(h=>h.carryingValue>0)){
   try{
@@ -198,7 +198,7 @@ export function assessCoveredBankingHoldings(input,holdings,capital,timingDta=[]
  const significantEquity=h=>h.eligibility==='DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION'&&
   h.significantEligibility===(timingDta.length?'INDEPENDENTLY_CONFIRMED_JOINT_TIMING_DTA':'INDEPENDENTLY_CONFIRMED_NO_TIMING_DTA')&&h.reciprocal==='NO'&&h.tier==='CET1';
  const significantHolding=h=>significantDebt(h)||significantEquity(h);
- if(!has(c.holdingActivationEvidence)||capitalResidualAllocations.length||holdings.some(h=>(h.book!=='BANKING'&&(h.book!=='HFT'||significantHolding(h)))||
+ if(((holdings.length||timingDta.length)&&!has(c.holdingActivationEvidence))||capitalResidualAllocations.length||holdings.some(h=>(h.book!=='BANKING'&&(h.book!=='HFT'||significantHolding(h)))||
     (!significantHolding(h)&&(h.ownershipPct>10||h.eligibility!=='DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION'))))
   throw Error('Confirm a supported direct holding and book classification and review mandatory CET1 deduction exceptions.');
  if(new Set(holdings.map(h=>h.instrumentId)).size!==holdings.length)throw Error('Duplicate holding instrument.');
@@ -267,6 +267,24 @@ export function assessCoveredBankingHoldings(input,holdings,capital,timingDta=[]
   residual.creditRwa+=timingDtaRwa;
  }
  return {preHoldingCapital:capital,thresholds,reconciliation,waterfall,residual};
+}
+
+// The provision raises pre-deduction Tier 2 and can change the credit residual.
+export function assessCoveredCapitalWithProvisions(input,holdings,gross,timingDta,basis){
+ if(!basis)return assessCoveredBankingHoldings(input,holdings,gross,timingDta);
+ const {creditRwa,ccrRwa,ccrTreatment,grossProvisions}=basis;
+ if(![creditRwa,ccrRwa,grossProvisions].every(x=>Number.isFinite(x)&&x>=0)||
+    !['INCLUDED','EXCLUDED'].includes(ccrTreatment))throw Error('Resolve the general-provision basis.');
+ const base=creditRwa+(ccrTreatment==='INCLUDED'?ccrRwa:0);
+ let amount=grossProvisions;
+ for(let i=0;i<48;i++){
+  const result=assessCoveredBankingHoldings(input,holdings,{...gross,TIER2:gross.TIER2+amount},timingDta);
+  const rwa=base+result.residual.creditRwa,cap=rwa*.0125;
+  const next=Math.min(grossProvisions,cap);
+  if(near(next,amount))return {...result,preHoldingCapital:gross,provision:{...basis,rwa,cap,recognised:amount}};
+  amount=next;
+ }
+ throw Error('General-provision recognition and holding deductions did not reconcile.');
 }
 
 export function projectEligibleCapital(input,capital,point,openingCet1,loanCreditRwa){
