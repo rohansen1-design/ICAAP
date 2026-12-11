@@ -186,7 +186,7 @@ export function calculateLeverage(data,{capital,credit,ccr}){
  const vmAdjustment=nettingPreviews.reduce((sum,p)=>sum+(p.postedVmReceivableAdjustment??0),0);
  const sftAdjustment=sftPreview?.incrementalExposure??0;
  const previewExposure=exposure+nettingPreviews.reduce((sum,p)=>sum+p.exposure,0)+sftAdjustment-vmAdjustment;
- const combinedPreview=(nettingPreviews.length||sftPreview)&&coveredIds.size===(data.ccrTrades??[]).length&&(!data.leverageSft||sftPreview)&&vmAdjustment+(sftPreview?.alreadyInAccountingAssets??0)<=Number(c.otherAssets)-Number(c.assetDeduction)&&Number.isFinite(previewExposure)&&previewExposure>0?{exposure:previewExposure,vmAdjustment,sftAdjustment,indicativeRatioPct:capital.ready?100*capital.tier1/previewExposure:null,previewOnly:true,unresolvedQuestions:questions.length}:null;
+ const combinedPreview=(nettingPreviews.length||sftPreview)&&new Set(nettingPreviews.map(p=>p.setId)).size===nettingPreviews.length&&questions.every(q=>['leverageMargin','leverageSft','leverageDerivatives'].includes(q.field))&&coveredIds.size===(data.ccrTrades??[]).length&&(!data.leverageSft||sftPreview)&&vmAdjustment+(sftPreview?.alreadyInAccountingAssets??0)<=Number(c.otherAssets)-Number(c.assetDeduction)&&Number.isFinite(previewExposure)&&previewExposure>0?{exposure:previewExposure,vmAdjustment,sftAdjustment,indicativeRatioPct:capital.ready?100*capital.tier1/previewExposure:null,previewOnly:true,unresolvedQuestions:questions.length}:null;
  const quarterEnd=/(03-31|06-30|09-30|12-31)$/.test(asOf??'');
  const ready=!questions.length;
  const ratio=ready?100*capital.tier1/exposure:null;
