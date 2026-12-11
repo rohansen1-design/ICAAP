@@ -34,8 +34,20 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   Object.assign(row,{rating:shock.rating,odrPct:shock.odrPct,ratingEvidence:'Synthetic stress assumption',odrEvidence:'Synthetic stress ODR assumption'});
  }
  let loss=0;
- const npaChanges=[];
- for(const shock of scenario.npaMigrations??[]){
+ const npaChanges=[],concentrationChanges=[],migrations=[...(scenario.npaMigrations??[])];
+ const borrowers=new Set();
+ for(const shock of scenario.borrowerDefaults??[]){
+  if(typeof shock.borrowerId!=='string'||!shock.borrowerId.trim()||borrowers.has(shock.borrowerId)||!Number.isFinite(shock.provisionPct)||shock.provisionPct<0||shock.provisionPct>100)throw Error('Supply unique borrower IDs and provision percentages between 0 and 100.');
+  borrowers.add(shock.borrowerId);
+  const facilities=snapshot.facilities.filter(f=>f.borrowerId===shock.borrowerId);
+  if(!facilities.length)throw Error('Borrower not found.');
+  if(snapshot.ccrSets?.some(x=>x.borrowerId===shock.borrowerId))throw Error('Borrower default with linked derivative counterparty requires separate close-out and CVA treatment.');
+  if(facilities.some(f=>!['CORPORATE','NBFC'].includes(f.classification)||f.status!=='PERFORMING'||Number(f.undrawn)!==0||f.collateralId||f.financialCollateralId||f.guaranteeId))throw Error('All borrower facilities must be supported funded unsecured performing claims; partial borrower migration is not permitted.');
+  const gross=facilities.reduce((n,f)=>n+Number(f.drawn),0);
+  concentrationChanges.push({borrowerId:shock.borrowerId,gross,provisionPct:shock.provisionPct,facilityIds:facilities.map(f=>f.id)});
+  migrations.push(...facilities.map(f=>({id:f.id,specificProvision:Number(f.drawn)*shock.provisionPct/100})));
+ }
+ for(const shock of migrations){
   const row=snapshot.facilities.find(f=>f.id===shock.id);
   if(!row||seen.has(shock.id)||row.status!=='PERFORMING'||!['CORPORATE','NBFC','HOUSING'].includes(row.classification)||row.collateralId||row.financialCollateralId||row.guaranteeId||Number(row.undrawn)!==0)throw Error('Select unique supported funded NPA migration without other protection or rating shock.');
   const provision=shock.specificProvision;
@@ -126,5 +138,5 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  const warnings=[];
  if(stressed.workings.capital.at1>0&&cet1/rwa<=.06125)warnings.push('AT1 loss absorption requires instrument-level assessment; stressed capital stack is pre-trigger illustrative only.');
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
 }
