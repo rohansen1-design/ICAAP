@@ -2,7 +2,7 @@ import {reportingRegime} from './rule-applicability.mjs';
 
 export const irMarketFields={
  irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book',
- irDerivativeTerms:'tradeId asOf scope book bookEvidence receiveCurrency payCurrency receiveNominal payNominal receiveFairValue payFairValue receiveYieldPct payYieldPct fixedSide fixedCouponPct paymentsPerYear nextReset valuationEvidence termsEvidence',
+ irDerivativeTerms:'tradeId asOf scope book bookEvidence receiveCurrency payCurrency receiveNominal payNominal receiveFairValue payFairValue receiveYieldPct payYieldPct fixedSide fixedCouponPct paymentsPerYear nextReset receiveNextReset payNextReset valuationEvidence termsEvidence',
  irMarketControls:'asOf scope rowCount grossDirtyValue scopeEvidence reconciliationEvidence'
 };
 const rule={source:'https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13705',
@@ -143,12 +143,14 @@ function buildDerivativeLegs({asOf,scope,ccrTrades,irDerivativeTerms,ask}){
   if(row.book==='BANKING')continue;
   const fx=trade.product==='FX_FORWARD';
   const swap=trade.product==='FIXED_FLOAT_IR_SWAP';
+  const basis=trade.product==='IR_BASIS_SWAP';
   const frequency=Number(row.paymentsPerYear);
   const currencies=[row.receiveCurrency,row.payCurrency];
-  if(!(fx||swap)||!validDate(asOf)||!validDate(trade.maturity)||trade.maturity<=asOf||
+  if(!(fx||swap||basis)||!validDate(asOf)||!validDate(trade.maturity)||trade.maturity<=asOf||
      (Date.parse(trade.maturity)-Date.parse(asOf))/86400000>36500||trade.asOf!==asOf||
      !currencies.every(x=>/^[A-Z]{3}$/.test(x))||!present(row.termsEvidence)||
      (fx?currencies[0]===currencies[1]:currencies[0]!==currencies[1])||
+     (basis&&(!validDate(trade.start)||trade.start>asOf||![row.receiveNextReset,row.payNextReset].every(x=>validDate(x)&&x>=asOf&&x<=trade.maturity)||trade.receiveCurrency!==row.receiveCurrency||trade.payCurrency!==row.payCurrency))||
      (swap&&(!validDate(trade.start)||trade.start>asOf||!validDate(row.nextReset)||row.nextReset<asOf||
       row.nextReset>trade.maturity||!['RECEIVE','PAY'].includes(row.fixedSide)||
       !money(row.fixedCouponPct)||![1,2].includes(frequency)))){
@@ -162,7 +164,7 @@ function buildDerivativeLegs({asOf,scope,ccrTrades,irDerivativeTerms,ask}){
   }
   for(const [key,direction] of [['receive',1],['pay',-1]]){
    const fixed=swap&&row.fixedSide===key.toUpperCase();
-   const maturity=fx||fixed?trade.maturity:row.nextReset;
+   const maturity=fx||fixed?trade.maturity:basis?row[key+'NextReset']:row.nextReset;
    const working=maturity===asOf?{duration:0,cashflows:[]}:
     cashflowDuration({maturity,faceValue:1,couponPct:fixed?row.fixedCouponPct:0,
      paymentsPerYear:fixed?frequency:1,yieldPct:row[key+'YieldPct']},asOf);
