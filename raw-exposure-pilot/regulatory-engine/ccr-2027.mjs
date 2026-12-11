@@ -39,6 +39,8 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
   const trades=ccrTrades.filter(t=>t.setId===s.id);
   if(!text(s.id)||!trades.length||!text(s.nettingEvidence))
    ask('nettingEvidence','Provide the enforceability opinion for the set or documented transaction-by-transaction treatment for one trade.',s.id);
+  if(!['ENFORCEABLE','TRANSACTION_BY_TRANSACTION'].includes(s.nettingStatus))
+   ask('nettingStatus','Explicitly classify the legal netting status.',s.id);
   if(trades.length>1&&s.nettingStatus!=='ENFORCEABLE')
    ask('nettingStatus','Confirm legally enforceable close-out netting before combining trades.',s.id);
   if(new Set(trades.map(t=>t.product)).size!==trades.length)
@@ -47,7 +49,7 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
    ask('incurredCva','Supply evidence confirming zero incurred CVA for this supported case.',s.id);
   const proxy=credit.workings.find(t=>t.id===s.riskFacilityId&&t.borrowerId===s.borrowerId);
   if(!proxy||!['CORPORATE','NBFC'].includes(proxy.evidence.classification)||
-     proxy.evidence.ratingStatus!=='UNRATED'||!text(s.riskEvidence)||credit.creditRwa===null) {
+     proxy.evidence.ratingStatus!=='UNRATED'||proxy.evidence.status!=='PERFORMING'||!Number.isFinite(proxy.riskWeight)||proxy.riskWeight<0||!text(s.riskEvidence)||credit.creditRwa===null) {
    ask('counterparty','Link the same eligible unrated borrower to a resolved credit record and document the applicable derivative risk weight.',s.id);
   }
   const margined=s.marginMode==='DAILY_BILATERAL_CASH_INR';
@@ -93,7 +95,7 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
   const cap=exposure(Math.max(0,value-nica),lines.reduce((sum,t)=>sum+t.unmarginedAddon,0),value-nica);
   const ead=margined?Math.min(current.ead,cap.ead):current.ead;
   const rwa=ead*proxy.riskWeight/100;
-  if(!Number.isFinite(rwa)){ask('ccrCalculation','Resolve the numeric range of the set inputs.',s.id);continue;}
+  if(![current.ead,cap.ead,ead,rwa].every(x=>Number.isFinite(x)&&x>=0)){ask('ccrCalculation','Resolve the numeric range of the set inputs.',s.id);continue;}
   workings.push({setId:s.id,borrowerId:s.borrowerId,trades:lines,value,collateral,nica,current,cap,ead,
    riskWeight:proxy.riskWeight,rwa,evidence:s});
  }
