@@ -64,3 +64,16 @@ test('qualifying housing NPA migration recognises provisions once',()=>{
 test('rating and NPA migration cannot overlap',()=>{
  assert.throws(()=>exposureStress(aprilDemo(),{downgrades:[{id:'CORP-1',rating:'BB',odrPct:2}],npaMigrations:[{id:'CORP-1',specificProvision:20}]}));
 });
+
+test('borrower and segment concentration reconcile and prevent duplicate migration',()=>{
+ const d=aprilDemo();
+ for(const f of d.facilities){f.groupId=f.borrowerId;f.sectorId=f.borrowerId;f.segmentEvidence='Synthetic mapping';}
+ const b=exposureStress(d,{borrowerDefaults:[{borrowerId:'CORP-A',provisionPct:20}]});
+ const g=exposureStress(d,{segmentDefaults:[{dimension:'groupId',id:'CORP-A',provisionPct:20}]});
+ const s=exposureStress(d,{segmentDefaults:[{dimension:'sectorId',id:'CORP-A',provisionPct:20}]});
+ for(const r of [b,g,s]){assert.equal(r.ready,true);near(r.loss,20);near(r.stressed.rwa,b.stressed.rwa);}
+ assert.throws(()=>exposureStress(d,{borrowerDefaults:[{borrowerId:'CORP-A',provisionPct:20}],segmentDefaults:[{dimension:'groupId',id:'CORP-A',provisionPct:20}]}));
+ assert.throws(()=>exposureStress(d,{borrowerDefaults:[{borrowerId:'NBFC-A',provisionPct:20}]}));
+ delete d.facilities[0].segmentEvidence;
+ assert.throws(()=>exposureStress(d,{segmentDefaults:[{dimension:'sectorId',id:'CORP-A',provisionPct:20}]}));
+});
