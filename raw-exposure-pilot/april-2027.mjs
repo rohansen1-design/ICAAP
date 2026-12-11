@@ -360,6 +360,16 @@ export function calculateApril(data) {
   const base=result.bridge.coveredSubtotal;
   result.bridge.holdingResidualBridge={creditRwa:residual.creditRwa,marketRwa:residual.marketRwa,baseCoveredRwa:base,indicativeRwa:base===null?null:base+residual.creditRwa+residual.marketRwa,previewOnly:true,assumption:'Covered RWA excludes the entire holding inventory; independent source reconciliation required'};
  }
+ if(result.bridge.holdingResidualBridge){
+  const b=result.bridge.holdingResidualBridge;
+  const inventory=[...(data.facilities??[]),...(data.equityPositions??[]),...(data.irMarketPositions??[]),...(data.ccrTrades??[])];
+  const holdings=result.capital.holdingWorking;
+  const exclusions=data.capitalHoldingExclusions??[];
+  const valid=exclusions.length===holdings.filter(h=>h.carryingValue>0).length&&new Set(exclusions.map(e=>e.sourceId)).size===exclusions.length&&holdings.filter(h=>h.carryingValue>0).every(h=>exclusions.filter(e=>e.holdingId===h.id&&e.instrumentId===h.instrumentId&&e.book===h.book&&Math.abs(Number(e.excludedAmount)-h.carryingValue)<1e-8&&e.rwaInventoryExcluded==='YES'&&String(e.evidence??'').trim()&&String(e.sourceId??'').trim()).length===1)&&!inventory.some(row=>exclusions.some(e=>row.id===e.sourceId||row.instrumentId===e.instrumentId||row.instrument===e.instrumentId));
+  b.coveredInventoryChecked=valid;
+  const w=assessment.waterfall;
+  b.coveredRatios=valid&&b.indicativeRwa>0&&result.capital.questions.every(q=>q.field==='holdingsEvidence')?{cet1:100*w.remaining.CET1/b.indicativeRwa,tier1:100*w.tier1/b.indicativeRwa,total:100*w.total/b.indicativeRwa,previewOnly:true}:null;
+ }
  const approved=result.capital.approvedHoldingCapital;
  if(approved){
   result.bridge.holdingCapitalBridge={...approved,coveredRwa:result.bridge.coveredSubtotal,ready:false,reason:'Independent source exposure exclusion and leverage denominator reconciliation required'};
