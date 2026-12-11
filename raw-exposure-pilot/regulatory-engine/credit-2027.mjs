@@ -194,7 +194,7 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
     const provision=Number(row.specificProvision),netEad=ead-provision;
     workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,clause:'17(2)',riskWeight:100,ccf,convertedUndrawn,ead,netEad,rwa:netEad,specificProvision:provision,coverage:provision/ead,cashValue:0,evidence:{...row}});continue;
    }
-   if(!['CORPORATE','NBFC'].includes(row.classification)||row.financialCollateralId||row.guaranteeId||own.length||!['FULLY_UNSECURED','ELIGIBLE_CASH'].includes(row.npaSecurity)||!present(row.npaEvidence)||!money(row.specificProvision)||Number(row.specificProvision)>ead||ead<=0){
+   if(!['CORPORATE','NBFC'].includes(row.classification)||row.guaranteeId||own.length||!['FULLY_UNSECURED','ELIGIBLE_CASH','ELIGIBLE_FINANCIAL'].includes(row.npaSecurity)||!present(row.npaEvidence)||!money(row.specificProvision)||Number(row.specificProvision)>ead||ead<=0){
     question('npaEvidence','Supply evidenced fully unsecured NPA/Stage 3 corporate or NBFC exposure and specific provisions; secured cases require separate treatment.');continue;
    }
    let cashValue=0;
@@ -203,8 +203,15 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
     if(!cash||cash.type!=='OWN_CASH_DEPOSIT'||cash.currency!=='INR'||!money(cash.amount)||cash.eligibility!=='VERIFIED_NO_MATURITY_MISMATCH'||!present(cash.evidence)||cash.asOf!==asOf){question('cashCollateral','Supply eligible dated own-bank cash protection.');continue;}
     cashValue=Number(cash.amount);
    }else if(row.collateralId){question('npaSecurity','Reconcile linked cash protection to NPA classification.');continue;}
-   const provision=Number(row.specificProvision),coverage=provision/ead,riskWeight=coverage>=.5?50:coverage>=.2?100:150,netEad=Math.max(0,ead-provision-cashValue);
-   workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,clause:'17(1), 17(3), 37(6)–(7)',riskWeight,ccf,convertedUndrawn,ead,netEad,rwa:netEad*riskWeight/100,specificProvision:provision,coverage,cashValue,evidence:{...row}});continue;
+   const provision=Number(row.specificProvision);
+   let crm=null;
+   if(row.npaSecurity==='ELIGIBLE_FINANCIAL'){
+    if(!useFinancialCrm||row.collateralId||!present(row.financialCollateralId)){question('npaSecurity','Supply standalone eligible financial collateral.');continue;}
+    crm=financialCrm(row,financialCollateral.find(x=>x.id===row.financialCollateralId),asOf,ead-provision,question);
+    if(!crm)continue;
+   }else if(row.financialCollateralId){question('npaSecurity','Reconcile linked financial protection to NPA classification.');continue;}
+   const coverage=provision/ead,riskWeight=coverage>=.5?50:coverage>=.2?100:150,netEad=Math.max(0,ead-provision-cashValue-(crm?.eligibleCollateral??0));
+   workings.push({id:row.id,borrowerId:row.borrowerId,source:row.source,clause:'17(1), 17(3), 37(6)–(7)',riskWeight,ccf,convertedUndrawn,ead,netEad,rwa:netEad*riskWeight/100,specificProvision:provision,coverage,cashValue,...(crm?{financialCrm:crm}:{}),evidence:{...row}});continue;
   }
   let mapped=row.classification==='MIXED_PROPERTY'?(supportedMixedShared?sharedMixedPropertyWeight(row,shared,question,weight,ccf):mixedPropertyWeight(row,question,weight,ccf)):row.classification==='OTHER_PROPERTY'?otherPropertyWeight(row,question,weight,retail):row.classification==='FINISHED_PROPERTY'?(supportedShared?sharedFinishedPropertyWeight(row,shared,question,weight):finishedPropertyWeight(row,question,weight)):row.classification==='CRE_ADC'?adcWeight(row,question):row.classification==='SPECIALISED_LENDING'?specialisedWeight(row,asOf,question,weight):row.classification==='INDIVIDUAL_RETAIL'?retailWeight(row,retail,question):sovereign?{riskWeight:0,clause:'7(1)–(3), (6)',sovereignType:row.sovereignType}:row.classification==='DOMESTIC_BANK'?domesticBankWeight(row,asOf,question):useRegister&&row.ratingStatus==='REGISTER'&&['CORPORATE','NBFC'].includes(row.classification)
    ?registerWeight(row,ratingRegister.filter(entry=>entry.facilityId===row.id),asOf,question,registerMapping):weight(row,question);
