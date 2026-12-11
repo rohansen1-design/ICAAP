@@ -26,3 +26,30 @@ jobs:
         with:
           name: regression-results
           path: regression-results.txt
+      - name: Browser demonstration smoke test
+        run: |
+          npm install --prefix /tmp/icaap-browser playwright --no-audit --no-fund
+          /tmp/icaap-browser/node_modules/.bin/playwright install --with-deps chromium
+          ICAAP_PILOT_DATA=/tmp/icaap-demo-data node raw-exposure-pilot/start.mjs > /tmp/icaap-server.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8822/april-2027.html >/dev/null && break; sleep 1; done
+          node --input-type=module <<'JS'
+          import { chromium } from '/tmp/icaap-browser/node_modules/playwright/index.mjs';
+          const browser=await chromium.launch({headless:true});
+          try {
+            const page=await browser.newPage({acceptDownloads:true});
+            const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://127.0.0.1:8822/april-2027.html');
+            await page.getByRole('button',{name:'Moderate',exact:true}).click();
+            await page.getByRole('button',{name:'Run multifactor stress'}).click();
+            await page.getByText('Stressed CRAR',{exact:true}).waitFor();
+            const download=page.waitForEvent('download');
+            await page.getByRole('button',{name:'Download management report (CSV)',exact:true}).click();
+            await download;
+            await page.getByRole('button',{name:'Run liquidity scenarios'}).click();
+            await page.getByRole('button',{name:'Download liquidity ladder'}).waitFor();
+            if(!await page.getByRole('button',{name:'Download liquidity ladder'}).isEnabled())throw Error('Liquidity scenario failed');
+            await page.getByRole('button',{name:'IRRBB',exact:true}).click();
+            if(!await page.getByRole('button',{name:'Download detailed stress workings'}).isEnabled())throw Error('IRRBB scenario failed');
+            if(errors.length)throw Error(errors.join('; '));
+          } finally {await browser.close();}
+          JS
