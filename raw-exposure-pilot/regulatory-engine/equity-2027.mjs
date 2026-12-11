@@ -37,10 +37,18 @@ export function calculateEquity({asOf,scope,equityPositions=[],equityControls={}
   if(!markets.has(row.market))markets.set(row.market,[]);
   markets.get(row.market).push({...row,value:Number(row.value)});
  }
+ const instrumentMarkets=new Map();
+ for(const [market,positions] of markets)for(const p of positions){
+  if(instrumentMarkets.has(p.instrument)&&instrumentMarkets.get(p.instrument)!==market)ask('equityClassification','Reconcile instrument identifier and national market before offsetting.',p.id);
+  instrumentMarkets.set(p.instrument,market);
+ }
  const workings=[...markets].map(([market,positions])=>{
-  const longs=positions.reduce((sum,row)=>sum+(row.side==='LONG'?row.value:0),0);
-  const shorts=positions.reduce((sum,row)=>sum+(row.side==='SHORT'?row.value:0),0);
-  return {market,positions,longs,shorts,gross:longs+shorts,absoluteNet:Math.abs(longs-shorts),
+  const netByInstrument=new Map();
+  for(const p of positions)netByInstrument.set(p.instrument,(netByInstrument.get(p.instrument)??0)+(p.side==='LONG'?p.value:-p.value));
+  const instrumentNet=[...netByInstrument].map(([instrument,net])=>({instrument,net}));
+  const longs=instrumentNet.reduce((sum,row)=>sum+Math.max(0,row.net),0);
+  const shorts=instrumentNet.reduce((sum,row)=>sum+Math.max(0,-row.net),0);
+  return {market,positions,instrumentNet,longs,shorts,gross:longs+shorts,absoluteNet:Math.abs(longs-shorts),
    specificCharge:.09*(longs+shorts),generalCharge:.09*Math.abs(longs-shorts)};
  });
  const baseCharge=workings.reduce((sum,row)=>sum+row.specificCharge+row.generalCharge,0);
