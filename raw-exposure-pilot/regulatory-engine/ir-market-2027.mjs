@@ -1,7 +1,7 @@
 import {reportingRegime} from './rule-applicability.mjs';
 
 export const irMarketFields={
- irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book specificCategory rating1 rating2 agency1 agency2 ratingEvidence guarantorType guaranteeEvidence hostTreatment hostEvidence issuerEligibilityEvidence',
+ irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book specificCategory rating1 rating2 agency1 agency2 ratingEvidence guarantorType guaranteeEvidence hostTreatment hostEvidence issuerEligibilityEvidence capitalInstrumentType capitalDeductionTreatment capitalTreatmentEvidence',
  irDerivativeTerms:'tradeId asOf scope book bookEvidence receiveCurrency payCurrency receiveNominal payNominal receiveFairValue payFairValue receiveYieldPct payYieldPct fixedSide fixedCouponPct paymentsPerYear nextReset receiveNextReset payNextReset valuationEvidence termsEvidence',
  irMarketControls:'asOf scope rowCount grossDirtyValue scopeEvidence reconciliationEvidence'
 };
@@ -76,6 +76,12 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
    continue;
   }
   let specificRate=0;
+  if(present(row.capitalInstrumentType)&&row.capitalInstrumentType!=='SENIOR_DEBT'){
+   ask('capitalInstrumentTreatment','Subordinated or regulatory capital instruments require reconciliation to eligible capital deductions and applicable market risk treatment; ordinary debt rates are not permitted.',row.id);continue;
+  }
+  if(present(row.capitalDeductionTreatment)&&row.capitalDeductionTreatment!=='NOT_DEDUCTED'){
+   ask('capitalInstrumentTreatment','Reconcile deducted or partially deducted holdings to the capital numerator before market risk calculation.',row.id);continue;
+  }
   if(row.issuerType==='FOREIGN_SOVEREIGN'){
    if(row.side!=='LONG'||row.hostTreatment!=='STANDARD_TABLE_CONFIRMED'||!present(row.hostEvidence)||!present(row.ratingEvidence)){ask('specificRisk','Confirm foreign sovereign rating, INR-equivalent valuation and no applicable host override.',row.id);continue;}
    const grade=String(row.rating1??'').replace(/[+-]$/,'');
