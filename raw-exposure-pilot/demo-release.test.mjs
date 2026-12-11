@@ -165,3 +165,26 @@ test('covered holding risk weights reject an unsupported zero value',()=>{
  data.capitalHoldingRiskWeights[0].riskWeightPct=0;
  assert.equal(demoRelease(data,[]).ready,false);
 });
+
+test('above-threshold holdings with equal verified weights preserve the residual and are order independent',()=>{
+ const data=aprilHoldingDemo();
+ const holding=data.capitalHoldings[0],weight=data.capitalHoldingRiskWeights[0],exclusion=data.capitalHoldingExclusions[0];
+ holding.carryingValue=8;
+ exclusion.excludedAmount=8;
+ data.capitalHoldings.push({...holding,id:'HOLD-02',instrumentId:'INS-EQUITY-02',carryingValue:5});
+ data.capitalHoldingRiskWeights.push({...weight,holdingId:'HOLD-02'});
+ data.capitalHoldingExclusions.push({...exclusion,holdingId:'HOLD-02',instrumentId:'INS-EQUITY-02',sourceId:'CUSTODY-02',excludedAmount:5});
+ const run=demoRelease(data,[]);
+ assert.equal(run.ready,true);
+ const {reconciliation,residual}=run.workings.capital.holdingAssessment;
+ near(reconciliation.working[0].deduction,.9*8/13);
+ near(reconciliation.working[1].deduction,.9*5/13);
+ near(residual.creditRwa,30.25);
+ data.capitalHoldings.reverse();
+ const reordered=demoRelease(data,[]);
+ near(reordered.baseline.rwa,run.baseline.rwa);
+ near(reordered.baseline.cet1,run.baseline.cet1);
+ data.capitalHoldings[0].tier='AT1';
+ data.capitalHoldingRiskWeights[1].riskWeightPct=150;
+ assert.equal(demoRelease(data,[]).ready,false);
+});

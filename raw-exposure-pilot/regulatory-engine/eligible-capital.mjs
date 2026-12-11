@@ -169,7 +169,6 @@ export function assessCoveredBankingHoldings(input,holdings,capital){
  const adjustedCet1=Math.max(0,applyCorrespondingDeductions(capital,reciprocalDeductions).remaining.CET1);
  const thresholds=calculateHoldingThresholds(eligible,{adjustedCet1,totalCapitalBeforeHoldings:capital.CET1+capital.AT1+capital.TIER2});
  const ordinary=eligible.filter(h=>h.reciprocal==='NO');
- if(thresholds.excess>0&&ordinary.length>1)throw Error('Multiple ordinary holdings above threshold require RBI risk-weight priority allocation.');
  const reconciliation=reconcileHoldingDeductions(eligible,thresholds.decisions);
  const waterfall=applyCorrespondingDeductions(capital,reconciliation.deductions);
  const riskWeights=ordinary.filter(h=>h.carryingValue>0).map(h=>{
@@ -180,6 +179,10 @@ export function assessCoveredBankingHoldings(input,holdings,capital){
   return {...weight,riskWeightPct:expected};
  });
  if(weights.some(w=>!ordinary.some(h=>h.id===w.holdingId)))throw Error('Orphan residual risk weight.');
+ // A single verified risk weight leaves no priority difference between residual positions.
+ if(thresholds.excess>0&&new Set(riskWeights.map(w=>w.riskWeightPct)).size>1)
+  throw Error('Above-threshold holdings with different risk weights require RBI risk-weight priority allocation.');
+
  const residual=calculateBankingHoldingResiduals(reconciliation.working,eligible,riskWeights.filter(w=>reconciliation.working.some(r=>r.holdingId===w.holdingId&&r.residual>0)));
  return {preHoldingCapital:capital,thresholds,reconciliation,waterfall,residual};
 }
