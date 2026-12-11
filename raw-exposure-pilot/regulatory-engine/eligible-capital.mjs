@@ -1,11 +1,13 @@
+import {calculateHoldingThresholds} from './holding-thresholds.mjs';
+import {reconcileHoldingDeductions,applyCorrespondingDeductions} from './capital-deduction-waterfall.mjs';
 import {reportingRegime} from './rule-applicability.mjs';
 import {capitalConservation} from '../capital-buffer.mjs';
 
 export const capitalFields={
- capitalHoldings:['id','issuerId','instrumentId','tier','carryingValue','ownershipPct','reciprocal','book','evidence'],
+ capitalHoldings:['id','issuerId','instrumentId','tier','carryingValue','ownershipPct','reciprocal','book','eligibility','evidence'],
  capitalInstruments:['id','kind','gross','issueDate','maturityDate','paidUp','rupee','perpetual','subordinated','unsecured','noFunding','lossAbsorption','noRedemptionIncentive','discretionaryPayments','eligibleTerms','evidence'],
  capitalAdjustments:['id','kind','gross','dtl','dtlExtinguished','notAlreadyReflected','evidence'],
- capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence','holdingsGross','holdingsEvidence']
+ capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence','holdingsGross','holdingsEvidence','holdingsAdjustedCet1','holdingsCapitalBasis','holdingsBasisEvidence']
 };
 const treatment={
  COMMON_EQUITY:['commonEquity','¶12'],
@@ -64,7 +66,7 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
    holdingIds.add(h.id);holdingWorking.push({...h,carryingValue:n(h.carryingValue),ownershipPct:n(h.ownershipPct)});
   }
   if(!near(holdingWorking.reduce((a,h)=>a+h.carryingValue,0),n(c.holdingsGross)))control('holdingsGross','Reconcile all holding carrying values to independent GL total.');
-  if(holdingWorking.some(h=>h.carryingValue>0))control('holdingsEvidence','Nonzero financial institution capital holdings require verified deduction thresholds and corresponding tier treatment; numerator withheld.');
+
  }
  const sums=Object.fromEntries([...Object.values(treatment).map(([k])=>k),'eligibleDtl'].map(k=>[k,0]));
  const assets=['GOODWILL','INTANGIBLE','LOSS_DTA'];
@@ -113,11 +115,23 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  if(questions.length)return {active:true,ready:false,questions,working,holdingWorking};
  const amount=kind=>working.filter(x=>x.kind===kind).reduce((a,x)=>a+x.recognised,0);
  const deducted=assets.reduce((a,kind)=>a+amount(kind),0);
- const cet1=amount('COMMON_EQUITY')+amount('RESERVES')-deducted;
- const at1=amount('AT1_DEBT'),tier2Debt=amount('TIER2_DEBT');
+ let cet1=amount('COMMON_EQUITY')+amount('RESERVES')-deducted;
+ let at1=amount('AT1_DEBT');const tier2Debt=amount('TIER2_DEBT');
  const provisionCap=numeratorOnly?null:.0125*creditRwa;
  const provisions=numeratorOnly?0:Math.min(amount('GENERAL_PROVISION'),provisionCap);
- const tier2=tier2Debt+provisions,tier1=cet1+at1,total=tier1+tier2;
+ let tier2=tier2Debt+provisions,holdingAssessment=null;
+ if(holdingWorking.some(h=>h.carryingValue>0)){
+  try{
+   if(!numeratorOnly||!has(c.holdingsBasisEvidence)||!money(c.holdingsAdjustedCet1)||!money(c.holdingsCapitalBasis))throw Error('Restricted April numerator preview requires independently evidenced threshold bases');
+   const thresholds=calculateHoldingThresholds(holdingWorking,{adjustedCet1:n(c.holdingsAdjustedCet1),totalCapitalBeforeHoldings:n(c.holdingsCapitalBasis)});
+   const reconciliation=reconcileHoldingDeductions(holdingWorking,thresholds.decisions);
+   const waterfall=applyCorrespondingDeductions({CET1:cet1,AT1:at1,TIER2:tier2},reconciliation.deductions);
+   holdingAssessment={thresholds,reconciliation,waterfall,previewOnly:true};
+  }catch(e){control('holdingsEvidence',e.message);}
+  control('holdingsEvidence','Holding deduction preview only: regulatory basis and residual RWA linkage require release validation.');
+  return {active:true,ready:false,questions,working,holdingWorking,holdingAssessment};
+ }
+ const tier1=cet1+at1,total=tier1+tier2;
  return {active:true,ready:true,questions,working,holdingWorking,cet1,at1,tier1,tier2Debt,tier2,total,deducted,provisions,provisionCap,
   totalRwa,creditRwa,conservation:numeratorOnly?null:capitalConservation(totalRwa,cet1,at1,tier2)};
 }
