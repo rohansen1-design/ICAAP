@@ -26,3 +26,13 @@ test('residual coverage reconciles by book and rejects double counting',()=>{
  assert.throws(()=>reconcileResidualCoverage(working,holdings,[{...allocations[0],exposure:50},allocations[1]]));
  assert.throws(()=>reconcileResidualCoverage(working,holdings,[{...allocations[0],book:'HFT'},allocations[1]]));
 });
+
+import {reconcileHoldingLeverage} from './capital-deduction-waterfall.mjs';
+test('holding leverage bridge includes cascading Tier 2 shortfall but excludes direct Tier 2 reduction',()=>{
+ const w=applyCorrespondingDeductions({CET1:100,AT1:5,TIER2:20},{CET1:3,AT1:2,TIER2:30});
+ const r=reconcileHoldingLeverage(w,{accountingAssetDeduction:15,evidence:'Synthetic accounting reconciliation'});
+ assert.equal(r.tier1Reduction,15);
+ assert.equal(r.unallocatedTier1Reduction,0);
+ assert.throws(()=>reconcileHoldingLeverage(w,{accountingAssetDeduction:35,evidence:'Synthetic'}));
+ assert.throws(()=>reconcileHoldingLeverage(w,{accountingAssetDeduction:15,evidence:''}));
+});
