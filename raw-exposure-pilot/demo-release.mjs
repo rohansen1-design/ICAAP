@@ -58,13 +58,13 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  }
  for(const shock of migrations){
   const row=snapshot.facilities.find(f=>f.id===shock.id);
-  if(!row||seen.has(shock.id)||row.status!=='PERFORMING'||!['CORPORATE','NBFC','HOUSING'].includes(row.classification)||row.collateralId||row.financialCollateralId||row.guaranteeId||Number(row.undrawn)!==0)throw Error('Select unique supported funded NPA migration without other protection or rating shock.');
+  if(!row||seen.has(shock.id)||row.status!=='PERFORMING'||!['CORPORATE','NBFC','HOUSING'].includes(row.classification)||row.guaranteeId||Number(row.undrawn)!==0||(row.collateralId&&row.financialCollateralId)||(row.classification==='HOUSING'&&(row.collateralId||row.financialCollateralId)))throw Error('Select unique supported funded NPA migration with at most one eligible collateral type and no rating shock.');
   const provision=shock.specificProvision;
   if(!Number.isFinite(provision)||provision<0||provision>Number(row.drawn))throw Error('Invalid incremental specific provision.');
   if(row.classification==='HOUSING'&&shock.propertyDependentRepayment!=='NO')throw Error('Confirm non-property-dependent repayment.');
   seen.add(shock.id);loss+=provision;
-  Object.assign(row,{status:'NPA',specificProvision:provision,npaSecurity:row.classification==='HOUSING'?'QUALIFYING_RESIDENTIAL':'FULLY_UNSECURED',propertyDependentRepayment:shock.propertyDependentRepayment,npaEvidence:'Synthetic scenario migration assumption'});
-  npaChanges.push({id:row.id,openingStatus:'PERFORMING',stressedStatus:'NPA',incrementalProvision:provision});
+  Object.assign(row,{status:'NPA',specificProvision:provision,npaSecurity:row.classification==='HOUSING'?'QUALIFYING_RESIDENTIAL':row.collateralId?'ELIGIBLE_CASH':row.financialCollateralId?'ELIGIBLE_FINANCIAL':'FULLY_UNSECURED',propertyDependentRepayment:shock.propertyDependentRepayment,npaEvidence:'Synthetic scenario migration assumption'});
+  npaChanges.push({id:row.id,openingStatus:'PERFORMING',stressedStatus:'NPA',incrementalProvision:provision,npaSecurity:row.npaSecurity});
  }
  for(const row of snapshot.equityPositions??[]){
   if(pct&&row.side!=='LONG')throw Error('Only long equity positions supported in this scenario.');
