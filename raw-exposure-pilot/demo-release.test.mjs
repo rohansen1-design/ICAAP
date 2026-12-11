@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {demoRelease,exposureStress} from './demo-release.mjs';
-import {aprilDemo,calculateApril,financialCrmDemo} from './april-2027.mjs';
+import {aprilDemo,aprilHoldingDemo,calculateApril,financialCrmDemo} from './april-2027.mjs';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 test('covered baseline reconciles risk rows and capital',()=>{
  const r=demoRelease();assert.equal(r.ready,true);
@@ -129,4 +129,39 @@ test('IRRBB and liquidity transmission recognises earnings and funding costs onl
  assert.equal(standalone.ready,true);near(standalone.loss,0);near(standalone.irrbbStress.deltaNii,-2);near(standalone.liquidityStress.peakFundingGap,40);
  const r=exposureStress(d,{...scenario,transmission:{niiRecognitionPct:50,fundingSpreadBps:250,fundingDays:365,evidence:'Synthetic'}});
  assert.equal(r.ready,true);near(r.transmission.fundingCost,1);near(r.loss,2);near(r.stressed.cet1,r.baseline.cet1-2);near(r.stressed.rwa,r.baseline.rwa);
+});
+
+test('covered investment deductions and residual RWA recalculate after loss and in each forecast year',()=>{
+ const data=aprilHoldingDemo();
+ const raw=demoRelease(aprilDemo(),[]).baseline.rwa;
+ const baseline=demoRelease(data,[]);
+ assert.equal(baseline.ready,true);
+ near(baseline.baseline.cet1,120.1);
+ near(baseline.baseline.rwa,raw+30.25);
+ assert.ok(baseline.workings.leverage.result);
+ assert.equal(baseline.workings.bridge.totalRwa,null);
+ const assumptions={rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:4,at1Issuance:0,tier2Issuance:0,
+  at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic projection'};
+ const r=exposureStress(data,{id:'HOLDINGS',operationalLoss:10,compareManagementActions:true,
+  capitalPlan:{evidence:'Synthetic projection',years:[{year:1,...assumptions},{year:2,...assumptions,cet1Issuance:0,holdingCarryingValues:{'HOLD-01':11}}]}});
+ assert.equal(r.ready,true);
+ near(r.stressed.cet1,109.1);
+ near(r.stressed.rwa,raw+27.75);
+ near(r.stressed.rwa,r.rows.reduce((sum,row)=>sum+row.stressed,0));
+ const [first,second]=r.capitalPlan.years;
+ near(first.closing.cet1,122.3);
+ near(first.closing.rwa,raw+30.75);
+ near(first.closing.totalCapital-first.closing.tier1,8);
+ near(r.capitalPlan.baselineYears[0].closing.rwa,raw+32.5);
+ near(second.closing.rwa,raw+27.5);
+ near(second.closing.totalCapital-second.closing.tier1,4);
+ near(r.managementComparison.periods[0].withoutIssuance.rwa,raw+29.75);
+ data.capitalHoldingExclusions[0].sourceId=data.facilities[0].id;
+ assert.equal(demoRelease(data,[]).ready,false);
+});
+
+test('covered holding risk weights reject an unsupported zero value',()=>{
+ const data=aprilHoldingDemo();
+ data.capitalHoldingRiskWeights[0].riskWeightPct=0;
+ assert.equal(demoRelease(data,[]).ready,false);
 });

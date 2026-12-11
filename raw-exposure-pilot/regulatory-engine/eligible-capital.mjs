@@ -38,7 +38,7 @@ export function tier2Recognition(asOf,maturity){
 }
 
 export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=false}){
- const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalHoldings:holdings=[],capitalResidualAllocations=[],capitalHoldingRiskWeights=[],capitalControls:c={}}=input;
+ const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalHoldings:holdings=[],capitalResidualAllocations=[],capitalHoldingRiskWeights=[],capitalHoldingMarketPositions,capitalControls:c={}}=input;
  const active=input.capitalEngineScope==='SOLO_CAPITAL'||input.capitalControls!==undefined||instruments.length>0||adjustments.length>0;
  if(!active)return {active:false,ready:false,questions:[],working:[]};
  const questions=[],working=[],ids=new Set();
@@ -121,6 +121,9 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  const provisions=numeratorOnly?0:Math.min(amount('GENERAL_PROVISION'),provisionCap);
  let tier2=tier2Debt+provisions,holdingAssessment=null;
  if(holdingWorking.some(h=>h.carryingValue>0)){
+  if(numeratorOnly&&c.holdingActivation==='COVERED_BANKING_HOLDINGS'){
+   return {active:true,ready:false,questions,working,holdingWorking,preHoldingCapital:{CET1:cet1,AT1:at1,TIER2:tier2},deducted};
+  }
   try{
    if(!numeratorOnly||!has(c.holdingsBasisEvidence)||!money(c.holdingsAdjustedCet1)||!money(c.holdingsCapitalBasis))throw Error('Restricted April numerator preview requires independently evidenced threshold bases');
    const basis={adjustedCet1:n(c.holdingsAdjustedCet1),totalCapitalBeforeHoldings:n(c.holdingsCapitalBasis)};
@@ -129,7 +132,15 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
    const waterfall=applyCorrespondingDeductions({CET1:cet1,AT1:at1,TIER2:tier2},reconciliation.deductions);
    holdingAssessment={thresholds,reconciliation,waterfall,previewOnly:true};
    if(capitalHoldingRiskWeights.length&&capitalResidualAllocations.length)throw Error('Use one residual RWA allocation method only');
-   holdingAssessment.residualCoverage=capitalHoldingRiskWeights.length?calculateBankingHoldingResiduals(reconciliation.working,holdingWorking,capitalHoldingRiskWeights.map(w=>({...w,riskWeightPct:n(w.riskWeightPct)}))):reconcileResidualCoverage(reconciliation.working,holdingWorking,capitalResidualAllocations);
+   const trading=capitalHoldingMarketPositions&&!capitalResidualAllocations.length&&reconciliation.working.some(w=>w.residual>0&&holdingWorking.some(h=>h.id===w.holdingId&&h.book==='HFT'));
+   if(trading){
+    const banking=holdingWorking.filter(h=>h.book==='BANKING');
+    const working=reconciliation.working.filter(w=>banking.some(h=>h.id===w.holdingId));
+    holdingAssessment.residualCoverage=calculateBankingHoldingResiduals(working,banking,capitalHoldingRiskWeights.map(w=>({...w,riskWeightPct:n(w.riskWeightPct)})));
+    holdingAssessment.residualCoverage.tradingRwaPending=true;
+   }else{
+    holdingAssessment.residualCoverage=capitalHoldingRiskWeights.length?calculateBankingHoldingResiduals(reconciliation.working,holdingWorking,capitalHoldingRiskWeights.map(w=>({...w,riskWeightPct:n(w.riskWeightPct)}))):reconcileResidualCoverage(reconciliation.working,holdingWorking,capitalResidualAllocations);
+   }
    if(c.holdingLeverageAssetDeduction!==undefined||c.holdingLeverageEvidence!==undefined)holdingAssessment.leverage=reconcileHoldingLeverage(waterfall,{accountingAssetDeduction:n(c.holdingLeverageAssetDeduction),evidence:c.holdingLeverageEvidence});
   }catch(e){control('holdingsEvidence',e.message);}
   if(!questions.length&&holdingAssessment?.leverage&&c.holdingActivation==='INDEPENDENT_REVIEW_APPROVED'&&has(c.holdingActivationEvidence)&&holdingWorking.every(h=>h.reciprocal==='YES')&&holdingAssessment.reconciliation.working.every(h=>h.residual===0)&&near(holdingAssessment.leverage.unallocatedTier1Reduction,0)){
@@ -142,6 +153,35 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
  const tier1=cet1+at1,total=tier1+tier2;
  return {active:true,ready:true,questions,working,holdingWorking,cet1,at1,tier1,tier2Debt,tier2,total,deducted,provisions,provisionCap,
   totalRwa,creditRwa,conservation:numeratorOnly?null:capitalConservation(totalRwa,cet1,at1,tier2)};
+}
+
+// Covered April scenario for direct banking-book positions within paragraph 28(8).
+export function assessCoveredBankingHoldings(input,holdings,capital){
+ const {capitalControls:c,capitalHoldingRiskWeights:weights=[],capitalResidualAllocations=[]}=input;
+ if(!has(c.holdingActivationEvidence)||capitalResidualAllocations.length||
+    holdings.some(h=>h.book!=='BANKING'||h.ownershipPct>10||h.eligibility!=='DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION'))
+  throw Error('Confirm direct non-affiliate banking-book holdings and review mandatory CET1 deduction exceptions.');
+ if(new Set(holdings.map(h=>h.instrumentId)).size!==holdings.length)throw Error('Duplicate holding instrument.');
+ const eligible=holdings.map(h=>({...h,eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED'}));
+ const reciprocal=eligible.filter(h=>h.reciprocal==='YES');
+ const reciprocalDeductions={CET1:0,AT1:0,TIER2:0};
+ for(const h of reciprocal)reciprocalDeductions[h.tier]+=h.carryingValue;
+ const adjustedCet1=Math.max(0,applyCorrespondingDeductions(capital,reciprocalDeductions).remaining.CET1);
+ const thresholds=calculateHoldingThresholds(eligible,{adjustedCet1,totalCapitalBeforeHoldings:capital.CET1+capital.AT1+capital.TIER2});
+ const ordinary=eligible.filter(h=>h.reciprocal==='NO');
+ if(thresholds.excess>0&&ordinary.length>1)throw Error('Multiple ordinary holdings above threshold require RBI risk-weight priority allocation.');
+ const reconciliation=reconcileHoldingDeductions(eligible,thresholds.decisions);
+ const waterfall=applyCorrespondingDeductions(capital,reconciliation.deductions);
+ const riskWeights=ordinary.filter(h=>h.carryingValue>0).map(h=>{
+  const matches=weights.filter(w=>w.holdingId===h.id);
+  const weight=matches[0],expected=h.tier==='CET1'?250:150;
+  if(matches.length!==1||n(weight.riskWeightPct)!==expected||weight.approval!=='INDEPENDENT_REVIEW_APPROVED'||!has(weight.evidence))
+   throw Error('Verify the April Table 8 ordinary equity or other capital instrument classification for '+h.id);
+  return {...weight,riskWeightPct:expected};
+ });
+ if(weights.some(w=>!ordinary.some(h=>h.id===w.holdingId)))throw Error('Orphan residual risk weight.');
+ const residual=calculateBankingHoldingResiduals(reconciliation.working,eligible,riskWeights.filter(w=>reconciliation.working.some(r=>r.holdingId===w.holdingId&&r.residual>0)));
+ return {preHoldingCapital:capital,thresholds,reconciliation,waterfall,residual};
 }
 
 export function projectEligibleCapital(input,capital,point,openingCet1,loanCreditRwa){

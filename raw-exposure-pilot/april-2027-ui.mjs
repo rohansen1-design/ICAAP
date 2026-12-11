@@ -4,7 +4,7 @@ import {reportPack} from './report-pack.mjs';
 import {calculateLiquidityStress} from './regulatory-engine/liquidity-stress.mjs';
 import {liquidityAnnexCase} from './integrated-demo.mjs';
 import {demoRelease,exposureStress} from './demo-release.mjs';
-import {aprilDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,calculateApril,leverageDisclosureCsv,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
+import {aprilDemo,aprilHoldingDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,calculateApril,leverageDisclosureCsv,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
 
 const labels={retailUniverse:'Retail portfolio exposure inventory',retailControls:'Retail portfolio controls',financialCollateral:'Financial collateral and haircut evidence',ratingRegister:'External ratings and ECRA evidence',guarantees:'Facility guarantees and legal evidence',disclosureControls:'Leverage disclosure controls',leverageControls:'Leverage accounting and scope controls',leverageMargins:'Leverage margin treatment',capitalInstruments:'Capital instruments and reserves',capitalAdjustments:'Capital deductions',capitalControls:'Independent capital controls',irDerivativeTerms:'Trading-book derivative legs and evidence',irMarketPositions:'Government bond positions',irMarketControls:'Interest-rate trading book controls',equityPositions:'Trading-book equities',equityControls:'Equity reconciliation controls',cvaControls:'CVA method and perimeter',cvaCounterparties:'CVA issuer and sector evidence',cvaMaturity:'CVA maturity evidence',ccrTrades:'Open OTC trades',ccrSets:'Netting, valuation and margin evidence',ccrControls:'CCR controls',finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
  positions:'Treasury positions',benchmarks:'Spot benchmarks',fxControls:'FX reconciliation controls',options:'Purchased FX options'};
@@ -134,6 +134,7 @@ get('quarter-demo').onclick=()=>load(aprilQuarterEndDemo(),'Loaded quarter-end d
 get('guarantee-demo').onclick=()=>load(guaranteedNbfcDemo(),'Loaded partially guaranteed NBFC case');
 get('crm-demo').onclick=()=>load(financialCrmDemo(),'Loaded financial collateral case');
 get('mixed-crm-demo').onclick=()=>load(mixedCrmDemo(),'Loaded split-protection case');
+get('holding-demo').onclick=()=>load(aprilHoldingDemo(),'Loaded banking-book investment case');
 get('demo').onclick=()=>load(aprilDemo(),'Loaded synthetic case');
 get('clear').onclick=()=>load({asOf:'2027-04-01',scope:'SOLO',...Object.fromEntries(
  Object.keys(inputs).map(key=>[key,single.has(key)?{}:[]]))},'Started blank case');
@@ -344,14 +345,18 @@ function renderStressDemo(){
     if(!r[key])continue;
     const detail=document.createElement('details');detail.style.gridColumn='1/-1';const title=document.createElement('summary');title.textContent=label;const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(r[key],null,2);detail.append(title,pre);dashboard.append(detail);
    }
-   if(r.capitalPlan){
+   const projectionRows=r.capitalPlan?[
+    ['Projection','Year','RWA','CET1 %','Tier 1 %','CRAR %','Internal capital headroom'],
+    ...[['Baseline',r.capitalPlan.baselineYears??[]],['Stressed',r.capitalPlan.years]].flatMap(([path,years])=>
+     years.map(y=>[path,y.year,fmt(y.closing.rwa),fmt(y.cet1Ratio),fmt(y.tier1Ratio),fmt(y.crar),fmt(y.headroom)]))
+   ]:[];
+   if(projectionRows.length){
     const t=document.createElement('table');t.style.cssText='grid-column:1/-1;width:100%;border-collapse:collapse';
-    const rows=[['Year','RWA','CET1 %','Tier 1 %','CRAR %','Internal capital headroom'],...r.capitalPlan.years.map(y=>[y.year,fmt(y.closing.rwa),fmt(y.cet1Ratio),fmt(y.tier1Ratio),fmt(y.crar),fmt(y.headroom)])];
-    rows.forEach((cells,i)=>{const tr=document.createElement('tr');cells.forEach(v=>{const td=document.createElement(i?'td':'th');td.textContent=v;td.style.padding='8px';tr.append(td);});t.append(tr);});dashboard.append(t);
+    projectionRows.forEach((cells,i)=>{const tr=document.createElement('tr');cells.forEach(v=>{const td=document.createElement(i?'td':'th');td.textContent=v;td.style.padding='8px';tr.append(td);});t.append(tr);});dashboard.append(t);
    }
    reportButton.disabled=false;reportButton.onclick=()=>{
     const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
-    const rows=[['ICAAP management scenario report'],['Reporting date',data.asOf],['Scope',r.scope],['Units','INR crore except ratios and shock parameters'],['Scenario',scenario.id],...Object.entries(scenario).filter(([k])=>k!=='id').map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):v]),[],...capitalRows,[],['Risk','Baseline RWA','Stressed RWA','Change'],...r.rows.map(x=>[x.label,x.baseline,x.stressed,x.stressed-x.baseline]),['Total',r.baseline.rwa,r.stressed.rwa,r.stressed.rwa-r.baseline.rwa],['Net capital loss',r.loss],['Method',r.method],...r.stressed.warnings.map(x=>['Capital warning',x]),...r.pending.map(x=>['Coverage exception',x])];
+    const rows=[['ICAAP management scenario report'],['Reporting date',data.asOf],['Scope',r.scope],['Units','INR crore except ratios and shock parameters'],['Scenario',scenario.id],...Object.entries(scenario).filter(([k])=>k!=='id').map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):v]),[],...capitalRows,[],['Risk','Baseline RWA','Stressed RWA','Change'],...r.rows.map(x=>[x.label,x.baseline,x.stressed,x.stressed-x.baseline]),['Total',r.baseline.rwa,r.stressed.rwa,r.stressed.rwa-r.baseline.rwa],['Net capital loss',r.loss],[],...projectionRows,['Method',r.method],...r.stressed.warnings.map(x=>['Capital warning',x]),...r.pending.map(x=>['Coverage exception',x])];
     download('ICAAP_management_scenario.csv',rows.map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
    };
    exportButton.disabled=false;exportButton.onclick=()=>download('ICAAP_scenario_workings.json',JSON.stringify({scenario,result:r},null,2),'application/json');

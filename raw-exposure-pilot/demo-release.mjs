@@ -1,3 +1,4 @@
+import {anniversary,assessCoveredBankingHoldings,tier2Recognition} from './regulatory-engine/eligible-capital.mjs';
 import {assessCapitalOverlays} from './regulatory-engine/capital-overlays.mjs';
 import {calculateLiquidityStress} from './regulatory-engine/liquidity-stress.mjs';
 import {calculateIrrbb} from './irrbb.mjs';
@@ -7,6 +8,14 @@ export const demoScenarios=[
  {id:'MODERATE',label:'Illustrative moderate capital sensitivity',loss:10,rwaIncreasePct:5},
  {id:'SEVERE',label:'Illustrative severe capital sensitivity',loss:25,rwaIncreasePct:15}
 ];
+function coveredHoldingPosition(data,run,preHoldingCapital,baseRwa,holdings=run.capital.holdingWorking){
+ const holding=assessCoveredBankingHoldings(data,holdings,preHoldingCapital);
+ const {waterfall:w,residual}=holding;
+ const rwa=baseRwa+residual.creditRwa;
+ if(!Number.isFinite(rwa)||rwa<=0)throw Error('Resolve covered holding-adjusted RWA.');
+ return {rwa,cet1:w.remaining.CET1,tier1:w.tier1,totalCapital:w.total,holding};
+}
+
 export function demoRelease(data=aprilDemo(),scenarios=demoScenarios){
  const result=calculateApril(data),rwa=result.bridge.coveredSubtotal,capital=result.capital;
  const ready=Number.isFinite(rwa)&&rwa>0&&capital.ready&&Number.isFinite(capital.total);
@@ -14,8 +23,10 @@ export function demoRelease(data=aprilDemo(),scenarios=demoScenarios){
  const baseline=ready?{rwa,cet1:capital.cet1,tier1:capital.tier1,totalCapital:capital.total,crar:100*capital.total/rwa}:null;
  const results=ready?scenarios.map(s=>{
   if(!Number.isFinite(s.loss)||s.loss<0||!Number.isFinite(s.rwaIncreasePct)||s.rwaIncreasePct<0)throw Error('Supply nonnegative finite scenario parameters');
-  const stressedRwa=rwa*(1+s.rwaIncreasePct/100),totalCapital=capital.total-s.loss;
-  return {...s,rwa:stressedRwa,cet1:capital.cet1-s.loss,totalCapital,crar:100*totalCapital/stressedRwa,
+  const growth=1+s.rwaIncreasePct/100;
+  const stressed=capital.preHoldingCapital?coveredHoldingPosition(data,result,{...capital.preHoldingCapital,CET1:capital.preHoldingCapital.CET1-s.loss},(rwa-result.bridge.coveredHoldingCreditRwa)*growth):{rwa:rwa*growth,cet1:capital.cet1-s.loss,totalCapital:capital.total-s.loss};
+  const {rwa:stressedRwa,totalCapital}=stressed;
+  return {...s,...stressed,crar:100*totalCapital/stressedRwa,
    headroomAt9:totalCapital-.09*stressedRwa,capitalShortfallAt9:Math.max(0,.09*stressedRwa-totalCapital),
    method:'Direct capital and RWA sensitivity; not exposure-level repricing'};
  }):[];
@@ -174,8 +185,12 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  loss+=operationalLoss+provisionLoss;
  const stressed=demoRelease(snapshot,[]);
  if(!base.ready||!stressed.ready)return {ready:false,scope:base.scope,baseline:base.baseline,questions:stressed.workings,pending:stressed.pending};
- const rwa=stressed.baseline.rwa,totalCapital=stressed.baseline.totalCapital-loss,cet1=stressed.baseline.cet1-loss;
- const tier1=stressed.baseline.tier1-loss;
+ const run=stressed.workings;
+ const preHolding=run.capital.preHoldingCapital;
+ const baseRwaExcludingHoldings=stressed.baseline.rwa-(run.bridge.coveredHoldingCreditRwa??0);
+ const stressedPosition=preHolding?coveredHoldingPosition(snapshot,run,{...preHolding,CET1:preHolding.CET1-loss},baseRwaExcludingHoldings):
+  {rwa:stressed.baseline.rwa,cet1:stressed.baseline.cet1-loss,tier1:stressed.baseline.tier1-loss,totalCapital:stressed.baseline.totalCapital-loss};
+ const {rwa,cet1,tier1,totalCapital}=stressedPosition;
  const capitalThresholds=[['CET1',cet1,5.5,8],['Tier 1',tier1,7,9.5],['Total',totalCapital,9,11.5]].map(([measure,amount,minimum,withCcb])=>({measure,amount,ratio:100*amount/rwa,minimum,withCcb,headroom:amount-rwa*withCcb/100,shortfall:Math.max(0,rwa*minimum/100-amount)}));
  let pillar2=null;
  if(scenario.pillar2!==undefined){
@@ -190,22 +205,56 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   pillar2={charges:p.charges,additionalCapital,targetRatioPct:p.targetRatioPct,targetCapital,requiredCapital,availableCapital:totalCapital,headroom:totalCapital-requiredCapital,shortfall:Math.max(0,requiredCapital-totalCapital),equivalentRequiredRatioPct:100*requiredCapital/rwa,evidence:p.evidence,method:'Additive management assessment of externally quantified residual Pillar 2 capital charges; no diversification benefit, no change to statutory RWA or CRAR. Completeness and overlap require independent review.'};
  }
  let capitalPlan=null;
+ // Project gross tiers and base RWA before applying each year's investment deductions.
+ const projectHoldings=(years,includeIssuance,openingGross,openingBaseRwa)=>{
+  let gross=openingGross,baseRwa=openingBaseRwa;
+  let recognisedDebt=preHolding.TIER2;
+  let holdings=run.capital.holdingWorking;
+  return years.map(y=>{
+   const asOf=anniversary(data.asOf,y.year);
+   const debt=snapshot.capitalInstruments.filter(i=>i.kind==='TIER2_DEBT').reduce((sum,i)=>sum+Number(i.gross)*tier2Recognition(asOf,i.maturityDate),0);
+   gross={
+    CET1:gross.CET1+y.netProfit-y.dividends+(includeIssuance?y.cet1Issuance:0),
+    AT1:gross.AT1-y.at1Redemption+(includeIssuance?y.at1Issuance:0),
+    TIER2:gross.TIER2+debt-recognisedDebt-y.tier2Redemption+(includeIssuance?y.tier2Issuance:0)
+   };
+   recognisedDebt=debt;
+   // Annual assumptions may update the carrying values of covered existing instruments.
+   if(y.holdingCarryingValues!==undefined){
+    const values=y.holdingCarryingValues;
+    if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).length!==holdings.length||
+       holdings.some(h=>!Object.hasOwn(values,h.id)||!Number.isFinite(values[h.id])||values[h.id]<0))
+     throw Error('Supply a complete annual holding carrying-value register.');
+    holdings=holdings.map(h=>({...h,carryingValue:values[h.id]}));
+   }
+   baseRwa*=1+y.rwaGrowthPct/100;
+   return coveredHoldingPosition(snapshot,run,gross,baseRwa,holdings);
+  });
+ };
  if(scenario.capitalPlan!==undefined){
   const p=scenario.capitalPlan;
   if(!p||!Array.isArray(p.years)||p.years.length<1||p.years.length>5||typeof p.evidence!=='string'||!p.evidence.trim())throw Error('Supply an evidenced one-to-five-year capital plan.');
+  for(const [i,y] of p.years.entries()){
+   if(y.year!==i+1||!Number.isFinite(y.rwaGrowthPct)||y.rwaGrowthPct<=-100||y.rwaGrowthPct>200||!Number.isFinite(y.netProfit)||!['dividends','cet1Issuance','at1Issuance','tier2Issuance','at1Redemption','tier2Redemption','residualPillar2'].every(k=>Number.isFinite(y[k])&&y[k]>=0)||typeof y.evidence!=='string'||!y.evidence.trim())throw Error('Supply sequential annual assumptions and evidenced eligible capital movements.');
+  }
+  const adjusted=preHolding?projectHoldings(p.years,true,stressedPosition.holding.preHoldingCapital,baseRwaExcludingHoldings):null;
   let opening={rwa,cet1,tier1,totalCapital};
   const years=p.years.map((y,i)=>{
-   if(y.year!==i+1||!Number.isFinite(y.rwaGrowthPct)||y.rwaGrowthPct<=-100||y.rwaGrowthPct>200||!Number.isFinite(y.netProfit)||!['dividends','cet1Issuance','at1Issuance','tier2Issuance','at1Redemption','tier2Redemption','residualPillar2'].every(k=>Number.isFinite(y[k])&&y[k]>=0)||typeof y.evidence!=='string'||!y.evidence.trim())throw Error('Supply sequential annual assumptions and evidenced eligible capital movements.');
    const retained=y.netProfit-y.dividends+y.cet1Issuance;
    const at1=opening.tier1-opening.cet1+y.at1Issuance-y.at1Redemption,tier2=opening.totalCapital-opening.tier1+y.tier2Issuance-y.tier2Redemption;
-   if(at1<0||tier2<0)throw Error('Redemptions exceed available capital instruments.');
-   const closing={rwa:opening.rwa*(1+y.rwaGrowthPct/100),cet1:opening.cet1+retained};
-   closing.tier1=closing.cet1+at1;closing.totalCapital=closing.tier1+tier2;
+   if(!adjusted&&(at1<0||tier2<0))throw Error('Redemptions exceed available capital instruments.');
+   const closing=adjusted?.[i]??{rwa:opening.rwa*(1+y.rwaGrowthPct/100),cet1:opening.cet1+retained,tier1:opening.cet1+retained+at1,totalCapital:opening.cet1+retained+at1+tier2};
    const target=pillar2?.targetRatioPct??11.5,required=closing.rwa*target/100+y.residualPillar2;
    const result={year:y.year,opening,closing,assumptions:y,crar:100*closing.totalCapital/closing.rwa,cet1Ratio:100*closing.cet1/closing.rwa,tier1Ratio:100*closing.tier1/closing.rwa,requiredCapital:required,headroom:closing.totalCapital-required,shortfall:Math.max(0,required-closing.totalCapital)};
    opening=closing;return result;
   });
-  capitalPlan={years,evidence:p.evidence,method:'Annual deterministic roll-forward from stressed opening capital. Profit is incremental after opening scenario losses; issuance and redemption are assumed eligible and approved, not validated instrument by instrument. No automatic management action or tax model.'};
+  const baselineYears=preHolding?projectHoldings(p.years,true,base.workings.capital.preHoldingCapital,base.baseline.rwa-base.workings.bridge.coveredHoldingCreditRwa).map((closing,i)=>{
+   const y=p.years[i];
+   const requiredCapital=closing.rwa*(pillar2?.targetRatioPct??11.5)/100+y.residualPillar2;
+   return {year:y.year,closing,crar:100*closing.totalCapital/closing.rwa,cet1Ratio:100*closing.cet1/closing.rwa,
+    tier1Ratio:100*closing.tier1/closing.rwa,requiredCapital,headroom:closing.totalCapital-requiredCapital,shortfall:Math.max(0,requiredCapital-closing.totalCapital)};
+  }):null;
+  capitalPlan={years,...(baselineYears?{baselineYears}:{}),evidence:p.evidence,method:(preHolding?'Each year recalculates covered investment deductions and residual RWA from gross capital and applies scheduled amortisation to opening Tier 2 instruments. ':'')+'Annual deterministic roll-forward from stressed opening capital. Profit is incremental after opening scenario losses; issuance and redemption are assumed eligible and approved, not validated instrument by instrument. No automatic management action or tax model.'};
  }
  let appetite=null;
  if(scenario.riskAppetite!==undefined){
@@ -219,11 +268,12 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  if(scenario.compareManagementActions===true){
   if(!capitalPlan)throw Error('Management comparison requires a capital plan.');
   let opening={rwa,cet1,tier1,totalCapital};
-  const periods=capitalPlan.years.map(y=>{
+  const adjusted=preHolding?projectHoldings(capitalPlan.years.map(y=>y.assumptions),false,stressedPosition.holding.preHoldingCapital,baseRwaExcludingHoldings):null;
+  const periods=capitalPlan.years.map((y,i)=>{
    const a=y.assumptions;
-   const closing={rwa:opening.rwa*(1+a.rwaGrowthPct/100),cet1:opening.cet1+a.netProfit-a.dividends,tier1:opening.tier1+a.netProfit-a.dividends-a.at1Redemption,totalCapital:opening.totalCapital+a.netProfit-a.dividends-a.at1Redemption-a.tier2Redemption};
+   const closing=adjusted?.[i]??{rwa:opening.rwa*(1+a.rwaGrowthPct/100),cet1:opening.cet1+a.netProfit-a.dividends,tier1:opening.tier1+a.netProfit-a.dividends-a.at1Redemption,totalCapital:opening.totalCapital+a.netProfit-a.dividends-a.at1Redemption-a.tier2Redemption};
    if(closing.tier1<closing.cet1||closing.totalCapital<closing.tier1)throw Error('Unmitigated redemption exceeds opening instruments; reconcile contractual maturities.');
-   const withoutIssuance={...closing,crar:100*closing.totalCapital/closing.rwa,headroom:closing.totalCapital-y.requiredCapital};
+   const withoutIssuance={...closing,crar:100*closing.totalCapital/closing.rwa,headroom:closing.totalCapital-(closing.rwa*(pillar2?.targetRatioPct??11.5)/100+a.residualPillar2)};
    opening=closing;
    return {year:y.year,withoutIssuance,withIssuance:{...y.closing,crar:y.crar,headroom:y.headroom},capitalBenefit:y.closing.totalCapital-closing.totalCapital,ratioBenefitBps:100*(y.crar-withoutIssuance.crar)};
   });
@@ -232,6 +282,7 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  const warnings=[];
  if(stressed.workings.capital.at1>0&&cet1/rwa<=.06125)warnings.push('AT1 loss absorption requires instrument-level assessment; stressed capital stack is pre-trigger illustrative only.');
  const overlays=scenario.capitalOverlays?{baseline:assessCapitalOverlays({...base.baseline,total:base.baseline.totalCapital},scenario.capitalOverlays),stressed:assessCapitalOverlays({rwa,cet1,tier1,total:totalCapital},scenario.capitalOverlays),projection:(capitalPlan?.years??[]).map(y=>({year:y.year,...assessCapitalOverlays({...y.closing,total:y.closing.totalCapital},scenario.capitalOverlays)}))}:null;
- const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,irrbbStress,liquidityStress,transmission,pillar2,capitalPlan,appetite,overlays,managementComparison,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
+ const holdingRwaChange=stressedPosition.holding?stressedPosition.holding.residual.creditRwa-run.bridge.coveredHoldingCreditRwa:0;
+ const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa+(x.id==='credit'?holdingRwaChange:0)}));
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{...stressedPosition,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,irrbbStress,liquidityStress,transmission,pillar2,capitalPlan,appetite,overlays,managementComparison,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
 }

@@ -2,6 +2,8 @@ name: Regulatory and stress regression
 on:
   push:
     branches: ['upgrade/april-bank-exposures']
+  pull_request:
+    branches: ['upgrade/april-bank-exposures']
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,6 +64,14 @@ jobs:
             await page.getByRole('button',{name:'Run multifactor stress'}).click();
             await page.getByText('Stressed CRAR',{exact:true}).waitFor();
             await page.screenshot({path:'demo-browser.png',fullPage:true});
+            await page.getByRole('button',{name:'Banking-book investment case',exact:true}).click();
+            await page.getByRole('button',{name:'Reset shocks',exact:true}).click();
+            await page.getByLabel('Operational loss (INR crore)',{exact:true}).fill('10');
+            await page.getByText('Advanced ICAAP assumptions (optional JSON)',{exact:true}).click();
+            await page.getByRole('button',{name:'Load illustrative capital plan',exact:true}).click();
+            await page.getByRole('button',{name:'Run multifactor stress'}).click();
+            await page.getByText('Stressed CRAR',{exact:true}).waitFor();
+            await page.getByText('Capital projections',{exact:true}).waitFor();
             if(errors.length)throw Error(errors.join('; '));
           } finally {await browser.close();}
           JS

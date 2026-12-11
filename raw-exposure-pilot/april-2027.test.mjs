@@ -676,3 +676,21 @@ test('statutory release assessment reconciles seven components and withholds inc
  const mismatch=structuredClone(r);mismatch.bridge.coveredSubtotal+=1;
  assert.equal(assessAprilRelease(mismatch).componentReconciliation,false);
 });
+
+test('trading holding preview reruns market RWA without a manually allocated residual charge',()=>{
+ const d=aprilDemo();
+ const base=calculateApril(d).bridge.coveredSubtotal;
+ d.capitalHoldings=[{id:'HFT-1',issuerId:'ISSUER-1',instrumentId:'LISTED-1',tier:'CET1',carryingValue:5,ownershipPct:5,reciprocal:'NO',book:'HFT',eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED',evidence:'Synthetic'}];
+ Object.assign(d.capitalControls,{holdingsGross:5,holdingsEvidence:'Synthetic',holdingsAdjustedCet1:121,holdingsCapitalBasis:143,holdingsBasisEvidence:'Synthetic'});
+ d.capitalHoldingExclusions=[{holdingId:'HFT-1',sourceId:'CUSTODY-HFT',instrumentId:'LISTED-1',book:'HFT',excludedAmount:5,rwaInventoryExcluded:'YES',evidence:'Synthetic'}];
+ d.capitalHoldingMarketPositions={equityPositions:[{...d.equityPositions[0],id:'EQUITY-HFT',holdingId:'HFT-1',instrument:'LISTED-1',value:5}]};
+ const run=calculateApril(d);
+ const b=run.bridge.holdingResidualBridge;
+ assert.ok(b.marketRerun);
+ assert.ok(Math.abs(b.indicativeRwa-(base+5*.18*3.5*12.5))<1e-8);
+ assert.equal(run.bridge.totalRwa,null);
+ d.capitalHoldingMarketPositions.equityPositions[0].value=4;
+ const rejected=calculateApril(d).bridge.holdingResidualBridge;
+ assert.equal(rejected.indicativeRwa,null);
+ assert.equal(rejected.coveredRatios,null);
+});
