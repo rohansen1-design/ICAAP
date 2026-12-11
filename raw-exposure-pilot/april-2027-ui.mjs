@@ -277,6 +277,21 @@ function renderStressDemo(){
     const card=document.createElement('div');card.style.cssText='border:1px solid #94a3b8;border-radius:8px;padding:14px';
     const title=document.createElement('div');title.textContent=label;const metric=document.createElement('strong');metric.style.cssText='display:block;font-size:1.6rem;margin:8px 0';metric.textContent=value;const caption=document.createElement('small');caption.textContent=detail;card.append(title,metric,caption);dashboard.append(card);
    }
+   const chart=document.createElement('div');chart.style.cssText='grid-column:1/-1;border:1px solid #94a3b8;border-radius:8px;padding:14px';
+   const chartTitle=document.createElement('h4');chartTitle.textContent='Risk-wise RWA comparison (INR crore)';chart.append(chartTitle);
+   const max=Math.max(1,...r.rows.flatMap(x=>[x.baseline,x.stressed]));
+   for(const row of r.rows){
+    const label=document.createElement('div');label.textContent=row.label;chart.append(label);
+    for(const [name,value,color] of [['Baseline',row.baseline,'#64748b'],['Stressed',row.stressed,'#2563eb']]){
+     const line=document.createElement('div');line.style.cssText='display:grid;grid-template-columns:75px 1fr 85px;gap:8px;align-items:center;margin:4px 0';
+     const caption=document.createElement('small');caption.textContent=name;
+     const track=document.createElement('div');track.style.cssText='height:12px;background:#e2e8f0;border-radius:4px';
+     const bar=document.createElement('div');bar.style.cssText='height:100%;border-radius:4px;background:'+color+';width:'+Math.max(0,value/max*100)+'%';track.append(bar);
+     const amount=document.createElement('span');amount.textContent=fmt(value);line.append(caption,track,amount);chart.append(line);
+    }
+   }
+   dashboard.append(chart);
+   const buffer=document.createElement('p');buffer.style.gridColumn='1/-1';buffer.textContent='Illustrative domestic non-D-SIB thresholds: total capital minimum 9%; including 2.5% CCB, 11.5%. Stressed total capital headroom at 11.5%: ₹'+fmt(r.stressed.totalCapital-.115*r.stressed.rwa)+' crore. Separate CET1 and Tier 1 tests and other overlays are required.';dashboard.append(buffer);
    output.textContent=['Measure | Baseline | Stressed',...['rwa','cet1','totalCapital','crar'].map(k=>k+' | '+fmt(r.baseline[k])+' | '+fmt(r.stressed[k])),...r.rows.map(x=>x.label+' | '+fmt(x.baseline)+' | '+fmt(x.stressed)),'Capital loss: '+fmt(r.loss),'Headroom at 9%: '+fmt(r.stressed.headroomAt9),r.method].join('\n');
    exportButton.disabled=false;exportButton.onclick=()=>download('ICAAP_scenario_workings.json',JSON.stringify({scenario,result:r},null,2),'application/json');
   }catch(e){output.textContent=e.message;}
