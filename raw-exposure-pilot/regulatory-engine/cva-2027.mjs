@@ -1,7 +1,7 @@
 export const cvaFields={
  cvaControls:'asOf scope method perimeterEvidence methodEvidence',
  cvaCounterparties:'borrowerId sector issuerCreditQuality issuerEvidence sectorEvidence applicability applicabilityEvidence',
- cvaMaturity:'tradeId method floorTreatment evidence cashflowsJson'
+ cvaMaturity:'tradeId method floorTreatment evidence cashflowsJson floorExceptionEvidence'
 };
 const rule={source:'https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13729',
  clauses:'6–7 and 10–17, Table 1'};
@@ -51,9 +51,12 @@ export function calculateCva({asOf,scope,ccrTrades=[],cvaControls={},cvaCounterp
    const maturityRows=[];
    for(const trade of set.trades){
     const decision=cvaMaturity.find(row=>row.tradeId===trade.id);
+    if(decision?.floorTreatment==='EXCEPTION_CLAIMED'){
+     ask('cvaFloorException','A maturity-floor exception requires independent clause-level eligibility review; this release does not grant the exception.',trade.id);continue;
+    }
     if(!['FINAL_MATURITY_FALLBACK','CONTRACTUAL_CASHFLOW_WEIGHTED'].includes(decision?.method)||decision.floorTreatment!=='STANDARD_ONE_YEAR'||
        !present(decision.evidence)){
-     ask('cvaMaturity','Document why cash-flow maturity cannot be calculated, confirm final contractual maturity and confirm the one-year floor applies.',trade.id);
+     ask('cvaMaturity','Supply evidenced contractual cash-flow maturity or justify the final-maturity fallback, and confirm the standard one-year floor applies.',trade.id);
      continue;
     }
     let years=trade.endYears;
