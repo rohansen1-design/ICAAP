@@ -207,13 +207,17 @@ export function calculateCredit2027({asOf,scope,facilities=[],collateral=[],cont
    if(row.npaSecurity==='ELIGIBLE_CASH'){
     const cash=collateral.find(x=>x.id===row.collateralId);
     if(!cash||cash.type!=='OWN_CASH_DEPOSIT'||cash.currency!=='INR'||!money(cash.amount)||cash.eligibility!=='VERIFIED_NO_MATURITY_MISMATCH'||!present(cash.evidence)||cash.asOf!==asOf){question('cashCollateral','Supply eligible dated own-bank cash protection.');continue;}
-    cashValue=Number(cash.amount);
+    cashValue=Math.min(ead-Number(row.specificProvision)-writeOff,Number(cash.amount));
    }else if(row.collateralId){question('npaSecurity','Reconcile linked cash protection to NPA classification.');continue;}
    const provision=Number(row.specificProvision)+writeOff;
    let crm=null;
    if(row.npaSecurity==='ELIGIBLE_FINANCIAL'){
     if(!useFinancialCrm||row.collateralId||!present(row.financialCollateralId)){question('npaSecurity','Supply standalone eligible financial collateral.');continue;}
-    crm=financialCrm(row,financialCollateral.find(x=>x.id===row.financialCollateralId),asOf,ead-provision,question);
+    const matched=financialCollateral.filter(x=>x.id===row.financialCollateralId);
+    if(matched.length!==1||facilities.filter(x=>x.financialCollateralId===row.financialCollateralId).length!==1){
+     question('financialCollateralLink','Supply a single uniquely allocated NPA financial collateral record.');continue;
+    }
+    crm=financialCrm(row,matched[0],asOf,ead-provision,question);
     if(!crm)continue;
    }else if(row.financialCollateralId){question('npaSecurity','Reconcile linked financial protection to NPA classification.');continue;}
    const coverage=provision/ead,riskWeight=coverage>=.5?50:coverage>=.2?100:150,netEad=Math.max(0,ead-provision-cashValue-(crm?.eligibleCollateral??0));
