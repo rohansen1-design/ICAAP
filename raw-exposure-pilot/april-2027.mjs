@@ -440,3 +440,20 @@ export function readUpload(group,source) {
  if (parsed.length!==1) throw Error('Upload exactly one control row.');
  return parsed[0];
 }
+
+ // Restricted listed equity residual rerun. Keep portfolio netting intact.
+ export function previewHoldingEquityRerun(data,working,holdings,positions){
+ const expected=working.filter(w=>w.residual>0&&holdings.find(h=>h.id===w.holdingId)?.book==='HFT');
+ if(!Array.isArray(positions)||positions.length!==expected.length)throw Error('Incomplete trading residual positions');
+ const ids=new Set((data.equityPositions??[]).map(p=>p.id));
+ for(const w of expected){
+  const h=holdings.find(h=>h.id===w.holdingId),matches=positions.filter(p=>p.holdingId===w.holdingId),p=matches[0];
+  if(matches.length!==1||!p.id||ids.has(p.id)||p.instrument!==h.instrumentId||p.type!=='LISTED_CASH_EQUITY'||p.side!=='LONG'||p.book!=='HFT'||Math.abs(Number(p.value)-w.residual)>1e-8||!Number.isFinite(Number(p.value)))throw Error('Invalid listed equity holding residual');
+  ids.add(p.id);
+ }
+ const base=calculateEquity(data);
+ const all=[...(data.equityPositions??[]),...positions];
+ const rerun=calculateEquity({...data,equityPositions:all,equityControls:{...data.equityControls,rowCount:all.length,grossValue:all.reduce((s,p)=>s+Number(p.value),0)}});
+ if(base.baseCharge===null||rerun.baseCharge===null||!Number.isFinite(base.baseCharge)||!Number.isFinite(rerun.baseCharge))throw Error('Equity market risk rerun unresolved');
+ return {baseMarketRwa:base.baseCharge*3.5*12.5,recomputedMarketRwa:rerun.baseCharge*3.5*12.5,incrementalMarketRwa:(rerun.baseCharge-base.baseCharge)*3.5*12.5,previewOnly:true};
+ }
