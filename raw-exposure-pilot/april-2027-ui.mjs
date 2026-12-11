@@ -241,6 +241,19 @@ function renderStressDemo(){
   const wrapper=document.createElement('label');wrapper.textContent=label+' ';
   const input=document.createElement('input');input.type='number';input.step='any';input.value=value;controls[key]=input;wrapper.append(input);panel.append(wrapper,document.createElement('br'));
  }
+ const ratingLabel=document.createElement('label');ratingLabel.textContent='Corporate rating migration ';
+ const rating=document.createElement('select');
+ for(const [value,label] of [['NONE','No migration'],['BB','BBB to BB'],['B','BBB to B']]){
+  const option=document.createElement('option');option.value=value;option.textContent=label;rating.append(option);
+ }
+ const candidate=data.facilities.find(x=>x.id==='CORP-1'&&x.rating==='BBB'&&x.ratingStatus==='SINGLE_LONG_TERM');
+ rating.disabled=!candidate;ratingLabel.append(rating);panel.append(ratingLabel,document.createElement('br'));
+ for(const [label,values,grade] of [['Moderate',[40,100,10,20,5,2],'BB'],['Severe',[60,250,20,50,15,5],'B'],['Reset shocks',[0,0,0,0,0,0],'NONE']]){
+  const button=document.createElement('button');button.textContent=label;button.onclick=()=>{
+   fields.forEach(([key],i)=>controls[key].value=values[i]);rating.value=candidate?grade:'NONE';
+   output.textContent='Parameters changed. Run scenario again.';exportButton.disabled=true;
+  };panel.append(button);
+ }
  const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
  const run=document.createElement('button');run.textContent='Run multifactor stress';
  const exportButton=document.createElement('button');exportButton.textContent='Download scenario workings';exportButton.disabled=true;
@@ -248,6 +261,7 @@ function renderStressDemo(){
   exportButton.disabled=true;
   try{
    const scenario={id:'CUSTOM',...Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]))};
+   if(candidate&&rating.value!=='NONE')scenario.downgrades=[{id:candidate.id,rating:rating.value,odrPct:rating.value==='BB'?2:5}];
    const r=exposureStress(data,scenario);
    if(!r.ready){output.textContent='Scenario withheld: review source controls and coverage.';return;}
    const fmt=x=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:2});
