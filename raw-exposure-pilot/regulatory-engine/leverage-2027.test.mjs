@@ -36,3 +36,12 @@ test('cash netting preview requires settlement and legal evidence',()=>{
  assert.throws(()=>previewSftCashNetting([{...r,sameSettlementDate:'NO'}]));
  assert.throws(()=>previewSftCashNetting([r,r]));
 });
+
+import {previewAgencySft} from './leverage-2027.mjs';
+test('agency SFT limited indemnity preview rejects wider economic exposure',()=>{
+ const r={id:'A',role:'AGENT',indemnityScope:'COUNTERPARTY_SHORTFALL_ONLY',otherEconomicExposure:'NO',evidence:'Synthetic',delivered:100,received:95};
+ assert.equal(previewAgencySft([r]).exposure,5);
+ assert.equal(previewAgencySft([{...r,received:105}]).exposure,0);
+ assert.throws(()=>previewAgencySft([{...r,otherEconomicExposure:'YES'}]));
+ assert.throws(()=>previewAgencySft([r,r]));
+});
