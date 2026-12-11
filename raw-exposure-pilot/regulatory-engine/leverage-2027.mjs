@@ -8,6 +8,15 @@ export const leverageFields={
  leverageMargins:'setId asOf treatment evidence nettingReview vmReview'
 };
 
+// Arithmetic preview only: eligibility, accounting treatment and applicable add-on must be established separately.
+export function previewCashVmExposure({netMtm,receivedCashVm,postedCashVm,postedVmReceivable,aggregatedAddon,evidence}){
+ const values=[netMtm,receivedCashVm,postedCashVm,postedVmReceivable,aggregatedAddon];
+ if(values.some(x=>!Number.isFinite(x))||values.slice(1).some(x=>x<0)||postedVmReceivable>postedCashVm||!present(evidence))throw Error('Invalid cash VM reconciliation');
+ const replacementCost=Math.max(0,netMtm-receivedCashVm+postedCashVm);
+ const pfe=aggregatedAddon,exposure=1.4*(replacementCost+pfe);
+ if(!Number.isFinite(exposure))throw Error('Invalid derivative exposure');
+ return {replacementCost,pfe,exposure,postedVmReceivableAdjustment:postedVmReceivable,previewOnly:true,evidence};
+}
 export function calculateLeverage(data,{capital,credit,ccr}){
  const {asOf,scope,leverageControls:c={},leverageMargins=[]}=data;
  const questions=[];
