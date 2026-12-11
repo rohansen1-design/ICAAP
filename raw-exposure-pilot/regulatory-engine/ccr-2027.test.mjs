@@ -70,3 +70,21 @@ test('elevated MPOR floors, dispute doubling and unmargined cap',()=>{
  const r=calculateCcr(d,credit);assert.deepEqual(r.questions,[]);near(r.workings[0].trades[0].mpor,60);
  delete s.mporReviewEvidence;assert.equal(calculateCcr(d,credit).rwa,null);
 });
+
+test('counterparty proxy eligibility and risk weight transmission',()=>{
+ const d=aprilDemo(),credit=calculateApril(d).credit,s=d.ccrSets[0];
+ const proxy=credit.workings.find(x=>x.id===s.riskFacilityId);
+ s.counterpartyWeightEvidence='Synthetic independent derivative classification';
+ for(const [classification,ratingStatus,riskWeight] of [['CORPORATE','SINGLE_LONG_TERM',50],['NBFC','SINGLE_LONG_TERM',75],['DOMESTIC_SOVEREIGN','UNRATED',0],['DOMESTIC_BANK','UNRATED',20]]){
+  Object.assign(proxy.evidence,{classification,ratingStatus,ratingScope:'ISSUER',directClaim:'YES',status:'PERFORMING',guaranteeId:'',collateralId:'',financialCollateralId:''});
+  proxy.riskWeight=riskWeight;
+  const r=calculateCcr(d,credit);assert.deepEqual(r.questions,[]);
+  near(r.rwa,r.workings[0].ead*riskWeight/100);
+ }
+ delete s.counterpartyWeightEvidence;assert.equal(calculateCcr(d,credit).rwa,null);
+ s.counterpartyWeightEvidence='Synthetic';
+ Object.assign(proxy.evidence,{classification:'CORPORATE',ratingStatus:'SINGLE_LONG_TERM',ratingScope:'ISSUE'});
+ assert.equal(calculateCcr(d,credit).rwa,null);
+ proxy.evidence.ratingScope='ISSUER';proxy.evidence.status='NPA';
+ assert.equal(calculateCcr(d,credit).rwa,null);
+});
