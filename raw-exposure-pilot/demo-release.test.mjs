@@ -47,3 +47,20 @@ test('moderate multifactor scenario returns finite reconciled outputs',()=>{
  const r=exposureStress(aprilDemo(),{id:'MODERATE',downgrades:[{id:'CORP-1',rating:'BB',odrPct:2}],equityDeclinePct:40,bondYieldShockBps:100,fxShockPct:10,cashCollateralDeclinePct:20,incrementalProvisionLoss:5,operationalLoss:2});
  assert.equal(r.ready,true);near(r.stressed.rwa,r.rows.reduce((n,x)=>n+x.stressed,0));near(r.stressed.crar,100*r.stressed.totalCapital/r.stressed.rwa);
 });
+
+test('funded unsecured NPA provision boundaries and capital transmission',()=>{
+ for(const [p,rw] of [[0,150],[19.99,150],[20,100],[49.99,100],[50,50],[100,50]]){
+  const r=exposureStress(aprilDemo(),{id:'NPA',npaMigrations:[{id:'CORP-1',specificProvision:p}]});
+  assert.equal(r.ready,true);near(r.loss,p);
+  near(r.rows.find(x=>x.id==='credit').stressed-r.rows.find(x=>x.id==='credit').baseline,(100-p)*rw/100-100);
+  near(r.stressed.totalCapital,r.baseline.totalCapital-p);
+ }
+});
+test('qualifying housing NPA migration recognises provisions once',()=>{
+ const r=exposureStress(aprilDemo(),{id:'HOME',npaMigrations:[{id:'HOME-1',specificProvision:.2,propertyDependentRepayment:'NO'}]});
+ assert.equal(r.ready,true);near(r.loss,.2);
+ near(r.rows.find(x=>x.id==='credit').stressed-r.rows.find(x=>x.id==='credit').baseline,.36);
+});
+test('rating and NPA migration cannot overlap',()=>{
+ assert.throws(()=>exposureStress(aprilDemo(),{downgrades:[{id:'CORP-1',rating:'BB',odrPct:2}],npaMigrations:[{id:'CORP-1',specificProvision:20}]}));
+});
