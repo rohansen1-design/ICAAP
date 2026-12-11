@@ -83,3 +83,14 @@ export function applyCorrespondingDeductions(capital, deductions){
  if(weights.some(a=>!allocations.some(x=>x.holdingId===a.holdingId)))throw Error('Orphan residual risk weight');
  return reconcileResidualCoverage(working,holdings,allocations);
  }
+
+ // Trading-book residuals require a portfolio-level market risk rerun, not a standalone risk weight.
+ export function reconcileTradingHoldingRerun(working,holdings,rerun){
+ const expected=working.filter(w=>w.residual>0&&holdings.find(h=>h.id===w.holdingId)?.book==='HFT');
+ if(!rerun||rerun.approval!=='INDEPENDENT_REVIEW_APPROVED'||typeof rerun.evidence!=='string'||!rerun.evidence.trim()||!Array.isArray(rerun.positions)||rerun.positions.length!==expected.length||!Number.isFinite(rerun.baseMarketRwa)||rerun.baseMarketRwa<0||!Number.isFinite(rerun.recomputedMarketRwa)||rerun.recomputedMarketRwa<0)throw Error('Unreconciled trading holding market risk rerun');
+ for(const w of expected){
+  const h=holdings.find(h=>h.id===w.holdingId),a=rerun.positions.filter(p=>p.holdingId===w.holdingId);
+  if(a.length!==1||a[0].instrumentId!==h.instrumentId||!Number.isFinite(a[0].residual)||Math.abs(a[0].residual-w.residual)>1e-8)throw Error('Trading holding residual mismatch');
+ }
+ return {baseMarketRwa:rerun.baseMarketRwa,recomputedMarketRwa:rerun.recomputedMarketRwa,incrementalMarketRwa:rerun.recomputedMarketRwa-rerun.baseMarketRwa,previewOnly:true};
+ }
