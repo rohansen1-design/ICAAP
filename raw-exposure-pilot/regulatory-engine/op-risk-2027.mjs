@@ -11,6 +11,15 @@ export function progressiveBic(bi){
  const bands=[{amount:Math.min(bi,8000),rate:.12},{amount:Math.min(Math.max(bi-8000,0),232000),rate:.15},{amount:Math.max(bi-240000,0),rate:.18}].map(x=>({...x,charge:x.amount*x.rate}));
  return {bucket:bi<=8000?1:bi<=240000?2:3,bands,bic:bands.reduce((s,x)=>s+x.charge,0)};
 }
+// Standalone Basel-style ILM arithmetic; applicability and loss perimeter require regulatory confirmation.
+export function lossMultiplierPreview(bic,annualLosses){
+ if(!Number.isFinite(bic)||bic<=0||!Array.isArray(annualLosses)||annualLosses.length<5||annualLosses.length>10||annualLosses.some(x=>!Number.isFinite(x)||x<0))throw Error('Invalid BIC or annual loss history');
+ const averageAnnualLoss=mean(annualLosses),lossComponent=15*averageAnnualLoss;
+ const ilm=Math.log(Math.E-1+(lossComponent/bic)**.8);
+ const capitalCharge=bic*ilm;
+ if(!Number.isFinite(capitalCharge))throw Error('Invalid loss multiplier result');
+ return {averageAnnualLoss,lossComponent,ilm,capitalCharge,rwa:capitalCharge*12.5,previewOnly:true};
+}
 export function calculateOperationalRisk({asOf,scope,finance=[],opControls={}}) {
  const questions=[];
  const ask=(field,question,row=null)=>questions.push({field,question,row});
