@@ -1,3 +1,4 @@
+import {calculateLiquidityStress} from './regulatory-engine/liquidity-stress.mjs';
 import {calculateIrrbb} from './irrbb.mjs';
 import {calculateApril,aprilDemo} from './april-2027.mjs';
 export const demoScenarios=[
@@ -148,6 +149,16 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
   const results=ir.results.map(x=>({currency:x.currency,shockBps:x[scenario.irrbbDirection].shockBps,deltaNii:x[scenario.irrbbDirection].deltaNii,deltaEve:x[scenario.irrbbDirection].deltaEve}));
   irrbbStress={direction:scenario.irrbbDirection,results,deltaNii:results.reduce((n,x)=>n+x.deltaNii,0),deltaEve:results.reduce((n,x)=>n+x.deltaEve,0),capitalImpact:0,method:'Separate banking-book EVE and first-year NII sensitivity; no automatic CET1 deduction or Pillar 1 RWA change.'};
  }
+ let liquidityStress=null;
+ if(scenario.liquidityScenario!==undefined){
+  const selection=scenario.liquidityScenario;
+  if(!selection||!['INSTITUTION','MARKET','COMBINED'].includes(selection.type)||!['BASELINE','MEDIUM','SEVERE'].includes(selection.severity))throw Error('Select approved liquidity scenario family and severity.');
+  const lr=calculateLiquidityStress(snapshot);
+  if(!lr.ready)throw Error('Reconcile liquidity positions, cash controls and approved scenario dates before stress.');
+  const selected=lr.scenarios.find(x=>x.type===selection.type&&x.severity===selection.severity);
+  if(!selected)throw Error('Selected liquidity scenario is not approved in the input.');
+  liquidityStress={...selected,capitalImpact:0,method:lr.method+' Funding gap is not a capital loss; no automatic CET1 deduction. Liquidity inputs are independently reconciled; market and credit shocks do not automatically revalue this ladder.'};
+ }
  loss+=operationalLoss+provisionLoss;
  const stressed=demoRelease(snapshot,[]);
  if(!base.ready||!stressed.ready)return {ready:false,scope:base.scope,baseline:base.baseline,questions:stressed.workings,pending:stressed.pending};
@@ -157,5 +168,5 @@ export function exposureStress(data=aprilDemo(),scenario={id:'COMBINED',downgrad
  const warnings=[];
  if(stressed.workings.capital.at1>0&&cet1/rwa<=.06125)warnings.push('AT1 loss absorption requires instrument-level assessment; stressed capital stack is pre-trigger illustrative only.');
  const rows=stressed.rows.map(x=>({id:x.id,label:x.label,baseline:base.rows.find(b=>b.id===x.id).rwa,stressed:x.rwa}));
- return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,irrbbStress,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
+ return {ready:true,scope:base.scope,id:scenario.id,baseline:base.baseline,stressed:{rwa,totalCapital,cet1,tier1,capitalThresholds,warnings,crar:100*totalCapital/rwa,headroomAt9:totalCapital-.09*rwa},loss,changes,npaChanges,concentrationChanges,segmentChanges,bondChanges,fxChanges,propertyChanges,collateralChanges,irrbbStress,liquidityStress,operationalLoss,provisionLoss,rows,pending:stressed.pending,method:'Rating, equity, cash-bond and plain FX exposure recomputation; pre-tax market P&L recognised once in CET1. FX forward foreign-leg PV scaled with spot at fixed curves; IRS valuations and margin unchanged. Housing current valuation and cash deposit protection withdrawal recompute credit RWA; operational and incremental provision losses are direct CET1 sensitivities, not NPA migration. Selected funded NPA migrations recognise incremental provisions once; no tax relief or management actions.'};
 }
