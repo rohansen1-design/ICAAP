@@ -56,3 +56,17 @@ export function applyCorrespondingDeductions(capital, deductions){
  if(!Number.isFinite(accountingAssetDeduction)||accountingAssetDeduction<0||accountingAssetDeduction>tier1Reduction+1e-8||typeof evidence!=='string'||!evidence.trim())throw Error('Unreconciled holding leverage asset deduction');
  return {tier1Reduction,accountingAssetDeduction,unallocatedTier1Reduction:tier1Reduction-accountingAssetDeduction,evidence,previewOnly:true};
  }
+
+ // Reconcile fully deducted holdings to an independently controlled excluded exposure register.
+ export function reconcileExcludedHoldings(working,holdings,exclusions){
+ const expected=working.filter(w=>w.carryingValue>0&&w.residual===0);
+ if(!Array.isArray(exclusions)||exclusions.length!==expected.length)throw Error('Incomplete excluded holding register');
+ const sourceIds=new Set();
+ for(const w of expected){
+  const h=holdings.find(x=>x.id===w.holdingId),matches=exclusions.filter(x=>x.holdingId===w.holdingId);
+  const e=matches[0];
+  if(!h||matches.length!==1||!e.sourceId||sourceIds.has(e.sourceId)||e.instrumentId!==h.instrumentId||e.book!==h.book||!Number.isFinite(e.excludedAmount)||Math.abs(e.excludedAmount-w.deduction)>1e-8||e.rwaInventoryExcluded!=='YES'||typeof e.evidence!=='string'||!e.evidence.trim())throw Error('Unreconciled excluded holding: '+w.holdingId);
+  sourceIds.add(e.sourceId);
+ }
+ return {excludedAmount:expected.reduce((s,w)=>s+w.deduction,0),sourceIds:[...sourceIds],readyForInventoryCheck:true};
+ }
