@@ -180,10 +180,17 @@ export function calculateLeverage(data,{capital,credit,ccr}){
   ask('leverageSft','Nonzero SFT perimeter requires regulatory eligibility and accounting reconciliation before live denominator release.');
  }
  if(!Number.isFinite(exposure)||exposure<=0)ask('leverageExposure','Supply a reconciled positive exposure denominator.');
+ const previewSets=new Set(nettingPreviews.map(p=>p.setId));
+ const coveredIds=new Set([...reconciledTradeIds]);
+ for(const set of ccr.workings)if(previewSets.has(set.setId))for(const trade of set.trades)coveredIds.add(trade.id);
+ const vmAdjustment=nettingPreviews.reduce((sum,p)=>sum+(p.postedVmReceivableAdjustment??0),0);
+ const sftAdjustment=sftPreview?.incrementalExposure??0;
+ const previewExposure=exposure+nettingPreviews.reduce((sum,p)=>sum+p.exposure,0)+sftAdjustment-vmAdjustment;
+ const combinedPreview=(nettingPreviews.length||sftPreview)&&coveredIds.size===(data.ccrTrades??[]).length&&(!data.leverageSft||sftPreview)&&vmAdjustment+(sftPreview?.alreadyInAccountingAssets??0)<=Number(c.otherAssets)-Number(c.assetDeduction)&&Number.isFinite(previewExposure)&&previewExposure>0?{exposure:previewExposure,vmAdjustment,sftAdjustment,indicativeRatioPct:capital.ready?100*capital.tier1/previewExposure:null,previewOnly:true,unresolvedQuestions:questions.length}:null;
  const quarterEnd=/(03-31|06-30|09-30|12-31)$/.test(asOf??'');
  const ready=!questions.length;
  const ratio=ready?100*capital.tier1/exposure:null;
- return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,nettingPreviews,sftPreview,quarterEnd,
+ return {rule,clauses:'262(5), 265–267A and 269',questions,commitments,derivatives,nettingPreviews,sftPreview,combinedPreview,quarterEnd,
   result:ready?{onBalance,obs,derivative,sft:0,exposure,tier1:capital.tier1,
    indicativeRatioPct:ratio,quarterEndRatioPct:quarterEnd?ratio:null}:null};
 }
