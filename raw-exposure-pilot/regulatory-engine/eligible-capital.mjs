@@ -1,5 +1,5 @@
 import {calculateHoldingThresholds,previewCombinedHoldings} from './holding-thresholds.mjs';
-import {reconcileHoldingDeductions,applyCorrespondingDeductions,reconcileResidualCoverage,reconcileHoldingLeverage} from './capital-deduction-waterfall.mjs';
+import {reconcileHoldingDeductions,applyCorrespondingDeductions,reconcileResidualCoverage,reconcileHoldingLeverage,calculateBankingHoldingResiduals} from './capital-deduction-waterfall.mjs';
 import {reportingRegime} from './rule-applicability.mjs';
 import {capitalConservation} from '../capital-buffer.mjs';
 
@@ -38,7 +38,7 @@ export function tier2Recognition(asOf,maturity){
 }
 
 export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=false}){
- const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalHoldings:holdings=[],capitalResidualAllocations=[],capitalControls:c={}}=input;
+ const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalHoldings:holdings=[],capitalResidualAllocations=[],capitalHoldingRiskWeights=[],capitalControls:c={}}=input;
  const active=input.capitalEngineScope==='SOLO_CAPITAL'||input.capitalControls!==undefined||instruments.length>0||adjustments.length>0;
  if(!active)return {active:false,ready:false,questions:[],working:[]};
  const questions=[],working=[],ids=new Set();
@@ -128,7 +128,8 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
    const reconciliation=reconcileHoldingDeductions(holdingWorking,thresholds.decisions);
    const waterfall=applyCorrespondingDeductions({CET1:cet1,AT1:at1,TIER2:tier2},reconciliation.deductions);
    holdingAssessment={thresholds,reconciliation,waterfall,previewOnly:true};
-   holdingAssessment.residualCoverage=reconcileResidualCoverage(reconciliation.working,holdingWorking,capitalResidualAllocations);
+   if(capitalHoldingRiskWeights.length&&capitalResidualAllocations.length)throw Error('Use one residual RWA allocation method only');
+   holdingAssessment.residualCoverage=capitalHoldingRiskWeights.length?calculateBankingHoldingResiduals(reconciliation.working,holdingWorking,capitalHoldingRiskWeights.map(w=>({...w,riskWeightPct:n(w.riskWeightPct)}))):reconcileResidualCoverage(reconciliation.working,holdingWorking,capitalResidualAllocations);
    if(c.holdingLeverageAssetDeduction!==undefined||c.holdingLeverageEvidence!==undefined)holdingAssessment.leverage=reconcileHoldingLeverage(waterfall,{accountingAssetDeduction:n(c.holdingLeverageAssetDeduction),evidence:c.holdingLeverageEvidence});
   }catch(e){control('holdingsEvidence',e.message);}
   if(!questions.length&&holdingAssessment?.leverage&&c.holdingActivation==='INDEPENDENT_REVIEW_APPROVED'&&has(c.holdingActivationEvidence)&&holdingWorking.every(h=>h.reciprocal==='YES')&&holdingAssessment.reconciliation.working.every(h=>h.residual===0)&&near(holdingAssessment.leverage.unallocatedTier1Reduction,0)){
