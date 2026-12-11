@@ -1,5 +1,5 @@
 import {calculateHoldingThresholds} from './holding-thresholds.mjs';
-import {reconcileHoldingDeductions,applyCorrespondingDeductions} from './capital-deduction-waterfall.mjs';
+import {reconcileHoldingDeductions,applyCorrespondingDeductions,reconcileResidualCoverage} from './capital-deduction-waterfall.mjs';
 import {reportingRegime} from './rule-applicability.mjs';
 import {capitalConservation} from '../capital-buffer.mjs';
 
@@ -38,7 +38,7 @@ export function tier2Recognition(asOf,maturity){
 }
 
 export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=false}){
- const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalHoldings:holdings=[],capitalControls:c={}}=input;
+ const {capitalInstruments:instruments=[],capitalAdjustments:adjustments=[],capitalHoldings:holdings=[],capitalResidualAllocations=[],capitalControls:c={}}=input;
  const active=input.capitalEngineScope==='SOLO_CAPITAL'||input.capitalControls!==undefined||instruments.length>0||adjustments.length>0;
  if(!active)return {active:false,ready:false,questions:[],working:[]};
  const questions=[],working=[],ids=new Set();
@@ -127,6 +127,7 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
    const reconciliation=reconcileHoldingDeductions(holdingWorking,thresholds.decisions);
    const waterfall=applyCorrespondingDeductions({CET1:cet1,AT1:at1,TIER2:tier2},reconciliation.deductions);
    holdingAssessment={thresholds,reconciliation,waterfall,previewOnly:true};
+   holdingAssessment.residualCoverage=reconcileResidualCoverage(reconciliation.working,holdingWorking,capitalResidualAllocations);
   }catch(e){control('holdingsEvidence',e.message);}
   control('holdingsEvidence','Holding deduction preview only: regulatory basis and residual RWA linkage require release validation.');
   return {active:true,ready:false,questions,working,holdingWorking,holdingAssessment};
