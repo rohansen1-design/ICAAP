@@ -276,7 +276,11 @@ function renderStressDemo(){
  const npa=document.createElement('input');npa.type='number';npa.min='0';npa.step='any';npa.placeholder='No migration';npa.disabled=!candidate||Number(candidate.undrawn)!==0||!!candidate.collateralId||!!candidate.financialCollateralId||!!candidate.guaranteeId;npaLabel.append(npa);panel.append(npaLabel,document.createElement('br'));
  const assessment=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Advanced ICAAP assumptions (optional JSON)';assessment.append(summary);
  const help=document.createElement('p');help.textContent='Supply approved pillar2, capitalPlan, riskAppetite, compareManagementActions, irrbbDirection, liquidityScenario or transmission assumptions. Leave blank for exposure stress only.';assessment.append(help);
- const assumptions=document.createElement('textarea');assumptions.rows=8;assumptions.style.width='100%';assumptions.placeholder='{"pillar2":{"targetRatioPct":13,"charges":[],"evidence":"Approved assessment"}}';assessment.append(assumptions);panel.append(assessment);
+ const assumptions=document.createElement('textarea');assumptions.rows=8;assumptions.style.width='100%';assumptions.placeholder='{"pillar2":{"targetRatioPct":13,"charges":[],"evidence":"Approved assessment"}}';assessment.append(assumptions);
+ const example=document.createElement('button');example.textContent='Load illustrative capital plan';example.type='button';example.onclick=()=>{
+  assumptions.value=JSON.stringify({pillar2:{targetRatioPct:13,charges:[{risk:'Concentration',amount:5,basis:'RESIDUAL_AFTER_PILLAR1_AND_STRESS',evidence:'Synthetic residual charge'}],evidence:'Synthetic management target'},capitalPlan:{evidence:'Synthetic plan',years:[1,2,3].map(year=>({year,rwaGrowthPct:5,netProfit:8,dividends:2,cet1Issuance:year===2?10:0,at1Issuance:0,tier2Issuance:0,at1Redemption:0,tier2Redemption:0,residualPillar2:5,evidence:'Synthetic annual assumptions'}))},riskAppetite:{cet1Pct:10,tier1Pct:11,totalPct:13,evidence:'Synthetic appetite'},compareManagementActions:true},null,2);
+  assumptions.dispatchEvent(new Event('input'));
+ };assessment.append(example);panel.append(assessment);
  const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
  const run=document.createElement('button');run.textContent='Run multifactor stress';
  const exportButton=document.createElement('button');exportButton.textContent='Download scenario workings';exportButton.disabled=true;
@@ -325,6 +329,11 @@ function renderStressDemo(){
    for(const [key,label] of [['pillar2','Pillar 2 assessment'],['capitalPlan','Capital projections'],['appetite','Risk appetite'],['managementComparison','Management action comparison'],['irrbbStress','IRRBB'],['liquidityStress','Liquidity'],['transmission','Financial transmission']]){
     if(!r[key])continue;
     const detail=document.createElement('details');detail.style.gridColumn='1/-1';const title=document.createElement('summary');title.textContent=label;const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(r[key],null,2);detail.append(title,pre);dashboard.append(detail);
+   }
+   if(r.capitalPlan){
+    const t=document.createElement('table');t.style.cssText='grid-column:1/-1;width:100%;border-collapse:collapse';
+    const rows=[['Year','RWA','CET1 %','Tier 1 %','CRAR %','Internal capital headroom'],...r.capitalPlan.years.map(y=>[y.year,fmt(y.closing.rwa),fmt(y.cet1Ratio),fmt(y.tier1Ratio),fmt(y.crar),fmt(y.headroom)])];
+    rows.forEach((cells,i)=>{const tr=document.createElement('tr');cells.forEach(v=>{const td=document.createElement(i?'td':'th');td.textContent=v;td.style.padding='8px';tr.append(td);});t.append(tr);});dashboard.append(t);
    }
    reportButton.disabled=false;reportButton.onclick=()=>{
     const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
