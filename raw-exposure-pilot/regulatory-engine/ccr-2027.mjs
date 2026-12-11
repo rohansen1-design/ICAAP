@@ -2,7 +2,7 @@ import {reportingRegime} from './rule-applicability.mjs';
 
 export const ccrFields={
  ccrTrades:'id setId product asOf start maturity notional mtm valuationEvidence termsEvidence supervisoryDelta hedgingCurrency currencyPair receiveCurrency payCurrency fixedSide receiveIndex payIndex optionType optionSide underlyingPrice strike optionExpiry optionEvidence',
- ccrSets:'id borrowerId riskFacilityId riskEvidence nettingStatus nettingEvidence marginMode marginDate marginEvidence variationMargin netIndependentCollateral threshold minimumTransfer estimatedMpor standardFloorEvidence mporTreatment illiquidCollateral hardToReplaceTrades priorQuarterTradeCount repeatedMarginDisputes mporReviewEvidence zeroIncurredCvaEvidence',
+ ccrSets:'id borrowerId riskFacilityId riskEvidence counterpartyWeightEvidence nettingStatus nettingEvidence marginMode marginDate marginEvidence variationMargin netIndependentCollateral threshold minimumTransfer estimatedMpor standardFloorEvidence mporTreatment illiquidCollateral hardToReplaceTrades priorQuarterTradeCount repeatedMarginDisputes mporReviewEvidence zeroIncurredCvaEvidence',
  ccrControls:'asOf scope tradeCount netMtm methodEvidence reconciliationEvidence'
 };
 const rule={source:'https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=13730&Mode=0',
@@ -61,8 +61,8 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
    ask('incurredCva','Supply evidence confirming zero incurred CVA for this supported case.',s.id);
   const proxy=credit.workings.find(t=>t.id===s.riskFacilityId&&t.borrowerId===s.borrowerId);
   if(!proxy||!['CORPORATE','NBFC'].includes(proxy.evidence.classification)||
-     proxy.evidence.ratingStatus!=='UNRATED'||proxy.evidence.status!=='PERFORMING'||!Number.isFinite(proxy.riskWeight)||proxy.riskWeight<0||!text(s.riskEvidence)||credit.creditRwa===null) {
-   ask('counterparty','Link the same eligible unrated borrower to a resolved credit record and document the applicable derivative risk weight.',s.id);
+     (!['UNRATED','SINGLE_LONG_TERM'].includes(proxy.evidence.ratingStatus)||(proxy.evidence.ratingStatus==='SINGLE_LONG_TERM'&&(!text(s.counterpartyWeightEvidence)||proxy.evidence.ratingScope!=='ISSUER')))||proxy.evidence.status!=='PERFORMING'||!Number.isFinite(proxy.riskWeight)||proxy.riskWeight<0||!text(s.riskEvidence)||credit.creditRwa===null) {
+   ask('counterparty','Link the same eligible performing borrower to a resolved credit record; rated proxies require issuer-level rating and independent derivative risk-weight evidence.',s.id);
   }
   const margined=s.marginMode==='DAILY_BILATERAL_CASH_INR';
   if(!['DAILY_BILATERAL_CASH_INR','UNMARGINED_NO_COLLATERAL'].includes(s.marginMode)||!text(s.marginEvidence)||s.marginDate!==asOf||
