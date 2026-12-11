@@ -1,7 +1,7 @@
 import {reportingRegime} from './rule-applicability.mjs';
 
 export const irMarketFields={
- irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book',
+ irMarketPositions:'id instrument issuerType currency side asOf scope maturity faceValue couponPct paymentsPerYear yieldPct dirtyValue termsEvidence valuationEvidence book specificCategory rating1 rating2 agency1 agency2 ratingEvidence',
  irDerivativeTerms:'tradeId asOf scope book bookEvidence receiveCurrency payCurrency receiveNominal payNominal receiveFairValue payFairValue receiveYieldPct payYieldPct fixedSide fixedCouponPct paymentsPerYear nextReset receiveNextReset payNextReset valuationEvidence termsEvidence',
  irMarketControls:'asOf scope rowCount grossDirtyValue scopeEvidence reconciliationEvidence'
 };
@@ -61,7 +61,7 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
  for(const row of irMarketPositions){
   const frequency=Number(row.paymentsPerYear);
   if(!validDate(asOf)||!present(row.id)||ids.has(row.id)||!present(row.instrument)||
-     !['CENTRAL_GOVT','STATE_GOVT'].includes(row.issuerType)||row.currency!=='INR'||row.book!=='HFT'||
+     !['CENTRAL_GOVT','STATE_GOVT','CORPORATE'].includes(row.issuerType)||row.currency!=='INR'||row.book!=='HFT'||
      row.asOf!==asOf||row.scope!==scope||!['LONG','SHORT'].includes(row.side)||
      !validDate(row.maturity)||row.maturity<=asOf||(Date.parse(row.maturity)-Date.parse(asOf))/86400000>36500||
      !money(row.faceValue)||Number(row.faceValue)===0||!money(row.couponPct)||
@@ -75,6 +75,17 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
    ask('irValuation','Supply the dated yield and dirty INR crore market value with its valuation reference.',row.id);
    continue;
   }
+  let specificRate=0;
+  if(row.issuerType==='CORPORATE'){
+   if(row.side!=='LONG'||!present(row.ratingEvidence)){ask('specificRisk','Supply eligible long corporate debt and rating evidence.',row.id);continue;}
+   const ig=x=>/^(AAA|AA|A|BBB)[+-]?$/.test(x??'');
+   if(row.specificCategory==='QUALIFYING'&&ig(row.rating1)&&ig(row.rating2)&&present(row.agency1)&&present(row.agency2)&&row.agency1.trim().toUpperCase()!==row.agency2.trim().toUpperCase()){
+    const boundary=months=>{const d=new Date(asOf),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));return d.toISOString().slice(0,10);};
+    specificRate=row.maturity<=boundary(6)?.0025:row.maturity<=boundary(24)?.01:.016;
+   }else if(row.specificCategory==='OTHER'&&/^(BB[+-]?|UNRATED)$/.test(row.rating1??''))specificRate=.08;
+   else if(row.specificCategory==='OTHER'&&/^(B|CCC|CC|C|D)[+-]?$/.test(row.rating1??''))specificRate=.12;
+   else{ask('specificRisk','Resolve Table 1 category and eligible ECRA rating evidence; unsupported classifications withheld.',row.id);continue;}
+  }
   const working=cashflowDuration(row,asOf);
   const band=ladder.findIndex(([end])=>working.duration<=end);
   const sensitivity=band>=0?Number(row.dirtyValue)*working.duration*ladder[band][2]:NaN;
@@ -87,7 +98,7 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
   if(previous&&previous.signature!==signature)ask('irTerms','Reconcile inconsistent terms or marks for this instrument before netting.',row.id);
   if(!previous)instruments.set(row.instrument,{signature,band,sensitivity:0});
   instruments.get(row.instrument).sensitivity+=sensitivity*(row.side==='LONG'?1:-1);
-  positions.push({id:row.id,instrument:row.instrument,...working,band,shock:ladder[band][2],sensitivity,evidence:row});
+  positions.push({id:row.id,instrument:row.instrument,specificRate,specificCharge:Number(row.dirtyValue)*specificRate,...working,band,shock:ladder[band][2],sensitivity,evidence:row});
  }
  const currencyEntries=new Map([['INR',[...instruments.values()]]]);
  const derivativeLegs=includeDerivatives?buildDerivativeLegs({asOf,scope,ccrTrades,irDerivativeTerms,ask}):[];
@@ -99,7 +110,7 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
  const {bands,zones,cross,outright}=ladders[0];
  const generalCharge=ladders.reduce((sum,result)=>sum+result.generalCharge,0);
  if(!Number.isFinite(generalCharge))ask('irMarketControls','Resolve numeric overflow in the duration ladder.');
- return {rule,questions,positions,bands,zones,cross,outright,specificCharge:questions.length?null:0,
+ return {rule,questions,positions,bands,zones,cross,outright,specificCharge:questions.length?null:positions.reduce((n,p)=>n+p.specificCharge,0),
   generalCharge:questions.length?null:generalCharge,...(includeDerivatives?{derivativeLegs,ladders}: {})};
 }
 
