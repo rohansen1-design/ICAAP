@@ -72,6 +72,14 @@ jobs:
             await page.getByRole('button',{name:'Run multifactor stress'}).click();
             await page.getByText('Stressed CRAR',{exact:true}).waitFor();
             await page.getByText('Capital projections',{exact:true}).waitFor();
+            await page.getByRole('button',{name:'Trading-book investment case',exact:true}).click();
+            await page.getByRole('button',{name:'Reset shocks',exact:true}).click();
+            await page.getByLabel('Equity decline (%)',{exact:true}).fill('20');
+            await page.getByText('Advanced ICAAP assumptions (optional JSON)',{exact:true}).click();
+            await page.getByRole('button',{name:'Load illustrative capital plan',exact:true}).click();
+            await page.getByRole('button',{name:'Run multifactor stress'}).click();
+            await page.getByText('Stressed CRAR',{exact:true}).waitFor();
+            await page.getByText('Capital projections',{exact:true}).waitFor();
             if(errors.length)throw Error(errors.join('; '));
           } finally {await browser.close();}
           JS

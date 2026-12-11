@@ -4,7 +4,7 @@ import {reportPack} from './report-pack.mjs';
 import {calculateLiquidityStress} from './regulatory-engine/liquidity-stress.mjs';
 import {liquidityAnnexCase} from './integrated-demo.mjs';
 import {demoRelease,exposureStress} from './demo-release.mjs';
-import {aprilDemo,aprilHoldingDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,calculateApril,leverageDisclosureCsv,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
+import {aprilDemo,aprilHoldingDemo,aprilTradingHoldingDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,calculateApril,leverageDisclosureCsv,csvTemplate,inputs,readUpload,single} from './april-2027.mjs';
 
 const labels={retailUniverse:'Retail portfolio exposure inventory',retailControls:'Retail portfolio controls',financialCollateral:'Financial collateral and haircut evidence',ratingRegister:'External ratings and ECRA evidence',guarantees:'Facility guarantees and legal evidence',disclosureControls:'Leverage disclosure controls',leverageControls:'Leverage accounting and scope controls',leverageMargins:'Leverage margin treatment',capitalInstruments:'Capital instruments and reserves',capitalAdjustments:'Capital deductions',capitalControls:'Independent capital controls',irDerivativeTerms:'Trading-book derivative legs and evidence',irMarketPositions:'Government bond positions',irMarketControls:'Interest-rate trading book controls',equityPositions:'Trading-book equities',equityControls:'Equity reconciliation controls',cvaControls:'CVA method and perimeter',cvaCounterparties:'CVA issuer and sector evidence',cvaMaturity:'CVA maturity evidence',ccrTrades:'Open OTC trades',ccrSets:'Netting, valuation and margin evidence',ccrControls:'CCR controls',finance:'Finance history',opControls:'Operational risk scope controls',facilities:'CBS facilities',collateral:'Cash collateral',creditControls:'Credit reconciliation controls',
  positions:'Treasury positions',benchmarks:'Spot benchmarks',fxControls:'FX reconciliation controls',options:'Purchased FX options'};
@@ -134,6 +134,7 @@ get('quarter-demo').onclick=()=>load(aprilQuarterEndDemo(),'Loaded quarter-end d
 get('guarantee-demo').onclick=()=>load(guaranteedNbfcDemo(),'Loaded partially guaranteed NBFC case');
 get('crm-demo').onclick=()=>load(financialCrmDemo(),'Loaded financial collateral case');
 get('mixed-crm-demo').onclick=()=>load(mixedCrmDemo(),'Loaded split-protection case');
+get('trading-holding-demo').onclick=()=>load(aprilTradingHoldingDemo(),'Loaded trading-book investment case');
 get('holding-demo').onclick=()=>load(aprilHoldingDemo(),'Loaded banking-book investment case');
 get('demo').onclick=()=>load(aprilDemo(),'Loaded synthetic case');
 get('clear').onclick=()=>load({asOf:'2027-04-01',scope:'SOLO',...Object.fromEntries(

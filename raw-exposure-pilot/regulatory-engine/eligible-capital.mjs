@@ -7,7 +7,7 @@ export const capitalFields={
  capitalHoldings:['id','issuerId','instrumentId','tier','carryingValue','ownershipPct','reciprocal','book','eligibility','significantEligibility','evidence'],
  capitalInstruments:['id','kind','gross','issueDate','maturityDate','paidUp','rupee','perpetual','subordinated','unsecured','noFunding','lossAbsorption','noRedemptionIncentive','discretionaryPayments','eligibleTerms','evidence'],
  capitalAdjustments:['id','kind','gross','dtl','dtlExtinguished','notAlreadyReflected','evidence'],
- capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence','holdingsGross','holdingsEvidence','holdingsAdjustedCet1','holdingsCapitalBasis','holdingsBasisEvidence','significantAdjustedCet1','holdingLeverageAssetDeduction','holdingLeverageEvidence','holdingActivation','holdingActivationEvidence','timingDtaGross']
+ capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence','holdingsGross','holdingsEvidence','holdingsAdjustedCet1','holdingsCapitalBasis','holdingsBasisEvidence','significantAdjustedCet1','holdingLeverageAssetDeduction','holdingLeverageEvidence','holdingActivation','holdingActivationEvidence','timingDtaGross','dtaDtlPools']
 };
 const treatment={
  COMMON_EQUITY:['commonEquity','¶12'],
@@ -36,6 +36,31 @@ export function tier2Recognition(asOf,maturity){
  if(!date(asOf)||!date(maturity))return null;
  for(let year=5;year>0;year--)if(maturity>=anniversary(asOf,year))return year/5;
  return 0;
+}
+
+function validateDtaOffsets(adjustments,control){
+ const taxRows=adjustments.filter(r=>['LOSS_DTA','TIMING_DTA'].includes(r.kind));
+ const claims=taxRows.filter(r=>Number(r.dtl)>0);
+ if(!claims.length&&!has(control))return;
+ const pools=JSON.parse(control);
+ if(!Array.isArray(pools)||!pools.length||new Set(pools.map(p=>p?.id)).size!==pools.length||new Set(pools.map(p=>p?.taxAuthority)).size!==pools.length)
+  throw Error('Supply unique, independently reconciled DTL pools.');
+ const covered=new Set();
+ for(const p of pools){
+  if(!has(p.id)||!has(p.taxAuthority)||p.sameTaxAuthority!=='YES'||p.offsetPermitted!=='YES'||p.excludedFromOtherDeductions!=='YES'||!has(p.evidence)||
+     !money(p.amount)||!Array.isArray(p.dtaIds)||!p.dtaIds.length)
+   throw Error('Evidence same tax authority, permitted offset and no reuse of DTL for other deductions.');
+  const rows=p.dtaIds.map(id=>{
+   const matches=taxRows.filter(r=>r.id===id);
+   if(matches.length!==1||covered.has(id)||!money(matches[0].gross)||!money(matches[0].dtl))throw Error('Invalid or duplicate DTA pool member.');
+   covered.add(id);
+   return matches[0];
+  });
+  const gross=rows.reduce((sum,r)=>sum+Number(r.gross),0);
+  if(!(gross>0)||Number(p.amount)>gross||rows.some(r=>!near(Number(r.dtl),Number(p.amount)*Number(r.gross)/gross)))
+   throw Error('Reconcile the DTL pool and allocate offsets pro rata to gross DTA.');
+ }
+ if(taxRows.some(r=>Number(r.gross)>0&&!covered.has(r.id)))throw Error('Reconcile every positive DTA with exactly one tax authority pool, including zero-offset pools.');
 }
 
 export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=false}){
@@ -69,6 +94,11 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
   if(!near(holdingWorking.reduce((a,h)=>a+h.carryingValue,0),n(c.holdingsGross)))control('holdingsGross','Reconcile all holding carrying values to independent GL total.');
 
  }
+ const allowTaxOffsets=numeratorOnly&&c.holdingActivation==='COVERED_BANKING_HOLDINGS';
+ if(allowTaxOffsets){
+  try{validateDtaOffsets(adjustments,c.dtaDtlPools);}
+  catch(error){control('dtaDtlPools',error instanceof SyntaxError?'Enter valid DTL pool JSON.':error.message);}
+ }
  const sums=Object.fromEntries([...Object.values(treatment).map(([k])=>k),'eligibleDtl'].map(k=>[k,0]));
  const assets=['GOODWILL','INTANGIBLE','LOSS_DTA'];
  const adjustmentTypes=[...assets,'TIMING_DTA'];
@@ -100,10 +130,10 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
     }
    }else if(section==='capitalAdjustments'){
     dtl=n(row.dtl);
-    if(row.kind==='TIMING_DTA'&&(!numeratorOnly||c.holdingActivation!=='COVERED_BANKING_HOLDINGS'||dtl!==0))
-     prompt('dtl','Timing-difference DTA requires the covered April treatment and zero associated DTL offset.');
-    if(!money(row.dtl)||dtl>gross||(dtl>0&&(row.kind==='LOSS_DTA'||row.dtlExtinguished!=='YES')))
-     prompt('dtl','Enter zero or reconcile an eligible associated DTL that extinguishes on impairment or derecognition. This pilot takes no DTL offset against loss DTAs.');
+    if(row.kind==='TIMING_DTA'&&(!numeratorOnly||c.holdingActivation!=='COVERED_BANKING_HOLDINGS'))
+     prompt('dtl','Timing-difference DTA requires the covered April treatment.');
+    if(!money(row.dtl)||dtl>gross||(dtl>0&&(['TIMING_DTA','LOSS_DTA'].includes(row.kind)?!allowTaxOffsets:row.dtlExtinguished!=='YES')))
+     prompt('dtl','Enter zero or reconcile an eligible associated DTL that extinguishes on impairment or derecognition. DTA offsets require qualifying tax pool evidence.');
     if(row.notAlreadyReflected!=='YES')prompt('notAlreadyReflected','Confirm this deduction has not already been reflected in reported CET1 sources.');
     recognised=gross-dtl;
    }else if(row.eligibleTerms!=='YES')
@@ -168,9 +198,9 @@ export function assessCoveredBankingHoldings(input,holdings,capital,timingDta=[]
  const significantEquity=h=>h.eligibility==='DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION'&&
   h.significantEligibility===(timingDta.length?'INDEPENDENTLY_CONFIRMED_JOINT_TIMING_DTA':'INDEPENDENTLY_CONFIRMED_NO_TIMING_DTA')&&h.reciprocal==='NO'&&h.tier==='CET1';
  const significantHolding=h=>significantDebt(h)||significantEquity(h);
- if(!has(c.holdingActivationEvidence)||capitalResidualAllocations.length||holdings.some(h=>h.book!=='BANKING'||
+ if(!has(c.holdingActivationEvidence)||capitalResidualAllocations.length||holdings.some(h=>(h.book!=='BANKING'&&(h.book!=='HFT'||significantHolding(h)))||
     (!significantHolding(h)&&(h.ownershipPct>10||h.eligibility!=='DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION'))))
-  throw Error('Confirm a supported direct banking-book holding classification and review mandatory CET1 deduction exceptions.');
+  throw Error('Confirm a supported direct holding and book classification and review mandatory CET1 deduction exceptions.');
  if(new Set(holdings.map(h=>h.instrumentId)).size!==holdings.length)throw Error('Duplicate holding instrument.');
  const significant=holdings.filter(significantHolding);
  const commonShares=significant.filter(significantEquity);
@@ -181,7 +211,7 @@ export function assessCoveredBankingHoldings(input,holdings,capital,timingDta=[]
  const adjustedCet1=Math.max(0,applyCorrespondingDeductions(capital,reciprocalDeductions).remaining.CET1);
  const totalCapitalBeforeHoldings=capital.CET1+capital.AT1+capital.TIER2;
  const thresholds=calculateHoldingThresholds(eligible,{adjustedCet1,totalCapitalBeforeHoldings});
- const timingDtaAmount=timingDta.reduce((sum,w)=>sum+w.gross,0);
+ const timingDtaAmount=timingDta.reduce((sum,w)=>sum+w.recognised,0);
  let timingDtaDeduction=0,timingDtaRwa=0;
  if(significant.length||timingDta.length){
   const gross=holdings.reduce((sum,h)=>sum+h.carryingValue,0);
@@ -218,7 +248,8 @@ export function assessCoveredBankingHoldings(input,holdings,capital,timingDta=[]
  }
  const reconciliation=reconcileHoldingDeductions(holdings,thresholds.decisions);
  const waterfall=applyCorrespondingDeductions(capital,{...reconciliation.deductions,CET1:reconciliation.deductions.CET1+timingDtaDeduction});
- const residualHoldings=[...ordinary,...commonShares];
+ const bankHoldings=holdings.filter(h=>h.book==='BANKING');
+ const residualHoldings=[...ordinary,...commonShares].filter(h=>h.book==='BANKING');
  const riskWeights=residualHoldings.filter(h=>h.carryingValue>0).map(h=>{
   const matches=weights.filter(w=>w.holdingId===h.id);
   const weight=matches[0],expected=h.tier==='CET1'?250:150;
@@ -230,7 +261,7 @@ export function assessCoveredBankingHoldings(input,holdings,capital,timingDta=[]
  // RBI's C-3 illustration apportions the residual by tier before book allocation.
  // This banking-book path verifies a single risk weight within each supported tier.
 
- const residual=calculateBankingHoldingResiduals(reconciliation.working,holdings,riskWeights.filter(w=>reconciliation.working.some(r=>r.holdingId===w.holdingId&&r.residual>0)));
+ const residual=calculateBankingHoldingResiduals(reconciliation.working.filter(w=>bankHoldings.some(h=>h.id===w.holdingId)),bankHoldings,riskWeights.filter(w=>reconciliation.working.some(r=>r.holdingId===w.holdingId&&r.residual>0)));
  if(timingDta.length){
   residual.timingDtaCreditRwa=timingDtaRwa;
   residual.creditRwa+=timingDtaRwa;

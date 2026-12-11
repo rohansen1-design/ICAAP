@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {demoRelease,exposureStress} from './demo-release.mjs';
-import {aprilDemo,aprilHoldingDemo,calculateApril,financialCrmDemo} from './april-2027.mjs';
+import {aprilDemo,aprilHoldingDemo,aprilTradingHoldingDemo,calculateApril,financialCrmDemo} from './april-2027.mjs';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 test('covered baseline reconciles risk rows and capital',()=>{
  const r=demoRelease();assert.equal(r.ready,true);
@@ -258,5 +258,73 @@ test('joint recognition reconciles timing DTA and significant shares and transmi
  near(r.stressed.rwa,raw+2.5*(88*15/85));
  near(r.capitalPlan.years[0].closing.rwa,raw+2.5*(96*15/85));
  data.capitalHoldingExclusions.pop();
+ assert.equal(demoRelease(data,[]).ready,false);
+});
+
+test('DTL pool offsets loss and timing DTAs pro rata before joint recognition',()=>{
+ const data=aprilHoldingDemo();
+ Object.assign(data.capitalHoldings[0],{ownershipPct:12,eligibility:'DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION',
+  significantEligibility:'INDEPENDENTLY_CONFIRMED_JOINT_TIMING_DTA'});
+ data.capitalAdjustments.push(
+  {id:'LOSS',kind:'LOSS_DTA',gross:5,dtl:1,notAlreadyReflected:'YES',evidence:'Synthetic tax GL'},
+  {id:'TIMING',kind:'TIMING_DTA',gross:10,dtl:2,notAlreadyReflected:'YES',evidence:'Synthetic tax GL'});
+ Object.assign(data.capitalControls,{lossDta:5,timingDtaGross:10,eligibleDtl:4});
+ const pool={id:'DTL',taxAuthority:'India',sameTaxAuthority:'YES',offsetPermitted:'YES',excludedFromOtherDeductions:'YES',
+  evidence:'Synthetic tax authority and independent GL reconciliation',amount:3,dtaIds:['LOSS','TIMING']};
+ data.capitalControls.dtaDtlPools=JSON.stringify([pool]);
+ data.capitalHoldingExclusions.push({holdingId:'TIMING',instrumentId:'TIMING',sourceId:'TAX-GL',book:'BANKING',
+  excludedAmount:10,rwaInventoryExcluded:'YES',evidence:'Synthetic tax GL'});
+ const baseline=demoRelease(data,[]);
+ assert.equal(baseline.ready,true);
+ const h=baseline.workings.capital.holdingAssessment;
+ assert.equal(h.preHoldingCapital.CET1,117);
+ assert.equal(h.thresholds.timingDifferenceDta.amount,8);
+ near(h.residual.creditRwa,2.5*96*15/85);
+ data.capitalControls.dtaDtlPools=JSON.stringify([{...pool,excludedFromOtherDeductions:'NO'}]);
+ assert.equal(demoRelease(data,[]).ready,false);
+ data.capitalControls.dtaDtlPools=JSON.stringify([pool]);
+ data.capitalAdjustments.at(-1).dtl=1;
+ assert.equal(demoRelease(data,[]).ready,false);
+});
+
+test('trading equity residual reruns the market book and revalues the gross investment once in stress',()=>{
+ const data=aprilTradingHoldingDemo();
+ const base=demoRelease(data,[]);
+ assert.equal(base.ready,true);
+ assert.equal(base.workings.bridge.coveredHoldingCreditRwa,0);
+ const scale=.18*3.5*12.5;
+ near(base.workings.bridge.coveredHoldingMarketRwa,12.1*scale);
+ const assumptions={year:1,rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+  at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'};
+ const r=exposureStress(data,{id:'HFT',equityDeclinePct:20,capitalPlan:{evidence:'Synthetic',years:[assumptions]}});
+ assert.equal(r.ready,true);
+ near(r.loss,4.6);
+ near(r.tradingHoldingChanges[0].stressedValue,10.4);
+ near(r.stressed.holding.marketRerun.incrementalMarketRwa,10.4*scale);
+ near(r.stressed.rwa,r.rows.reduce((sum,row)=>sum+row.stressed,0));
+ near(r.capitalPlan.years[0].closing.holding.marketRerun.incrementalMarketRwa,10.4*scale);
+ near(r.capitalPlan.baselineYears[0].closing.holding.marketRerun.incrementalMarketRwa,12.9*scale);
+});
+
+test('trading capital debt residual uses the 12% specific charge and reprices under the bond shock',()=>{
+ const data=aprilTradingHoldingDemo();
+ const h=data.capitalHoldings[0];
+ h.tier='TIER2';
+ data.capitalControls.holdingLeverageAssetDeduction=0;
+ data.leverageControls.assetDeduction=4;
+ data.capitalHoldingMarketPositions={debtPositions:[{...data.irMarketPositions[0],id:'HFT-DEBT',holdingId:h.id,
+  instrument:h.instrumentId,issuerType:'CORPORATE',dirtyValue:h.carryingValue,faceValue:h.carryingValue,
+  capitalInstrumentType:'NON_EQUITY_FINANCIAL_CAPITAL',capitalTreatmentEvidence:'Synthetic financial entity capital instrument',
+  residualEligibility:'INDEPENDENT_REVIEW_APPROVED',residualEvidence:'Synthetic'}]};
+ const opening=demoRelease(data,[]);
+ assert.equal(opening.ready,true);
+ const [specific]=opening.workings.capital.holdingAssessment.marketRerun.debt.holdingSpecificRisk;
+ near(specific.rate,.12);
+ near(specific.charge,12.1*.12);
+ const stress=exposureStress(data,{id:'HFT_DEBT',bondYieldShockBps:100});
+ assert.equal(stress.ready,true);
+ assert.ok(stress.tradingHoldingChanges[0].pnl<0);
+ near(stress.stressed.rwa,stress.rows.reduce((sum,row)=>sum+row.stressed,0));
+ data.capitalHoldingMarketPositions.debtPositions[0].capitalInstrumentType='SENIOR_DEBT';
  assert.equal(demoRelease(data,[]).ready,false);
 });

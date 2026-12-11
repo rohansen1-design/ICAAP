@@ -285,6 +285,16 @@ export function aprilHoldingDemo() {
  return data;
 }
 
+export function aprilTradingHoldingDemo(){
+ const data=aprilHoldingDemo(),holding=data.capitalHoldings[0];
+ holding.book='HFT';
+ data.capitalHoldingExclusions[0].book='HFT';
+ data.capitalHoldingRiskWeights=[];
+ data.capitalHoldingMarketPositions={equityPositions:[{...data.equityPositions[0],id:'HFT-EQUITY-01',holdingId:holding.id,
+  instrument:holding.instrumentId,value:holding.carryingValue,residualEligibility:'INDEPENDENT_REVIEW_APPROVED',residualEvidence:'Synthetic holding market terms'}]};
+ return data;
+}
+
 export function guaranteedNbfcDemo() {
  const data=aprilDemo();
  const facility=data.facilities.find(row=>row.id==='NBFC-1');
@@ -426,9 +436,13 @@ export function calculateApril(data) {
    if(!Number.isFinite(result.bridge.coveredSubtotal)||result.bridge.coveredSubtotal<=0)throw Error('Resolve base RWA before applying holding adjustments.');
    const holding=assessCoveredBankingHoldings(data,holdings,result.capital.preHoldingCapital,result.capital.timingDta);
    const {waterfall:w,residual}=holding;
+   const marketRerun=coveredHoldingMarket(data,holding,holdings);
+   if(marketRerun)holding.marketRerun=marketRerun;
    result.capital={...result.capital,ready:true,cet1:w.remaining.CET1,at1:w.remaining.AT1,tier1:w.tier1,tier2:w.remaining.TIER2,total:w.total,holdingAssessment:holding};
-   result.bridge.coveredSubtotal+=residual.creditRwa;
-   result.bridge.rows=result.bridge.rows.map(row=>row.id==='credit'?{...row,rwa:row.rwa+residual.creditRwa}:row);
+   result.bridge.coveredSubtotal+=residual.creditRwa+(marketRerun?.incrementalMarketRwa??0);
+   const increments={credit:residual.creditRwa,ir:marketRerun?.debt.incrementalMarketRwa??0,equity:marketRerun?.equity.incrementalMarketRwa??0};
+   result.bridge.rows=result.bridge.rows.map(row=>increments[row.id]?{...row,rwa:row.rwa+increments[row.id]}:row);
+   if(marketRerun)result.bridge.coveredHoldingMarketRwa=marketRerun.incrementalMarketRwa;
    result.bridge.coveredHoldingCreditRwa=residual.creditRwa;
    result.bridge.holdingInventoryCheck=checked;
    const holdingTier1Deduction=holding.preHoldingCapital.CET1+holding.preHoldingCapital.AT1-w.tier1;
@@ -503,7 +517,7 @@ export function readUpload(group,source) {
  if (row.length||pending) rows.push([...row,cell]);
  const [columns,...records]=rows.filter(cells=>cells.some(value=>value.trim()!==''));
  const keys=inputs[group].split(' ');
- const expectedKeys=group==='capitalControls'&&columns?.length===keys.length-1&&!columns.includes('timingDtaGross')?keys.filter(key=>key!=='timingDtaGross'):keys;
+ const expectedKeys=group==='capitalControls'?keys.filter(key=>!['timingDtaGross','dtaDtlPools'].includes(key)||columns?.includes(key)):keys;
  if (!columns||columns.length!==expectedKeys.length||new Set(columns).size!==columns.length||
      columns.some(key=>!expectedKeys.includes(key))) throw Error('Use the column headers in the downloaded template.');
  if (records.some(cells=>cells.length!==columns.length)) throw Error('A record has the wrong number of columns.');
@@ -533,7 +547,7 @@ export function readUpload(group,source) {
  }
 
  // Restricted debt residual rerun: preserve the existing currency ladders and specific-risk controls.
- export function previewHoldingDebtRerun(data,working,holdings,positions){
+ export function previewHoldingDebtRerun(data,working,holdings,positions,holdingDebtIds=new Set()){
  const expected=working.filter(w=>w.residual>0&&holdings.find(h=>h.id===w.holdingId)?.book==='HFT');
  if(!Array.isArray(positions)||positions.length!==expected.length)throw Error('Incomplete debt residual inventory');
  const ids=new Set((data.irMarketPositions??[]).map(p=>p.id));
@@ -544,18 +558,50 @@ export function readUpload(group,source) {
  }
  const base=calculateIrMarket(data,true);
  const all=[...(data.irMarketPositions??[]),...positions];
- const rerun=calculateIrMarket({...data,irMarketPositions:all,irMarketControls:{...data.irMarketControls,rowCount:all.length,grossDirtyValue:all.reduce((s,p)=>s+Math.abs(Number(p.dirtyValue)),0)}},true);
+ const rerun=calculateIrMarket({...data,irMarketPositions:all,irMarketControls:{...data.irMarketControls,rowCount:all.length,grossDirtyValue:all.reduce((s,p)=>s+Math.abs(Number(p.dirtyValue)),0)}},true,holdingDebtIds);
  const charge=x=>[x.generalCharge,x.specificCharge].every(Number.isFinite)?x.generalCharge+x.specificCharge:null;
  const a=charge(base),b=charge(rerun);
  if(a===null||b===null||base.questions.length||rerun.questions.length)throw Error('Debt residual market risk rerun unresolved');
- return {baseMarketRwa:a*1.3*12.5,recomputedMarketRwa:b*1.3*12.5,incrementalMarketRwa:(b-a)*1.3*12.5,previewOnly:true};
+ return {baseMarketRwa:a*1.3*12.5,recomputedMarketRwa:b*1.3*12.5,incrementalMarketRwa:(b-a)*1.3*12.5,...(holdingDebtIds.size?{holdingSpecificRisk:rerun.positions.filter(p=>holdingDebtIds.has(p.id)).map(p=>({id:p.id,rate:p.specificRate,charge:p.specificCharge}))}:{}),previewOnly:true};
  }
 
-export function previewCombinedHoldingMarketRerun(data,working,holdings,{equityPositions=[],debtPositions=[]}={}){
+export function previewCombinedHoldingMarketRerun(data,working,holdings,{equityPositions=[],debtPositions=[]}={},holdingDebtIds=new Set()){
  const expected=working.filter(w=>w.residual>0&&holdings.find(h=>h.id===w.holdingId)?.book==='HFT');
  const positions=[...equityPositions,...debtPositions];
  if(positions.length!==expected.length||new Set(positions.map(p=>p.holdingId)).size!==positions.length||new Set(positions.map(p=>p.id)).size!==positions.length||positions.some(p=>!expected.some(w=>w.holdingId===p.holdingId)))throw Error('Trading holding allocation must be complete and disjoint');
  const equity=previewHoldingEquityRerun(data,expected.filter(w=>equityPositions.some(p=>p.holdingId===w.holdingId)),holdings,equityPositions);
- const debt=previewHoldingDebtRerun(data,expected.filter(w=>debtPositions.some(p=>p.holdingId===w.holdingId)),holdings,debtPositions);
+ const debt=previewHoldingDebtRerun(data,expected.filter(w=>debtPositions.some(p=>p.holdingId===w.holdingId)),holdings,debtPositions,holdingDebtIds);
  return {equity,debt,baseMarketRwa:equity.baseMarketRwa+debt.baseMarketRwa,recomputedMarketRwa:equity.recomputedMarketRwa+debt.recomputedMarketRwa,incrementalMarketRwa:equity.incrementalMarketRwa+debt.incrementalMarketRwa,previewOnly:true};
+}
+
+// Gross valued positions are reconciled in the opening run. Apply computed residual sizes
+// to those same terms before rerunning the portfolio capital charges in each scenario.
+export function coveredHoldingMarket(data,holding,holdings,{checkGross=true}={}){
+ const trading=holdings.filter(h=>h.book==='HFT');
+ const source=data.capitalHoldingMarketPositions??{};
+ const equity=source.equityPositions??[],debt=source.debtPositions??[];
+ if(!trading.length&&!equity.length&&!debt.length)return null;
+ const rows=[...equity,...debt];
+ if(rows.length!==trading.length||new Set(rows.map(p=>p.id)).size!==rows.length||
+    new Set(rows.map(p=>p.holdingId)).size!==rows.length||
+    rows.some(p=>[...(data.equityPositions??[]),...(data.irMarketPositions??[])].some(b=>b.id===p.id)))
+  throw Error('Reconcile unique trading holdings and gross market positions.');
+ const positions={equityPositions:[],debtPositions:[]};
+ for(const h of trading){
+  const p=rows.find(row=>row.holdingId===h.id);
+  const isEquity=h.tier==='CET1';
+  const key=isEquity?'value':'dirtyValue';
+  if(!p||!p.id||p.instrument!==h.instrumentId||p.book!=='HFT'||p.side!=='LONG'||
+     !(isEquity?equity:debt).includes(p)||(!isEquity&&(p.capitalInstrumentType!=='NON_EQUITY_FINANCIAL_CAPITAL'||
+      p.issuerType!=='CORPORATE'||!String(p.capitalTreatmentEvidence??'').trim()||!(Number(p.faceValue)>0)||!(Number(p.dirtyValue)>0)))||p.residualEligibility!=='INDEPENDENT_REVIEW_APPROVED'||
+     !String(p.residualEvidence??'').trim()||!Number.isFinite(Number(p[key]))||Number(p[key])<0||
+     (checkGross&&Math.abs(Number(p[key])-h.carryingValue)>1e-8))
+   throw Error('Reconcile the gross trading position and instrument terms for '+h.id);
+  const working=holding.reconciliation.working.find(w=>w.holdingId===h.id);
+  if(working.residual>0){
+   const face=isEquity?{}:{faceValue:Number(p.faceValue)*working.residual/Number(p.dirtyValue),capitalDeductionTreatment:'NOT_DEDUCTED'};
+   positions[isEquity?'equityPositions':'debtPositions'].push({...p,...face,[key]:working.residual});
+  }
+ }
+ return previewCombinedHoldingMarketRerun(data,holding.reconciliation.working,holdings,positions,new Set(positions.debtPositions.map(p=>p.id)));
 }
