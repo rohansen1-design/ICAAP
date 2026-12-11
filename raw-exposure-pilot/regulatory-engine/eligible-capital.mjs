@@ -7,7 +7,7 @@ export const capitalFields={
  capitalHoldings:['id','issuerId','instrumentId','tier','carryingValue','ownershipPct','reciprocal','book','eligibility','significantEligibility','evidence'],
  capitalInstruments:['id','kind','gross','issueDate','maturityDate','paidUp','rupee','perpetual','subordinated','unsecured','noFunding','lossAbsorption','noRedemptionIncentive','discretionaryPayments','eligibleTerms','evidence'],
  capitalAdjustments:['id','kind','gross','dtl','dtlExtinguished','notAlreadyReflected','evidence'],
- capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence','holdingsGross','holdingsEvidence','holdingsAdjustedCet1','holdingsCapitalBasis','holdingsBasisEvidence','significantAdjustedCet1','holdingLeverageAssetDeduction','holdingLeverageEvidence']
+ capitalControls:['asOf','scope','scopeEvidence','commonEquity','reserves','at1Debt','tier2Debt','generalProvisions','grossGoodwill','grossIntangible','lossDta','eligibleDtl','controlEvidence','bufferScope','creditRwaEvidence','projectionApproval','leverageAssetEvidence','holdingsGross','holdingsEvidence','holdingsAdjustedCet1','holdingsCapitalBasis','holdingsBasisEvidence','significantAdjustedCet1','holdingLeverageAssetDeduction','holdingLeverageEvidence','holdingActivation','holdingActivationEvidence']
 };
 const treatment={
  COMMON_EQUITY:['commonEquity','¶12'],
@@ -131,6 +131,10 @@ export function assessEligibleCapital(input,{totalRwa,creditRwa,numeratorOnly=fa
    holdingAssessment.residualCoverage=reconcileResidualCoverage(reconciliation.working,holdingWorking,capitalResidualAllocations);
    if(c.holdingLeverageAssetDeduction!==undefined||c.holdingLeverageEvidence!==undefined)holdingAssessment.leverage=reconcileHoldingLeverage(waterfall,{accountingAssetDeduction:n(c.holdingLeverageAssetDeduction),evidence:c.holdingLeverageEvidence});
   }catch(e){control('holdingsEvidence',e.message);}
+  if(!questions.length&&holdingAssessment?.leverage&&c.holdingActivation==='INDEPENDENT_REVIEW_APPROVED'&&has(c.holdingActivationEvidence)&&holdingWorking.every(h=>h.reciprocal==='YES')&&holdingAssessment.reconciliation.working.every(h=>h.residual===0)&&near(holdingAssessment.leverage.unallocatedTier1Reduction,0)){
+   const w=holdingAssessment.waterfall;
+   return {active:true,ready:false,questions:[{section:'capitalControls',row:null,field:'holdingActivation',message:'Approved fully deducted reciprocal holdings: downstream leverage and exposure exclusion linkage required before release.',effect:'Regulatory capital assessment'}],working,holdingWorking,holdingAssessment,approvedHoldingCapital:{cet1:w.remaining.CET1,at1:w.remaining.AT1,tier1:w.tier1,tier2:w.remaining.TIER2,total:w.total,leverageAssetDeduction:holdingAssessment.leverage.accountingAssetDeduction}};
+  }
   control('holdingsEvidence','Holding deduction preview only: regulatory basis and residual RWA linkage require release validation.');
   return {active:true,ready:false,questions,working,holdingWorking,holdingAssessment};
  }
