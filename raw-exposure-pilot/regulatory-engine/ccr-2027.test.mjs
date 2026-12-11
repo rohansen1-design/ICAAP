@@ -28,3 +28,17 @@ test('IR cross-bucket correlation and currency segregation',()=>{
  near(r.current.addOn,Math.sqrt(x*x+y*y-1.4*x*y));
  near(run(d,credit,[a,{...b,hedgingCurrency:'USD',receiveCurrency:'USD',payCurrency:'USD'}]).current.addOn,x+y);
 });
+
+test('basis swaps offset only within the same canonical index pair',()=>{
+ const {d,credit}=setup();
+ const a={id:'B1',setId:d.ccrSets[0].id,product:'IR_BASIS_SWAP',asOf:d.asOf,start:d.asOf,maturity:'2032-04-01',mtm:0,notional:100,valuationEvidence:'Synthetic',termsEvidence:'Synthetic',hedgingCurrency:'USD',receiveCurrency:'USD',payCurrency:'USD',receiveIndex:'SOFR 3M',payIndex:'SOFR 6M',supervisoryDelta:1};
+ const b={...a,id:'B2',receiveIndex:'SOFR 6M',payIndex:'SOFR 3M',supervisoryDelta:-1};
+ const single=run(d,credit,[a]);const duration=(1-Math.exp(-.05*single.trades[0].endYears))/.05;
+ near(single.current.addOn,100*duration*.0025);
+ near(run(d,credit,[a,b]).current.addOn,0);
+ near(run(d,credit,[a,{...b,payIndex:'SOFR 1M'}]).current.addOn,2*single.current.addOn);
+ const ordinary={...b,product:'FIXED_FLOAT_IR_SWAP',fixedSide:'RECEIVE'};
+ near(run(d,credit,[a,ordinary]).current.addOn,3*single.current.addOn);
+ d.ccrTrades=[{...a,supervisoryDelta:-1}];d.ccrControls.tradeCount=1;d.ccrControls.netMtm=0;
+ assert.equal(calculateCcr(d,credit).rwa,null);
+});
