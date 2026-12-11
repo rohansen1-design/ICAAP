@@ -599,3 +599,19 @@ test('other property uses the counterparty treatment, the rated MSME cap or the 
  assert.equal(missing.credit.creditRwa,null);
  assert.ok(missing.credit.questions.some(q=>q.field==='propertyRepayment'));
 });
+
+test('approved reciprocal holdings reconcile capital, exclusion and leverage without releasing statutory RWA',()=>{
+ const d=aprilDemo();
+ d.capitalHoldings=[{id:'H1',issuerId:'I1',instrumentId:'INV1',tier:'CET1',carryingValue:5,ownershipPct:5,reciprocal:'YES',book:'BANKING',eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED',evidence:'Synthetic'}];
+ Object.assign(d.capitalControls,{holdingsGross:5,holdingsEvidence:'Synthetic',holdingsAdjustedCet1:121,holdingsCapitalBasis:143,holdingsBasisEvidence:'Synthetic',holdingLeverageAssetDeduction:5,holdingLeverageEvidence:'Synthetic',holdingActivation:'INDEPENDENT_REVIEW_APPROVED',holdingActivationEvidence:'Synthetic'});
+ d.capitalHoldingExclusions=[{holdingId:'H1',sourceId:'EX1',instrumentId:'INV1',book:'BANKING',excludedAmount:5,rwaInventoryExcluded:'YES',evidence:'Synthetic'}];
+ d.leverageControls.assetDeduction=9;
+ const r=calculateApril(d),b=r.bridge.holdingCapitalBridge;
+ assert.equal(b.cet1,116);
+ assert.equal(b.exclusionCheck.coveredInventoryChecked,true);
+ assert.equal(b.leverageCheck.ready,true);
+ assert.equal(b.coveredRatios.previewOnly,true);
+ assert.equal(r.bridge.totalRwa,null);
+ d.capitalHoldingExclusions[0].sourceId=d.facilities[0].id;
+ assert.match(calculateApril(d).bridge.holdingCapitalBridge.exclusionError,/still present/);
+});
