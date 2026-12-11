@@ -615,3 +615,23 @@ test('approved reciprocal holdings reconcile capital, exclusion and leverage wit
  d.capitalHoldingExclusions[0].sourceId=d.facilities[0].id;
  assert.match(calculateApril(d).bridge.holdingCapitalBridge.exclusionError,/still present/);
 });
+
+test('partially deducted banking holding adds only residual RWA to reconciled covered inventory',()=>{
+ const d=aprilDemo();
+ const base=calculateApril(d).bridge.coveredSubtotal;
+ d.capitalHoldings=[{id:'H2',issuerId:'I2',instrumentId:'INV2',tier:'CET1',carryingValue:12,ownershipPct:5,reciprocal:'NO',book:'BANKING',eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED',evidence:'Synthetic'}];
+ Object.assign(d.capitalControls,{holdingsGross:12,holdingsEvidence:'Synthetic',holdingsAdjustedCet1:100,holdingsCapitalBasis:143,holdingsBasisEvidence:'Synthetic'});
+ d.capitalHoldingRiskWeights=[{holdingId:'H2',riskWeightPct:250,approval:'INDEPENDENT_REVIEW_APPROVED',evidence:'Synthetic'}];
+ d.capitalHoldingExclusions=[{holdingId:'H2',sourceId:'EX2',instrumentId:'INV2',book:'BANKING',excludedAmount:12,rwaInventoryExcluded:'YES',evidence:'Synthetic'}];
+ const r=calculateApril(d),b=r.bridge.holdingResidualBridge;
+ assert.equal(b.creditRwa,25);
+ assert.equal(b.indicativeRwa,base+25);
+ assert.equal(b.coveredInventoryChecked,true);
+ assert.ok(Math.abs(b.coveredRatios.cet1-100*119/(base+25))<1e-8);
+ assert.equal(r.bridge.totalRwa,null);
+ d.capitalHoldingExclusions[0].excludedAmount=2;
+ assert.equal(calculateApril(d).bridge.holdingResidualBridge.coveredRatios,null);
+ d.capitalHoldingExclusions[0].excludedAmount=12;
+ d.capitalHoldingExclusions[0].sourceId=d.facilities[0].id;
+ assert.equal(calculateApril(d).bridge.holdingResidualBridge.coveredRatios,null);
+});
