@@ -257,7 +257,7 @@ function renderStressDemo(){
  rating.disabled=!candidate;ratingLabel.append(rating);panel.append(ratingLabel,document.createElement('br'));
  for(const [label,values,grade] of [['Moderate',[40,100,10,20,5,2],'BB'],['Severe',[60,250,20,50,15,5],'B'],['Reset shocks',[0,0,0,0,0,0],'NONE']]){
   const button=document.createElement('button');button.textContent=label;button.onclick=()=>{
-   fields.forEach(([key],i)=>controls[key].value=values[i]);rating.value=candidate?grade:'NONE';npa.value='';concentration.value='';severity.value='50';
+   fields.forEach(([key],i)=>controls[key].value=values[i]);rating.value=candidate?grade:'NONE';npa.value='';concentration.value='';severity.value='50';assumptions.value='';
    output.textContent='Parameters changed. Run scenario again.';dashboard.replaceChildren();exportButton.disabled=true;reportButton.disabled=true;
   };panel.append(button);
  }
@@ -274,6 +274,9 @@ function renderStressDemo(){
  concentrationLabel.append(concentration,' Provision severity (%) ',severity);panel.append(concentrationLabel,document.createElement('br'));
  const npaLabel=document.createElement('label');npaLabel.textContent='Corporate NPA migration — specific provision (INR crore; blank = no migration) ';
  const npa=document.createElement('input');npa.type='number';npa.min='0';npa.step='any';npa.placeholder='No migration';npa.disabled=!candidate||Number(candidate.undrawn)!==0||!!candidate.collateralId||!!candidate.financialCollateralId||!!candidate.guaranteeId;npaLabel.append(npa);panel.append(npaLabel,document.createElement('br'));
+ const assessment=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Advanced ICAAP assumptions (optional JSON)';assessment.append(summary);
+ const help=document.createElement('p');help.textContent='Supply approved pillar2, capitalPlan, riskAppetite, compareManagementActions, irrbbDirection, liquidityScenario or transmission assumptions. Leave blank for exposure stress only.';assessment.append(help);
+ const assumptions=document.createElement('textarea');assumptions.rows=8;assumptions.style.width='100%';assumptions.placeholder='{"pillar2":{"targetRatioPct":13,"charges":[],"evidence":"Approved assessment"}}';assessment.append(assumptions);panel.append(assessment);
  const output=document.createElement('pre');output.style.whiteSpace='pre-wrap';
  const run=document.createElement('button');run.textContent='Run multifactor stress';
  const exportButton=document.createElement('button');exportButton.textContent='Download scenario workings';exportButton.disabled=true;
@@ -285,6 +288,12 @@ function renderStressDemo(){
    if(!npa.disabled&&npa.value.trim()!==''){if(rating.value!=='NONE')throw Error('Select either corporate rating migration or NPA migration, not both.');scenario.npaMigrations=[{id:candidate.id,specificProvision:Number(npa.value)}];}
    if(candidate&&rating.value!=='NONE')scenario.downgrades=[{id:candidate.id,rating:rating.value,odrPct:rating.value==='BB'?2:5}];
    if(concentration.value)scenario.borrowerDefaults=[{borrowerId:concentration.value,provisionPct:severity.value.trim()===''?NaN:Number(severity.value)}];
+   if(assumptions.value.trim()){
+    const extra=JSON.parse(assumptions.value);
+    const allowed=['pillar2','capitalPlan','riskAppetite','compareManagementActions','irrbbDirection','liquidityScenario','transmission'];
+    if(!extra||Array.isArray(extra)||typeof extra!=='object'||Object.keys(extra).some(k=>!allowed.includes(k)))throw Error('Use only supported advanced ICAAP assumption keys.');
+    Object.assign(scenario,extra);
+   }
    const r=exposureStress(data,scenario);
    if(!r.ready){output.textContent='Scenario withheld: review source controls and coverage.';return;}
    const fmt=x=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:2});
@@ -313,6 +322,10 @@ function renderStressDemo(){
    const buffer=document.createElement('p');buffer.style.gridColumn='1/-1';buffer.textContent='Illustrative domestic non-D-SIB thresholds: total capital minimum 9%; including 2.5% CCB, 11.5%. Stressed total capital headroom at 11.5%: ₹'+fmt(r.stressed.totalCapital-.115*r.stressed.rwa)+' crore. Separate CET1 and Tier 1 tests and other overlays are required.';dashboard.append(buffer);
    for(const warning of r.stressed.warnings){const p=document.createElement('p');p.style.gridColumn='1/-1';p.setAttribute('role','alert');p.textContent=warning;dashboard.append(p);}
    output.textContent=['Measure | Baseline | Stressed',...['rwa','cet1','totalCapital','crar'].map(k=>k+' | '+fmt(r.baseline[k])+' | '+fmt(r.stressed[k])),...r.rows.map(x=>x.label+' | '+fmt(x.baseline)+' | '+fmt(x.stressed)),'Capital loss: '+fmt(r.loss),'Headroom at 9%: '+fmt(r.stressed.headroomAt9),r.method].join('\n');
+   for(const [key,label] of [['pillar2','Pillar 2 assessment'],['capitalPlan','Capital projections'],['appetite','Risk appetite'],['managementComparison','Management action comparison'],['irrbbStress','IRRBB'],['liquidityStress','Liquidity'],['transmission','Financial transmission']]){
+    if(!r[key])continue;
+    const detail=document.createElement('details');detail.style.gridColumn='1/-1';const title=document.createElement('summary');title.textContent=label;const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(r[key],null,2);detail.append(title,pre);dashboard.append(detail);
+   }
    reportButton.disabled=false;reportButton.onclick=()=>{
     const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
     const rows=[['ICAAP management scenario report'],['Reporting date',data.asOf],['Scope',r.scope],['Units','INR crore except ratios and shock parameters'],['Scenario',scenario.id],...Object.entries(scenario).filter(([k])=>k!=='id').map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):v]),[],...capitalRows,[],['Risk','Baseline RWA','Stressed RWA','Change'],...r.rows.map(x=>[x.label,x.baseline,x.stressed,x.stressed-x.baseline]),['Total',r.baseline.rwa,r.stressed.rwa,r.stressed.rwa-r.baseline.rwa],['Net capital loss',r.loss],['Method',r.method],...r.stressed.warnings.map(x=>['Capital warning',x]),...r.pending.map(x=>['Coverage exception',x])];
@@ -321,7 +334,7 @@ function renderStressDemo(){
    exportButton.disabled=false;exportButton.onclick=()=>download('ICAAP_scenario_workings.json',JSON.stringify({scenario,result:r},null,2),'application/json');
   }catch(e){output.textContent=e.message;}
  };
- for(const control of [...Object.values(controls),rating,npa,concentration,severity])control.addEventListener('input',()=>{exportButton.disabled=true;reportButton.disabled=true;dashboard.replaceChildren();output.textContent='Parameters changed. Run scenario again.';});
+ for(const control of [...Object.values(controls),rating,npa,concentration,severity,assumptions])control.addEventListener('input',()=>{exportButton.disabled=true;reportButton.disabled=true;dashboard.replaceChildren();output.textContent='Parameters changed. Run scenario again.';});
  panel.append(run,exportButton,reportButton,dashboard,output);get('results').append(panel);
 }
 
