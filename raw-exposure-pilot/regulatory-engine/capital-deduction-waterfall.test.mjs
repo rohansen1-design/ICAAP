@@ -36,3 +36,13 @@ test('holding leverage bridge includes cascading Tier 2 shortfall but excludes d
  assert.throws(()=>reconcileHoldingLeverage(w,{accountingAssetDeduction:35,evidence:'Synthetic'}));
  assert.throws(()=>reconcileHoldingLeverage(w,{accountingAssetDeduction:15,evidence:''}));
 });
+
+import {calculateBankingHoldingResiduals} from './capital-deduction-waterfall.mjs';
+test('banking holding residual RWA uses only approved weights on undeducted exposure',()=>{
+ const holdings=[{id:'H',book:'BANKING'}],working=[{holdingId:'H',residual:80}];
+ const weights=[{holdingId:'H',riskWeightPct:250,approval:'INDEPENDENT_REVIEW_APPROVED',evidence:'Synthetic'}];
+ assert.equal(calculateBankingHoldingResiduals(working,holdings,weights).creditRwa,200);
+ assert.throws(()=>calculateBankingHoldingResiduals(working,holdings,[]));
+ assert.throws(()=>calculateBankingHoldingResiduals(working,[{id:'H',book:'HFT'}],weights));
+ assert.throws(()=>calculateBankingHoldingResiduals(working,holdings,[...weights,...weights]));
+});
