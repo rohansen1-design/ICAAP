@@ -91,3 +91,68 @@ export const aprilRuleVerification=Object.freeze({
   'Independently confirm institution-specific designations, active buffer decisions and supervisory requirements.'
  ])
 });
+
+const ccrClasses=[
+ 'BILATERAL_OTC','EXCHANGE_TRADED_BILATERAL','LONG_SETTLEMENT','SFT',
+ 'QCCP_TRADE','NON_QCCP_TRADE','QCCP_DEFAULT_FUND','NON_QCCP_DEFAULT_FUND','CASH_SETTLEMENT'
+];
+const iso=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\d$/.test(value)&&
+ Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+const dated=(row,asOf)=>iso(row?.effectiveFrom)&&iso(row?.effectiveThrough)&&
+ row.effectiveFrom<=asOf&&asOf<=row.effectiveThrough;
+const rbiSource=value=>{
+ try{
+  const url=new URL(value);
+  return url.protocol==='https:'&&url.pathname!=='/'&&(url.hostname==='rbi.org.in'||url.hostname.endsWith('.rbi.org.in'));
+ }catch{return false;}
+};
+
+export function assessAprilStatutoryEvidence(data,result,controls){
+ const packet=data.statutoryControls?.releaseEvidence;
+ const issues=[];
+ const classes=packet?.ccrClasses;
+ const register=packet?.supervisoryRegister;
+ const id=controls.inventory.bankId;
+ const {asOf,scope}=data;
+ if(!packet||packet.asOf!==asOf||packet.scope!==scope||packet.bankId!==id||!text(id)||
+    !text(packet.inventoryReference)||!text(packet.preparedBy)||!text(packet.reviewedBy)||
+    packet.preparedBy.trim().toLowerCase()===packet.reviewedBy.trim().toLowerCase()||
+    !iso(packet.reviewDate)||packet.reviewDate<asOf){
+  issues.push('Supply the dated bank reconciliation and independent inventory reviewer.');
+ }
+ if(!Array.isArray(classes)||classes.length!==ccrClasses.length){
+  issues.push('Reconcile the complete April counterparty default and cash settlement class schedule.');
+ }else{
+  for(const kind of ccrClasses){
+   const matches=classes.filter(row=>row?.kind===kind),row=matches[0];
+   if(matches.length!==1||!text(row.evidence)||!Array.isArray(row.positionIds)||!number(row.rwa)||Number(row.rwa)<0){
+    issues.push('Missing or invalid independent CCR class control for '+kind+'.');
+    continue;
+   }
+   if(kind==='BILATERAL_OTC'){
+    const ids=data.ccrTrades.map(trade=>trade.id);
+    if(row.positionIds.length!==ids.length||new Set(row.positionIds).size!==ids.length||
+       ids.some(tradeId=>!row.positionIds.includes(tradeId))||!equal(row.rwa,result.ccr.rwa))
+     issues.push('Bilateral OTC inventory or counterparty default RWA does not reconcile.');
+   }else if(row.positionIds.length||Number(row.rwa)!==0){
+    issues.push('Unsupported nonzero statutory exposure class: '+kind+'.');
+   }
+  }
+ }
+ const o=controls.overlays;
+ const expected=[['DSIB','dsib'],['CCCB','ccyb'],['SUPERVISORY_CET1','supervisoryCet1'],
+  ['SUPERVISORY_TIER1','supervisoryTier1'],['SUPERVISORY_TOTAL','supervisoryTotal']];
+ if(!Array.isArray(register)||register.length!==expected.length||!o.ready){
+  issues.push('Supply dated, bank-specific evidence for each buffer and supervisory determination.');
+ }else for(const [kind,rate] of expected){
+  const matches=register.filter(row=>row?.kind===kind),row=matches[0];
+  if(matches.length!==1||row.bankId!==id||row.scope!==scope||!dated(row,asOf)||!text(row.reference)||
+     !equal(row.rate,o[rate])||
+     ((kind==='DSIB'||kind==='CCCB')&&!rbiSource(row.officialUrl))||
+     (kind.startsWith('SUPERVISORY_')&&row.decision!==(Number(row.rate)===0?'NO_ADDITIONAL_REQUIREMENT':'ACTIVE_REQUIREMENT')))
+   issues.push('Unverified or inconsistent supervisory evidence for '+kind+'.');
+ }
+ if(controls.provisionBasis.ready&&controls.provisionBasis.ccrTreatment!=='INCLUDED')
+  issues.push('The covered statutory basis requires the bilateral counterparty default RWA inclusion interpretation.');
+ return {ready:issues.length===0,issues};
+}

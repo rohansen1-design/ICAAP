@@ -741,6 +741,24 @@ test('independent April inventory controls reconcile the provision basis and ins
  d.statutoryControls.provisionBasis.ccrTreatment='INCLUDED';
  const included=calculateApril(d);
  assert.equal(included.capital.provisions,.0125*(initial.credit.creditRwa+initial.ccr.rwa));
+ const ccrClasses=['BILATERAL_OTC','EXCHANGE_TRADED_BILATERAL','LONG_SETTLEMENT','SFT','QCCP_TRADE','NON_QCCP_TRADE',
+  'QCCP_DEFAULT_FUND','NON_QCCP_DEFAULT_FUND','CASH_SETTLEMENT'].map(kind=>({kind,
+   positionIds:kind==='BILATERAL_OTC'?d.ccrTrades.map(t=>t.id):[],rwa:kind==='BILATERAL_OTC'?included.ccr.rwa:0,evidence:'Synthetic independent control'}));
+ const supervisoryRegister=[['DSIB',.4],['CCCB',.5],['SUPERVISORY_CET1',.3],['SUPERVISORY_TIER1',0],['SUPERVISORY_TOTAL',.7]].map(([kind,rate])=>({
+  kind,rate,bankId,scope,effectiveFrom:'2027-04-01',effectiveThrough:'2027-06-30',reference:'Synthetic decision',
+  officialUrl:'https://www.rbi.org.in/scripts/BS_ViewMasDirections.aspx?id=13159',decision:rate?'ACTIVE_REQUIREMENT':'NO_ADDITIONAL_REQUIREMENT'
+ }));
+ d.statutoryControls.releaseEvidence={asOf,scope,bankId,inventoryReference:'Synthetic inventory',preparedBy:'Maker',reviewedBy:'Reviewer',
+  reviewDate:asOf,ccrClasses,supervisoryRegister};
+ const assessed=calculateApril(d);
+ assert.equal(assessed.bridge.statutoryControls.releaseEvidence.ready,true);
+ assert.equal(assessed.bridge.releaseAssessment.statutoryReady,false);
+ ccrClasses.find(row=>row.kind==='QCCP_TRADE').positionIds=['Cleared trade with zero RWA'];
+ assert.ok(calculateApril(d).bridge.releaseAssessment.issues.some(issue=>issue.includes('QCCP_TRADE')));
+ ccrClasses.find(row=>row.kind==='QCCP_TRADE').positionIds=[];
+ supervisoryRegister[1].effectiveThrough='2027-03-31';
+ assert.ok(calculateApril(d).bridge.releaseAssessment.issues.some(issue=>issue.includes('supervisory evidence for CCCB')));
+ delete d.statutoryControls.releaseEvidence;
  const [a,b]=groups[0].rows;
  a.drawn=Number(a.drawn)+1;
  b.drawn=Number(b.drawn)-1;

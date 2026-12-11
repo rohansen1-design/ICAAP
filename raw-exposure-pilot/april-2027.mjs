@@ -1,4 +1,4 @@
-import {aprilRuleVerification,reconcileAprilInventory,reconcileAprilOverlays,reconcileAprilProvisionBasis} from './regulatory-engine/april-release-controls.mjs';
+import {aprilRuleVerification,assessAprilStatutoryEvidence,reconcileAprilInventory,reconcileAprilOverlays,reconcileAprilProvisionBasis} from './regulatory-engine/april-release-controls.mjs';
 import {assessCapitalOverlays} from './regulatory-engine/capital-overlays.mjs';
 import {adcFields,finishedPropertyFields,otherPropertyFields} from './regulatory-engine/real-estate-2027.mjs';
 import {specialisedFields} from './regulatory-engine/specialised-lending-2027.mjs';
@@ -381,6 +381,7 @@ export function calculateAprilV23(data) {
 
 export const legacyAprilReleaseAssessment=Symbol('legacy April release assessment');
 
+export const legacyAprilEvidence=Symbol('legacy April release evidence');
 export const legacyAprilProvisionCalculation=Symbol('legacy April provision calculation');
 export const aprilScenarioProvisionBasis=Symbol('April scenario provision basis');
 
@@ -492,6 +493,8 @@ export function calculateApril(data) {
   const overlays=reconcileAprilOverlays(data,inventory);
   const provisionBasis=reconcileAprilProvisionBasis(data,result,inventory);
   result.bridge.statutoryControls={inventory,overlays,provisionBasis,ruleVerification:aprilRuleVerification};
+  if(!data[legacyAprilEvidence]&&data.statutoryControls.releaseEvidence)
+   result.bridge.statutoryControls.releaseEvidence=assessAprilStatutoryEvidence(data,result,result.bridge.statutoryControls);
   if(data[legacyAprilProvisionCalculation]&&Number(data.capitalControls?.generalProvisions)>0&&provisionBasis.ready&&
      !(data.capitalHoldings??[]).some(h=>Number(h.carryingValue)>0)&&
      !(data.capitalAdjustments??[]).some(w=>w.kind==='TIMING_DTA'&&Number(w.gross)>0)){
@@ -505,11 +508,11 @@ export function calculateApril(data) {
   if(overlays.ready&&inventory.ready&&result.capital.ready&&result.bridge.coveredSubtotal>0)
    result.bridge.statutoryControls.coveredHeadroom=assessCapitalOverlays({...result.capital,rwa:result.bridge.coveredSubtotal},overlays);
  }
- result.bridge.releaseAssessment=assessAprilRelease(result,{legacy:data[legacyAprilReleaseAssessment]});
+ result.bridge.releaseAssessment=assessAprilRelease(result,{legacy:data[legacyAprilReleaseAssessment],legacyEvidence:data[legacyAprilEvidence]});
  return result;
 }
 
-export function assessAprilRelease(result,{legacy=false}={}){
+export function assessAprilRelease(result,{legacy=false,legacyEvidence=false}={}){
  const expected=['credit','operational','ccr','cva','ir','equity','fx'];
  const rows=result.bridge.rows;
  const issues=[];
@@ -543,6 +546,8 @@ export function assessAprilRelease(result,{legacy=false}={}){
   const controls=result.bridge.statutoryControls;
   if(controls){
    issues.push(...controls.inventory.issues,...controls.overlays.issues,...controls.provisionBasis.issues,...controls.ruleVerification.issues);
+   if(controls.releaseEvidence)issues.push(...controls.releaseEvidence.issues);
+   else if(!legacyEvidence)issues.push('Independent class-level CCR reconciliation and dated bank supervisory evidence are missing.');
    if(!result.leverage.result)issues.push('Leverage exposure or qualifying Tier 1 reconciliation is unresolved.');
   }else{
    issues.push('Bank-wide exposure inventory and independent completeness controls are outside the supported portfolio scope.');
