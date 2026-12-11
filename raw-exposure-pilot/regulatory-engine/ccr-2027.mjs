@@ -1,7 +1,7 @@
 import {reportingRegime} from './rule-applicability.mjs';
 
 export const ccrFields={
- ccrTrades:'id setId product asOf start maturity notional mtm valuationEvidence termsEvidence supervisoryDelta hedgingCurrency currencyPair receiveCurrency payCurrency fixedSide',
+ ccrTrades:'id setId product asOf start maturity notional mtm valuationEvidence termsEvidence supervisoryDelta hedgingCurrency currencyPair receiveCurrency payCurrency fixedSide receiveIndex payIndex',
  ccrSets:'id borrowerId riskFacilityId riskEvidence nettingStatus nettingEvidence marginMode marginDate marginEvidence variationMargin netIndependentCollateral threshold minimumTransfer estimatedMpor standardFloorEvidence zeroIncurredCvaEvidence',
  ccrControls:'asOf scope tradeCount netMtm methodEvidence reconciliationEvidence'
 };
@@ -63,28 +63,33 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
     ask('valuationEvidence','Supply a dated signed mark-to-market and independent valuation reference.',t.id);
     continue;
    }
-   if(!['FX_FORWARD','FIXED_FLOAT_IR_SWAP'].includes(t.product)||!date(t.maturity)||t.maturity<=asOf||
+   if(!['FX_FORWARD','FIXED_FLOAT_IR_SWAP','IR_BASIS_SWAP'].includes(t.product)||!date(t.maturity)||t.maturity<=asOf||
       !nonnegative(t.notional)||Number(t.notional)===0||!text(t.termsEvidence)||
-      (t.product==='FIXED_FLOAT_IR_SWAP'&&(!date(t.start)||t.start>=t.maturity))) {
+      (t.product!=='FX_FORWARD'&&(!date(t.start)||t.start>=t.maturity))) {
     ask('tradeTerms','Provide supported vanilla terms, final maturity, INR-equivalent notional and the swap start date where applicable.',t.id);
     continue;
    }
-   const ir=t.product==='FIXED_FLOAT_IR_SWAP';
+   const basis=t.product==='IR_BASIS_SWAP',ir=t.product!=='FX_FORWARD';
    const start=ir?Math.max(0,years(asOf,t.start)):0;
    const end=years(asOf,t.maturity);
    const duration=ir?(Math.exp(-.05*start)-Math.exp(-.05*end))/.05:1;
-   const factor=ir?.005:.04;
+   const factor=basis?.0025:ir?.005:.04;
    const adjustedNotional=Number(t.notional)*duration;
    const unmarginedMf=Math.sqrt(Math.min(1,Math.max(end,10/250)));
    const mpor=margined?Math.max(10,Number(s.estimatedMpor)):null;
    const mf=margined?1.5*Math.sqrt(mpor/250):unmarginedMf;
-   if(multi(t.product)){
+   if(basis){
+    if(!/^[A-Z]{3}$/.test(t.hedgingCurrency??'')||t.receiveCurrency!==t.hedgingCurrency||t.payCurrency!==t.hedgingCurrency||!text(t.receiveIndex)||!text(t.payIndex)||t.receiveIndex.trim().toUpperCase()===t.payIndex.trim().toUpperCase()){ask('basisTerms','Supply same-currency distinct full reference-rate identifiers including tenor.',t.id);continue;}
+    const receive=t.receiveIndex.trim().toUpperCase(),pay=t.payIndex.trim().toUpperCase();
+    if(Number(t.supervisoryDelta)!==(receive<pay?1:-1)){ask('basisDelta','Reconcile basis direction to canonical index pair.',t.id);continue;}
+   }
+   if(!basis&&multi(t.product)){
     const receive=t.receiveCurrency,pay=t.payCurrency;
     const valid=ir?receive===pay&&receive===t.hedgingCurrency&&['PAY','RECEIVE'].includes(t.fixedSide):receive!==pay&&[receive,pay].every(x=>/^[A-Z]{3}$/.test(x??''))&&[receive,pay].sort().join('/')===t.currencyPair;
     const derived=ir?(t.fixedSide==='PAY'?1:-1):(receive===t.currencyPair?.split('/')[0]?1:-1);
     if(!valid||Number(t.supervisoryDelta)!==derived){ask('supervisoryDelta','Reconcile signed delta to contractual receive/pay currencies or fixed-leg direction.',t.id);continue;}
    }
-   if(multi(t.product)&&(!number(t.supervisoryDelta)||![1,-1].includes(Number(t.supervisoryDelta))||
+   if(!basis&&multi(t.product)&&(!number(t.supervisoryDelta)||![1,-1].includes(Number(t.supervisoryDelta))||
       (ir?!/^[A-Z]{3}$/.test(t.hedgingCurrency??''):!(/^[A-Z]{3}\/[A-Z]{3}$/.test(t.currencyPair??'')&&t.currencyPair.split('/')[0]<t.currencyPair.split('/')[1])))){
     ask('hedgingSets','For multiple trades supply signed supervisory delta and canonical currency or currency pair, supported by trade terms.',t.id);continue;
    }
@@ -103,12 +108,13 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
   const aggregate=key=>{
    let total=0;const irSets=new Map(),fxSets=new Map();
    for(const t of lines){
-    if(!multi(t.product)){total+=t[key];continue;}
+    if(t.product!=='IR_BASIS_SWAP'&&!multi(t.product)){total+=t[key];continue;}
     const signed=Number(t.supervisoryDelta)*t[key];
     if(t.product==='FX_FORWARD')fxSets.set(t.currencyPair,(fxSets.get(t.currencyPair)??0)+signed);
     else{
-     const buckets=irSets.get(t.hedgingCurrency)??[0,0,0];
-     buckets[t.endYears<=1?0:t.endYears<=5?1:2]+=signed;irSets.set(t.hedgingCurrency,buckets);
+     const hedge=t.product==='IR_BASIS_SWAP'?JSON.stringify([t.hedgingCurrency,...[t.receiveIndex.trim().toUpperCase(),t.payIndex.trim().toUpperCase()].sort()]):t.hedgingCurrency;
+     const buckets=irSets.get(hedge)??[0,0,0];
+     buckets[t.endYears<=1?0:t.endYears<=5?1:2]+=signed;irSets.set(hedge,buckets);
     }
    }
    for(const x of fxSets.values())total+=Math.abs(x);
