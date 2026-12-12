@@ -1,4 +1,4 @@
-import {aprilRuleVerification,assessAprilCashSettlements,assessAprilStatutoryEvidence,reconcileAprilInventory,reconcileAprilOverlays,reconcileAprilProvisionBasis} from './regulatory-engine/april-release-controls.mjs';
+import {aprilRuleVerification,assessAprilBilateralRepo,assessAprilCashSettlements,assessAprilStatutoryEvidence,reconcileAprilInventory,reconcileAprilOverlays,reconcileAprilProvisionBasis} from './regulatory-engine/april-release-controls.mjs';
 import {assessCapitalOverlays} from './regulatory-engine/capital-overlays.mjs';
 import {adcFields,finishedPropertyFields,otherPropertyFields} from './regulatory-engine/real-estate-2027.mjs';
 import {specialisedFields} from './regulatory-engine/specialised-lending-2027.mjs';
@@ -493,6 +493,8 @@ export function calculateApril(data) {
   const overlays=reconcileAprilOverlays(data,inventory);
   const provisionBasis=reconcileAprilProvisionBasis(data,result,inventory);
   result.bridge.statutoryControls={inventory,overlays,provisionBasis,ruleVerification:aprilRuleVerification};
+  const bilateralRepo=assessAprilBilateralRepo(data,result.credit);
+  if(bilateralRepo)result.bridge.statutoryControls.bilateralRepo=bilateralRepo;
   const cashSettlements=assessAprilCashSettlements(data);
   if(cashSettlements)result.bridge.statutoryControls.cashSettlements=cashSettlements;
   if(!data[legacyAprilEvidence]&&data.statutoryControls.releaseEvidence)
@@ -550,6 +552,10 @@ export function assessAprilRelease(result,{legacy=false,legacyEvidence=false}={}
    issues.push(...controls.inventory.issues,...controls.overlays.issues,...controls.provisionBasis.issues,...controls.ruleVerification.issues);
    if(controls.releaseEvidence)issues.push(...controls.releaseEvidence.issues);
    else if(!legacyEvidence)issues.push('Independent class-level CCR reconciliation and dated bank supervisory evidence are missing.');
+   if(controls.bilateralRepo){
+    issues.push(...controls.bilateralRepo.issues);
+    if(controls.bilateralRepo.workings.length)issues.push('Bilateral repo workings await statutory RWA and general-provision basis mapping.');
+   }
    if(controls.cashSettlements){
     issues.push(...controls.cashSettlements.issues);
     if(controls.cashSettlements.workings.length)

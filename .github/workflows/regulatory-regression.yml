@@ -117,6 +117,18 @@ jobs:
             });
             await page.getByText('Failed cash settlement workings',{exact:true}).click();
             await page.getByText(/"dvpCapitalCharge": 9/).waitFor();
+            const {riskFacilityId,borrowerId}=aprilTradingHoldingDemo().ccrSets[0];
+            completed.bilateralRepo={asOf:completed.inventory.asOf,scope:completed.inventory.scope,
+              evidence:'Synthetic repo controls',rowCount:1,grossCash:100,grossSecurities:100,
+              rows:[{id:'REPO-01',product:'REPO',riskFacilityId,borrowerId,currency:'INR',securityType:'CENTRAL_GOVERNMENT_INR',
+                settlement:'BILATERAL_OPEN',netting:'NONE',dailyRemargining:'YES',dailyValuation:'YES',collateralEligible:'YES',
+                book:'BANKING',securityMaturity:'2028-04-01',cash:100,securityValue:100,evidence:'Synthetic repo',riskWeightEvidence:'Synthetic credit review'}]};
+            completed.releaseEvidence.ccrClasses.find(row=>row.kind==='SFT').positionIds=['REPO-01'];
+            await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
+              name:'synthetic-bilateral-repo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(completed))
+            });
+            await page.getByText('Bilateral repo credit risk workings',{exact:true}).click();
+            await page.getByText(/"haircut10": 0.005/).waitFor();
             if(errors.length)throw Error(errors.join('; '));
           } finally {await browser.close();}
           JS

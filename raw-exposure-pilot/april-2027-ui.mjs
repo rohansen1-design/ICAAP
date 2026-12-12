@@ -82,11 +82,12 @@ function render() {
  const pending=document.createElement('p');
  pending.textContent='Statutory RWA and CRAR withheld. '+result.bridge.releaseAssessment.issues.join(' · ');
  get('results').append(title,bridge,pending);
- const settlement=result.bridge.statutoryControls?.cashSettlements;
- if(settlement){
+ for(const [key,label] of [['cashSettlements','Failed cash settlement workings'],['bilateralRepo','Bilateral repo credit risk workings']]){
+  const assessment=result.bridge.statutoryControls?.[key];
+  if(!assessment)continue;
   const details=document.createElement('details'),summary=document.createElement('summary'),workings=document.createElement('pre');
-  summary.textContent='Failed cash settlement workings';
-  workings.textContent=JSON.stringify(settlement,null,2);
+  summary.textContent=label;
+  workings.textContent=JSON.stringify(assessment,null,2);
   details.append(summary,workings);
   get('results').append(details);
  }

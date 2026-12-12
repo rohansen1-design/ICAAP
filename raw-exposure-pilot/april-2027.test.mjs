@@ -870,3 +870,26 @@ test('failed cash settlement workings keep DvP charges apart from free-delivery 
  rows[1].id=data.ccrTrades[0].id;
  assert.equal(calculateApril(data).bridge.statutoryControls.cashSettlements.ready,false);
 });
+
+test('bilateral repo credit calculations use the applicable haircut leg and hold statutory mapping',()=>{
+ const data=aprilDemo(),base=calculateApril(data);
+ const {riskFacilityId,borrowerId}=data.ccrSets[0],rw=base.credit.workings.find(w=>w.id===riskFacilityId).riskWeight;
+ const row={riskFacilityId,borrowerId,currency:'INR',securityType:'CENTRAL_GOVERNMENT_INR',settlement:'BILATERAL_OPEN',
+  netting:'NONE',dailyRemargining:'YES',dailyValuation:'YES',collateralEligible:'YES',book:'BANKING',
+  cash:100,securityValue:100,evidence:'Synthetic contract and mark',riskWeightEvidence:'Synthetic risk review'};
+ const rows=[
+  {...row,id:'REPO-1',product:'REPO',securityMaturity:'2028-04-01'},
+  {...row,id:'REVERSE-2',product:'REVERSE_REPO',securityMaturity:'2032-04-01'},
+  {...row,id:'REPO-3',product:'REPO',securityMaturity:'2032-04-02'}
+ ];
+ data.statutoryControls={bilateralRepo:{asOf:data.asOf,scope:data.scope,evidence:'Synthetic independent controls',
+  rowCount:3,grossCash:300,grossSecurities:300,rows}};
+ const result=calculateApril(data),sft=result.bridge.statutoryControls.bilateralRepo;
+ assert.equal(sft.ready,true);
+ assert.deepEqual(sft.workings.map(w=>w.haircut10),[.005,.02,.04]);
+ assert.ok(Math.abs(sft.rwa-100*(.005+.02+.04)*Math.sqrt(.5)*rw/100)<1e-9);
+ assert.equal(result.bridge.coveredSubtotal,base.bridge.coveredSubtotal);
+ assert.equal(result.bridge.releaseAssessment.statutoryRwa,null);
+ rows[1].netting='MASTER';
+ assert.equal(calculateApril(data).bridge.statutoryControls.bilateralRepo.ready,false);
+});

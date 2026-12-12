@@ -1,3 +1,5 @@
+import {anniversary} from './eligible-capital.mjs';
+
 const text=value=>typeof value==='string'&&value.trim().length>0;
 const number=value=>(typeof value==='number'||text(value))&&Number.isFinite(Number(value));
 const equal=(a,b)=>number(a)&&number(b)&&Math.abs(Number(a)-Number(b))<1e-7;
@@ -241,4 +243,57 @@ export function assessAprilCashSettlements(data){
  return {ready:issues.length===0,issues,workings,dvpCapitalCharge:issues.length?null:dvpCapitalCharge,
   freeDeliveryRwa:issues.length?null:freeDeliveryRwa,provisionCapMapped:false,
   source:'https://www.rbi.org.in/scripts/BS_ViewMasDirections.aspx?id=13159',clause:'86(3)–(5), Table 18'};
+}
+
+export function assessAprilBilateralRepo(data,credit){
+ const pack=data.statutoryControls?.bilateralRepo;
+ if(pack===undefined)return null;
+ const issues=[],workings=[];
+ const positive=value=>number(value)&&Number(value)>0;
+ if(pack?.asOf!==data.asOf||!iso(data.asOf)||pack?.scope!==data.scope||!text(pack?.evidence)||
+    !Array.isArray(pack?.rows)||pack.rowCount!==pack.rows.length||
+    !number(pack?.grossCash)||!number(pack?.grossSecurities))
+  return {ready:false,issues:['Supply the dated bilateral repo inventory and independent gross cash and security totals.'],workings};
+ const ids=new Set();
+ const cashRows=data.statutoryControls?.cashSettlements?.rows;
+ const otherIds=new Set([...(data.ccrTrades??[]),...(Array.isArray(cashRows)?cashRows:[])].map(row=>row?.id));
+ const classSchedule=data.statutoryControls?.releaseEvidence?.ccrClasses;
+ if(Array.isArray(classSchedule)){
+  const reported=classSchedule.find(row=>row?.kind==='SFT')?.positionIds;
+  if(!Array.isArray(reported)||reported.length!==pack.rows.length||new Set(reported).size!==reported.length||
+     pack.rows.some(row=>!reported.includes(row?.id)))issues.push('Bilateral repo IDs do not reconcile to the independent SFT class schedule.');
+ }
+ for(const row of pack.rows){
+  const counterparty=credit.workings.find(w=>w.id===row?.riskFacilityId&&w.borrowerId===row?.borrowerId);
+  if(!text(row?.id)||ids.has(row.id)||otherIds.has(row.id)||!['REPO','REVERSE_REPO'].includes(row.product)||
+     row.currency!=='INR'||row.securityType!=='CENTRAL_GOVERNMENT_INR'||row.settlement!=='BILATERAL_OPEN'||
+     row.netting!=='NONE'||row.dailyRemargining!=='YES'||row.dailyValuation!=='YES'||row.collateralEligible!=='YES'||
+     !['BANKING','HFT'].includes(row.book)||!iso(row.securityMaturity)||row.securityMaturity<=data.asOf||
+     !positive(row.cash)||!positive(row.securityValue)||!text(row.evidence)||!text(row.riskWeightEvidence)||
+     !Number.isFinite(credit.creditRwa)||!Number.isFinite(counterparty?.riskWeight)||counterparty.riskWeight<0||counterparty.evidence?.status!=='PERFORMING'){
+   issues.push('Reconcile supported INR repo terms, eligible collateral, daily margin and counterparty risk weight for '+(row?.id??'the source record')+'.');
+   continue;
+  }
+  ids.add(row.id);
+  const haircut10=row.securityMaturity<=anniversary(data.asOf,1)?.005:row.securityMaturity<=anniversary(data.asOf,5)?.02:.04;
+  const securityHaircut=haircut10*Math.sqrt(5/10);
+  const cash=Number(row.cash),securityValue=Number(row.securityValue);
+  const adjustedExposure=row.product==='REPO'?securityValue*(1+securityHaircut):cash;
+  const adjustedCollateral=row.product==='REPO'?cash:securityValue*(1-securityHaircut);
+  const exposure=Math.max(0,adjustedExposure-adjustedCollateral);
+  const rwa=exposure*counterparty.riskWeight/100;
+  if(!Number.isFinite(rwa)){
+   issues.push('Resolve repo numeric range for '+row.id+'.');
+   continue;
+  }
+  workings.push({id:row.id,product:row.product,haircut10,securityHaircut,adjustedExposure,adjustedCollateral,exposure,
+   riskWeightPct:counterparty.riskWeight,rwa});
+ }
+ for(const [key,control] of [['cash','grossCash'],['securityValue','grossSecurities']])
+  if(!equal(pack.rows.reduce((sum,row)=>sum+Number(row?.[key]),0),pack[control]))
+   issues.push('Bilateral repo '+key+' does not reconcile to the independent control.');
+ const rwa=workings.reduce((sum,row)=>sum+row.rwa,0);
+ if(!Number.isFinite(rwa))issues.push('Resolve repo totals outside finite numeric range.');
+ return {ready:issues.length===0,issues,workings,rwa:issues.length?null:rwa,provisionCapMapped:false,
+  source:'https://www.rbi.org.in/scripts/BS_ViewMasDirections.aspx?id=13159',clause:'162–164, Tables 27 and 29'};
 }
