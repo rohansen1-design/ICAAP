@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0",
+  "reportingDate": "",
+  "scope": "",
+  "bankId": "",
+  "requests": [
+    {
+      "id": "INVENTORY.PERIMETER",
+      "category": "inventory",
+      "question": "Provide the complete bank-wide exposure perimeter and source-control reconciliation.",
+      "requiredFields": ["sourceId", "recordCount", "grossAmount", "reconciledTotal", "evidence"],
+      "evidenceRequired": ["GL/control-total extract", "preparer", "independent reviewer"],
+      "blocking": true,
+      "status": "MISSING",
+      "response": null
+    },
+    {
+      "id": "CCR.PROVISION_CAP_BASIS",
+      "category": "provision-cap",
+      "question": "Confirm which CCR exposure classes are included in the general-provision cap denominator and provide the independently reconciled RWA by class.",
+      "requiredFields": ["class", "rwa", "treatment", "basisEvidence"],
+      "evidenceRequired": ["regulatory reporting extract", "reviewed accounting-to-RWA reconciliation"],
+      "blocking": true,
+      "status": "MISSING",
+      "response": null
+    },
+    {
+      "id": "CCR.CLEARING_DEFAULT_FUNDS",
+      "category": "CCR",
+      "question": "Provide QCCP/non-QCCP trade and default-fund populations, including zero-population evidence where applicable.",
+      "requiredFields": ["class", "positionIds", "rwa", "evidence"],
+      "evidenceRequired": ["clearing member or CCP statement", "CCR control reconciliation"],
+      "blocking": true,
+      "status": "MISSING",
+      "response": null
+    },
+    {
+      "id": "SCOPE.SOLO_CONSOLIDATED",
+      "category": "scope",
+      "question": "Confirm the reporting perimeter and institution-specific applicability for the April framework.",
+      "requiredFields": ["institutionType", "scope", "subsidiaries", "effectiveFrom", "decisionEvidence"],
+      "evidenceRequired": ["regulatory reporting scope approval"],
+      "blocking": true,
+      "status": "MISSING",
+      "response": null
+    },
+    {
+      "id": "OVERLAY.DSIB_CCCB_SUPERVISORY",
+      "category": "overlay",
+      "question": "Provide dated D-SIB, CCCB and supervisory capital decisions or explicit non-applicability decisions.",
+      "requiredFields": ["decision", "rate", "effectiveFrom", "effectiveThrough", "officialReference", "reviewer"],
+      "evidenceRequired": ["RBI notice or supervisory decision", "independent review"],
+      "blocking": true,
+      "status": "MISSING",
+      "response": null
+    }
+  ]
+}

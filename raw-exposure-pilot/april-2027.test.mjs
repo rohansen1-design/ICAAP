@@ -1,8 +1,10 @@
 import {createHash} from 'node:crypto';
-import {replayApril} from './april-2027-review.mjs';
+import {newAprilReview,replayApril,updateApril} from './april-2027-review.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aprilDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
+import {completeSyntheticStatutoryControls} from './statutory-controls-fixture.mjs';
+import {exposureStress} from './demo-release.mjs';
+import {aprilDemo,aprilHoldingDemo,aprilTradingHoldingDemo,mixedCrmDemo,financialCrmDemo,guaranteedNbfcDemo,aprilQuarterEndDemo,leverageDisclosureCsv,calculateApril,calculateAprilModules,calculateAprilV7,calculateAprilV8,csvTemplate,inputs,readUpload} from './april-2027.mjs';
 
 test('Excel-compatible CSV round trip preserves both benchmark results',()=>{
  const original=aprilDemo();
@@ -610,6 +612,7 @@ test('approved reciprocal holdings reconcile capital, exclusion and leverage wit
  assert.equal(b.cet1,116);
  assert.equal(b.exclusionCheck.coveredInventoryChecked,true);
  assert.equal(b.leverageCheck.ready,true);
+ assert.equal(b.coveredRatios.leverage,100*b.tier1/b.leverageCheck.result.exposure);
  assert.equal(b.coveredRatios.previewOnly,true);
  assert.equal(r.bridge.totalRwa,null);
  d.capitalHoldingExclusions[0].sourceId=d.facilities[0].id;
@@ -674,4 +677,219 @@ test('statutory release assessment reconciles seven components and withholds inc
  assert.equal(assessAprilRelease(bad).componentReconciliation,false);
  const mismatch=structuredClone(r);mismatch.bridge.coveredSubtotal+=1;
  assert.equal(assessAprilRelease(mismatch).componentReconciliation,false);
+ const rebalanced=structuredClone(r);rebalanced.bridge.rows[0].rwa+=1;rebalanced.bridge.rows[1].rwa-=1;
+ assert.equal(assessAprilRelease(rebalanced).componentReconciliation,false);
+ const incomplete=structuredClone(r);incomplete.bridge.pending=[];
+ assert.ok(assessAprilRelease(incomplete).issues.some(x=>x.includes('Bank-wide')));
+ assert.equal(assessAprilRelease(incomplete).statutoryRwa,null);
+});
+
+test('trading holding preview reruns market RWA without a manually allocated residual charge',()=>{
+ const d=aprilDemo();
+ const base=calculateApril(d).bridge.coveredSubtotal;
+ d.capitalHoldings=[{id:'HFT-1',issuerId:'ISSUER-1',instrumentId:'LISTED-1',tier:'CET1',carryingValue:5,ownershipPct:5,reciprocal:'NO',book:'HFT',eligibility:'DIRECT_OUTSIDE_CONSOLIDATION_CONFIRMED',evidence:'Synthetic'}];
+ Object.assign(d.capitalControls,{holdingsGross:5,holdingsEvidence:'Synthetic',holdingsAdjustedCet1:121,holdingsCapitalBasis:143,holdingsBasisEvidence:'Synthetic'});
+ d.capitalHoldingExclusions=[{holdingId:'HFT-1',sourceId:'CUSTODY-HFT',instrumentId:'LISTED-1',book:'HFT',excludedAmount:5,rwaInventoryExcluded:'YES',evidence:'Synthetic'}];
+ d.capitalHoldingMarketPositions={equityPositions:[{...d.equityPositions[0],id:'EQUITY-HFT',holdingId:'HFT-1',instrument:'LISTED-1',value:5}]};
+ const run=calculateApril(d);
+ const b=run.bridge.holdingResidualBridge;
+ assert.ok(b.marketRerun);
+ assert.ok(Math.abs(b.indicativeRwa-(base+5*.18*3.5*12.5))<1e-8);
+ assert.equal(run.bridge.totalRwa,null);
+ d.capitalHoldingMarketPositions.equityPositions[0].value=4;
+ const rejected=calculateApril(d).bridge.holdingResidualBridge;
+ assert.equal(rejected.indicativeRwa,null);
+ assert.equal(rejected.coveredRatios,null);
+});
+
+test('independent April inventory controls reconcile the provision basis and institution overlays',()=>{
+ const d=aprilDemo();
+ const initial=calculateApril(d);
+ d.capitalControls.generalProvisions=20;
+ d.capitalInstruments.push({id:'GP-1',kind:'GENERAL_PROVISION',gross:20,eligibleTerms:'YES',evidence:'Synthetic eligible general reserve'});
+ const fields={
+  facilities:['drawn','undrawn'],ccrTrades:['notional','mtm'],irMarketPositions:['dirtyValue'],equityPositions:['value'],
+  positions:['quantity'],options:['quantity','marketValueInrCrore'],capitalHoldings:['carryingValue'],capitalInstruments:['gross'],
+  capitalAdjustments:['gross'],capitalHoldingExclusions:['excludedAmount'],
+  finance:['interestIncome','interestExpense','interestAssets','dividendIncome','feeIncome','feeExpense','otherIncome','otherExpense','tradingPnl','bankingPnl']
+ };
+ const {asOf,scope}=d,bankId='SYNTHETIC';
+ const groups=Object.entries(fields).map(([group,keys])=>{
+  const rows=d[group].map(row=>{
+   const id=row.id??row.yearEnd;
+   return {id,sourceId:group+'/'+id,...Object.fromEntries(keys.map(key=>[key,row[key]]))};
+  });
+  return {group,rows,evidence:'Synthetic independent extract',totals:Object.fromEntries(keys.map(key=>[key,rows.reduce((sum,row)=>sum+Number(row[key]),0)]))};
+ });
+ d.statutoryControls={
+  inventory:{asOf,scope,bankId,groups,perimeterEvidence:'Synthetic GL reconciliation',
+   unsupported:['SECURITISATION','CCP_DEFAULT_FUNDS','OTHER_UNMODELLED_EXPOSURES'].map(kind=>({kind,recordCount:0,grossAmount:0,evidence:'Synthetic control'}))},
+  overlays:{asOf,scope,bankId,institutionType:'DOMESTIC_COMMERCIAL_BANK',dsibBucket:2,cccb:.5,
+   designationEvidence:'Synthetic designation',cccbEvidence:'Synthetic determination',supervisoryEvidence:'Synthetic supervisory direction',
+   supervisoryCet1:.3,supervisoryTier1:0,supervisoryTotal:.7},
+  provisionBasis:{creditRwa:initial.credit.creditRwa,ccrRwa:initial.ccr.rwa,ccrTreatment:'EXCLUDED',
+   evidence:'Synthetic credit RWA control',ccrTreatmentEvidence:'Synthetic perimeter interpretation'}
+ };
+ const r=calculateApril(d);
+ assert.equal(r.bridge.statutoryControls.inventory.ready,true);
+ assert.equal(r.bridge.statutoryControls.overlays.dsib,.4);
+ assert.equal(r.bridge.statutoryControls.overlays.minimumLeverage,4);
+ assert.ok(Math.abs(r.bridge.statutoryControls.coveredHeadroom.rows[0].target-9.2)<1e-9);
+ assert.equal(r.capital.ready,true);
+ assert.equal(r.capital.provisions,.0125*initial.credit.creditRwa);
+ assert.equal(r.capital.tier2,initial.capital.tier2+r.capital.provisions);
+ assert.equal(r.bridge.releaseAssessment.statutoryReady,false);
+ d.statutoryControls.provisionBasis.ccrTreatment='INCLUDED';
+ const included=calculateApril(d);
+ assert.equal(included.capital.provisions,.0125*(initial.credit.creditRwa+initial.ccr.rwa));
+ const ccrClasses=['BILATERAL_OTC','EXCHANGE_TRADED_BILATERAL','LONG_SETTLEMENT','SFT','QCCP_TRADE','NON_QCCP_TRADE',
+  'QCCP_DEFAULT_FUND','NON_QCCP_DEFAULT_FUND','CASH_SETTLEMENT'].map(kind=>({kind,
+   positionIds:kind==='BILATERAL_OTC'?d.ccrTrades.map(t=>t.id):[],rwa:kind==='BILATERAL_OTC'?included.ccr.rwa:0,evidence:'Synthetic independent control'}));
+ const supervisoryRegister=[['DSIB',.4],['CCCB',.5],['SUPERVISORY_CET1',.3],['SUPERVISORY_TIER1',0],['SUPERVISORY_TOTAL',.7]].map(([kind,rate])=>({
+  kind,rate,bankId,scope,effectiveFrom:'2027-04-01',effectiveThrough:'2027-06-30',reference:'Synthetic decision',
+  officialUrl:'https://www.rbi.org.in/scripts/BS_ViewMasDirections.aspx?id=13159',decision:rate?'ACTIVE_REQUIREMENT':'NO_ADDITIONAL_REQUIREMENT'
+ }));
+ d.statutoryControls.releaseEvidence={asOf,scope,bankId,inventoryReference:'Synthetic inventory',preparedBy:'Maker',reviewedBy:'Reviewer',
+  reviewDate:asOf,ccrClasses,supervisoryRegister};
+ const assessed=calculateApril(d);
+ assert.equal(assessed.bridge.statutoryControls.releaseEvidence.ready,true);
+ assert.equal(assessed.bridge.releaseAssessment.statutoryReady,false);
+ ccrClasses.find(row=>row.kind==='QCCP_TRADE').positionIds=['Cleared trade with zero RWA'];
+ assert.ok(calculateApril(d).bridge.releaseAssessment.issues.some(issue=>issue.includes('QCCP_TRADE')));
+ ccrClasses.find(row=>row.kind==='QCCP_TRADE').positionIds=[];
+ supervisoryRegister[1].effectiveThrough='2027-03-31';
+ assert.ok(calculateApril(d).bridge.releaseAssessment.issues.some(issue=>issue.includes('supervisory evidence for CCCB')));
+ delete d.statutoryControls.releaseEvidence;
+ const [a,b]=groups[0].rows;
+ a.drawn=Number(a.drawn)+1;
+ b.drawn=Number(b.drawn)-1;
+ const mismatch=calculateApril(d);
+ assert.equal(mismatch.bridge.statutoryControls.inventory.ready,false);
+ assert.equal(mismatch.capital.ready,false);
+ a.drawn=Number(a.drawn)-1;
+ b.drawn=Number(b.drawn)+1;
+ const h=aprilHoldingDemo();
+ Object.assign(d,{capitalHoldings:h.capitalHoldings,capitalHoldingExclusions:h.capitalHoldingExclusions,capitalHoldingRiskWeights:h.capitalHoldingRiskWeights,leverageControls:h.leverageControls});
+ Object.assign(d.capitalControls,h.capitalControls,{generalProvisions:20});
+ for(const [group,id,value,field] of [
+  ['capitalHoldings','HOLD-01',13,'carryingValue'],['capitalHoldingExclusions','HOLD-01',13,'excludedAmount']
+ ]){
+  const control=groups.find(g=>g.group===group);
+  control.rows.push({id,sourceId:group+'/'+id,[field]:value});
+  control.totals[field]=value;
+ }
+ d.statutoryControls.provisionBasis.creditRwa=initial.credit.creditRwa+30.25;
+ const coupled=calculateApril(d);
+ assert.equal(coupled.capital.ready,true);
+ assert.equal(coupled.bridge.statutoryControls.provisionBasis.ready,true);
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+ near(coupled.capital.provisions,.0125*(initial.credit.creditRwa+30.25+initial.ccr.rwa));
+ near(coupled.capital.tier2,initial.capital.tier2+coupled.capital.provisions);
+ const path=exposureStress(d,{id:'PROVISIONS',operationalLoss:10,capitalPlan:{evidence:'Synthetic',
+  years:[{year:1,rwaGrowthPct:10,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+   at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'}]}});
+ assert.equal(path.ready,true);
+ near(path.stressed.holding.provision.recognised,.0125*(initial.credit.creditRwa+27.75+initial.ccr.rwa));
+ const closing=path.capitalPlan.years[0].closing;
+ near(closing.holding.provision.recognised,.0125*((initial.credit.creditRwa+initial.ccr.rwa)*1.1+29.75));
+ near(closing.totalCapital-closing.tier1,8+closing.holding.provision.recognised);
+ assert.equal(coupled.bridge.releaseAssessment.statutoryReady,false);
+});
+
+test('incurred CVA lowers counterparty default RWA without reducing the BA-CVA exposure',()=>{
+ const data=aprilDemo(),base=calculateApril(data);
+ const set=base.ccr.workings[0];
+ data.statutoryControls={incurredCva:{asOf:data.asOf,scope:data.scope,total:.5,evidence:'Synthetic independent write-down total',
+  rows:[{borrowerId:set.borrowerId,amount:.5,dvaExcluded:'YES',notAlreadyInTradeValuations:'YES',evidence:'Synthetic recognised CVA'}]}};
+ const result=calculateApril(data);
+ assert.ok(Math.abs(result.ccr.rwa-(base.ccr.rwa-.5*set.riskWeight/100))<1e-9);
+ assert.equal(result.ccr.workings[0].ead,set.ead);
+ assert.equal(result.cva.result.rwa,base.cva.result.rwa);
+ data.statutoryControls.incurredCva.rows[0].dvaExcluded='NO';
+ assert.equal(calculateApril(data).ccr.rwa,null);
+});
+
+test('statutory evidence template exports identifiers but leaves independent values and decisions blank',async()=>{
+ const {aprilStatutoryControlsTemplate}=await import('./regulatory-engine/april-release-controls.mjs');
+ const data=aprilHoldingDemo();
+ const template=aprilStatutoryControlsTemplate(data);
+ const facilities=template.inventory.groups.find(group=>group.group==='facilities');
+ assert.deepEqual(facilities.rows.map(row=>row.id),data.facilities.map(row=>row.id));
+ assert.ok(facilities.rows.every(row=>row.sourceId===''&&row.drawn===null&&row.undrawn===null));
+ const exclusions=template.inventory.groups.find(group=>group.group==='capitalHoldingExclusions');
+ assert.equal(exclusions.rows[0].id,'HOLD-01');
+ assert.ok(template.releaseEvidence.ccrClasses.every(row=>row.rwa===null));
+ assert.ok(template.releaseEvidence.supervisoryRegister.every(row=>row.rate===null));
+ assert.equal(calculateApril({...data,statutoryControls:template}).bridge.releaseAssessment.statutoryReady,false);
+});
+
+test('a complete synthetic evidence template passes the data gates and withholds statutory ratios',()=>{
+ const data=aprilTradingHoldingDemo();
+ const statutoryControls=JSON.parse(JSON.stringify(completeSyntheticStatutoryControls(data)));
+ const result=calculateApril({...data,statutoryControls});
+ const {inventory,overlays,provisionBasis,releaseEvidence}=result.bridge.statutoryControls;
+ assert.ok([inventory,overlays,provisionBasis,releaseEvidence].every(control=>control.ready));
+ assert.equal(result.bridge.releaseAssessment.componentReconciliation,true);
+ assert.equal(result.capital.ready,true);
+ assert.ok(result.leverage.result);
+ assert.equal(result.bridge.releaseAssessment.statutoryReady,false);
+ assert.equal(result.bridge.releaseAssessment.statutoryRwa,null);
+ assert.equal(result.bridge.releaseAssessment.statutoryCrar,null);
+ assert.ok(result.bridge.releaseAssessment.issues.some(issue=>issue.includes('operative source clauses')));
+ const review=newAprilReview();
+ const maker={email:'synthetic-maker@example.test',role:'Maker'};
+ const approver={email:'synthetic-reviewer@example.test',role:'Approver'};
+ const act=(action,actor,fields={})=>updateApril(review,action,actor,{revision:review.revision,comment:'Synthetic covered evidence',...fields});
+ act('save',maker,{data:{...data,statutoryControls}});
+ act('submit',maker);
+ act('decision',approver,{decision:'Approve'});
+ assert.equal(review.status,'Approved');
+ const approved=act('export',approver).submissions.at(-1);
+ assert.deepEqual(replayApril(approved),result);
+ assert.equal(approved.payload.result.bridge.releaseAssessment.statutoryCrar,null);
+});
+
+test('failed cash settlement workings keep DvP charges apart from free-delivery RWA',()=>{
+ const data=aprilDemo(),base=calculateApril(data);
+ const rows=[4,5,15,16,30,31,45,46].map(days=>({id:'DVP-'+days,product:'SECURITIES',method:'DVP',
+  status:'FAILED_OPEN',dueDate:'2026-12-01',daysOverdue:days,transferred:0,replacementCost:100,evidence:'Synthetic'}));
+ rows.push(...[4,5].map(days=>({id:'FREE-'+days,product:'FX',method:'FREE_DELIVERY',status:'FAILED_OPEN',
+  dueDate:'2027-03-22',daysOverdue:days,transferred:10,replacementCost:2,firstLegDelivered:'YES',
+  sameValueDate:'NO',counterpartyRiskWeightPct:50,riskWeightEvidence:'Synthetic risk weight',evidence:'Synthetic'})));
+ data.statutoryControls={cashSettlements:{asOf:data.asOf,scope:data.scope,evidence:'Synthetic inventory',calendarEvidence:'Synthetic calendar',
+  rowCount:rows.length,grossTransferred:20,rows}};
+ const result=calculateApril(data);
+ const cash=result.bridge.statutoryControls.cashSettlements;
+ assert.equal(cash.ready,true);
+ assert.deepEqual(cash.workings.map(row=>row.capitalCharge),[0,9,9,50,50,75,75,100,null,null]);
+ assert.deepEqual(cash.workings.slice(-2).map(row=>row.rwa),[5,150]);
+ assert.equal(cash.freeDeliveryRwa,155);
+ assert.equal(cash.provisionCapMapped,false);
+ assert.equal(result.bridge.coveredSubtotal,base.bridge.coveredSubtotal);
+ assert.equal(result.bridge.releaseAssessment.statutoryRwa,null);
+ rows[1].id=data.ccrTrades[0].id;
+ assert.equal(calculateApril(data).bridge.statutoryControls.cashSettlements.ready,false);
+});
+
+test('bilateral repo credit calculations use the applicable haircut leg and hold statutory mapping',()=>{
+ const data=aprilDemo(),base=calculateApril(data);
+ const {riskFacilityId,borrowerId}=data.ccrSets[0],rw=base.credit.workings.find(w=>w.id===riskFacilityId).riskWeight;
+ const row={riskFacilityId,borrowerId,currency:'INR',securityType:'CENTRAL_GOVERNMENT_INR',settlement:'BILATERAL_OPEN',
+  netting:'NONE',dailyRemargining:'YES',dailyValuation:'YES',collateralEligible:'YES',book:'BANKING',
+  cash:100,securityValue:100,evidence:'Synthetic contract and mark',riskWeightEvidence:'Synthetic risk review'};
+ const rows=[
+  {...row,id:'REPO-1',product:'REPO',securityMaturity:'2028-04-01'},
+  {...row,id:'REVERSE-2',product:'REVERSE_REPO',securityMaturity:'2032-04-01'},
+  {...row,id:'REPO-3',product:'REPO',securityMaturity:'2032-04-02'}
+ ];
+ data.statutoryControls={bilateralRepo:{asOf:data.asOf,scope:data.scope,evidence:'Synthetic independent controls',
+  rowCount:3,grossCash:300,grossSecurities:300,rows}};
+ const result=calculateApril(data),sft=result.bridge.statutoryControls.bilateralRepo;
+ assert.equal(sft.ready,true);
+ assert.deepEqual(sft.workings.map(w=>w.haircut10),[.005,.02,.04]);
+ assert.ok(Math.abs(sft.rwa-100*(.005+.02+.04)*Math.sqrt(.5)*rw/100)<1e-9);
+ assert.equal(result.bridge.coveredSubtotal,base.bridge.coveredSubtotal);
+ assert.equal(result.bridge.releaseAssessment.statutoryRwa,null);
+ rows[1].netting='MASTER';
+ assert.equal(calculateApril(data).bridge.statutoryControls.bilateralRepo.ready,false);
 });

@@ -2,6 +2,8 @@ name: Regulatory and stress regression
 on:
   push:
     branches: ['upgrade/april-bank-exposures']
+  pull_request:
+    branches: ['upgrade/april-bank-exposures']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +18,16 @@ jobs:
       - name: Install Excel and application dependencies
         working-directory: source
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate bank evidence request fixtures
+        run: |
+          node --input-type=module <<'JS'
+          import { readFile } from 'node:fs/promises';
+          const schema=JSON.parse(await readFile('raw-exposure-pilot/bank-evidence-request.schema.json','utf8'));
+          const example=JSON.parse(await readFile('raw-exposure-pilot/bank-evidence-request-example.json','utf8'));
+          if(schema.$schema !== 'https://json-schema.org/draft/2020-12/schema') throw Error('Evidence schema version missing');
+          if(example.schemaVersion !== '1.0' || !Array.isArray(example.requests)) throw Error('Evidence request fixture malformed');
+          if(!example.requests.some(request=>request.status==='MISSING' && request.blocking)) throw Error('Fixture must retain a blocking missing request');
+          JS
       - name: Run regulatory and stress regression suites
         shell: bash
         run: |
@@ -33,6 +45,10 @@ jobs:
           ICAAP_PILOT_DATA=/tmp/icaap-demo-data node raw-exposure-pilot/start.mjs > /tmp/icaap-server.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:8822/april-2027.html >/dev/null && break; sleep 1; done
           node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFile } from 'node:fs/promises';
+          import { aprilTradingHoldingDemo } from './raw-exposure-pilot/april-2027.mjs';
+          import { completeSyntheticStatutoryControls } from './raw-exposure-pilot/statutory-controls-fixture.mjs';
           import { chromium } from '/tmp/icaap-browser/node_modules/playwright/index.mjs';
           const browser=await chromium.launch({headless:true});
           try {
@@ -62,6 +78,67 @@ jobs:
             await page.getByRole('button',{name:'Run multifactor stress'}).click();
             await page.getByText('Stressed CRAR',{exact:true}).waitFor();
             await page.screenshot({path:'demo-browser.png',fullPage:true});
+            await page.getByRole('button',{name:'Banking-book investment case',exact:true}).click();
+            await page.getByRole('button',{name:'Reset shocks',exact:true}).click();
+            await page.getByLabel('Operational loss (INR crore)',{exact:true}).fill('10');
+            await page.getByText('Advanced ICAAP assumptions (optional JSON)',{exact:true}).click();
+            await page.getByRole('button',{name:'Load illustrative capital plan',exact:true}).click();
+            await page.getByRole('button',{name:'Run multifactor stress'}).click();
+            await page.getByText('Stressed CRAR',{exact:true}).waitFor();
+            await page.getByText('Capital projections',{exact:true}).waitFor();
+            await page.getByRole('button',{name:'Trading-book investment case',exact:true}).click();
+            await page.getByRole('button',{name:'Reset shocks',exact:true}).click();
+            await page.getByLabel('Equity decline (%)',{exact:true}).fill('20');
+            await page.getByText('Advanced ICAAP assumptions (optional JSON)',{exact:true}).click();
+            await page.getByRole('button',{name:'Load illustrative capital plan',exact:true}).click();
+            await page.getByRole('button',{name:'Run multifactor stress'}).click();
+            await page.getByText('Stressed CRAR',{exact:true}).waitFor();
+            await page.getByText('Capital projections',{exact:true}).waitFor();
+            await page.getByText('Source records and evidence — upload and templates',{exact:true}).click();
+            const statutoryTemplate=page.waitForEvent('download');
+            await page.getByRole('button',{name:'Download statutory evidence template',exact:true}).click();
+            const templateFile=await statutoryTemplate;
+            assert.equal(templateFile.suggestedFilename(),'ICAAP_April_statutory_controls.json');
+            const template=JSON.parse(await readFile(await templateFile.path(),'utf8'));
+            await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
+              name:'statutory-controls.json',mimeType:'application/json',buffer:Buffer.from('{"inventory":{}}')
+            });
+            await page.getByText(/Bank-wide dated perimeter and independent inventory controls are missing/).waitFor();
+            const completed=completeSyntheticStatutoryControls(aprilTradingHoldingDemo(),template);
+            await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
+              name:'synthetic-statutory-controls.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(completed))
+            });
+            await page.getByText('Statutory controls loaded.',{exact:true}).waitFor();
+            const evidence=page.waitForEvent('download');
+            await page.getByRole('button',{name:'Download calculation and evidence',exact:true}).click();
+            const report=JSON.parse(await readFile(await (await evidence).path(),'utf8'));
+            const {inventory,overlays,provisionBasis,releaseEvidence}=report.result.bridge.statutoryControls;
+            assert.ok([inventory,overlays,provisionBasis,releaseEvidence].every(control=>control.ready));
+            assert.equal(report.result.bridge.releaseAssessment.componentReconciliation,true);
+            assert.equal(report.result.bridge.releaseAssessment.statutoryRwa,null);
+            assert.equal(report.result.bridge.releaseAssessment.statutoryCrar,null);
+            completed.cashSettlements={asOf:completed.inventory.asOf,scope:completed.inventory.scope,
+              evidence:'Synthetic ledger',calendarEvidence:'Synthetic calendar',rowCount:1,grossTransferred:0,
+              rows:[{id:'DVP-01',product:'SECURITIES',method:'DVP',status:'FAILED_OPEN',dueDate:'2027-03-22',
+                daysOverdue:5,transferred:0,replacementCost:100,evidence:'Synthetic settlement failure'}]};
+            completed.releaseEvidence.ccrClasses.find(row=>row.kind==='CASH_SETTLEMENT').positionIds=['DVP-01'];
+            await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
+              name:'synthetic-cash-settlements.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(completed))
+            });
+            await page.getByText('Failed cash settlement workings',{exact:true}).click();
+            await page.getByText(/"dvpCapitalCharge": 9/).waitFor();
+            const {riskFacilityId,borrowerId}=aprilTradingHoldingDemo().ccrSets[0];
+            completed.bilateralRepo={asOf:completed.inventory.asOf,scope:completed.inventory.scope,
+              evidence:'Synthetic repo controls',rowCount:1,grossCash:100,grossSecurities:100,
+              rows:[{id:'REPO-01',product:'REPO',riskFacilityId,borrowerId,currency:'INR',securityType:'CENTRAL_GOVERNMENT_INR',
+                settlement:'BILATERAL_OPEN',netting:'NONE',dailyRemargining:'YES',dailyValuation:'YES',collateralEligible:'YES',
+                book:'BANKING',securityMaturity:'2028-04-01',cash:100,securityValue:100,evidence:'Synthetic repo',riskWeightEvidence:'Synthetic credit review'}]};
+            completed.releaseEvidence.ccrClasses.find(row=>row.kind==='SFT').positionIds=['REPO-01'];
+            await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
+              name:'synthetic-bilateral-repo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(completed))
+            });
+            await page.getByText('Bilateral repo credit risk workings',{exact:true}).click();
+            await page.getByText(/"haircut10": 0.005/).waitFor();
             if(errors.length)throw Error(errors.join('; '));
           } finally {await browser.close();}
           JS

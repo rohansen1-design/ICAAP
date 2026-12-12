@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "reportingDate": "2027-03-31",
+  "scope": "SOLO",
+  "bankId": "BANK-SUBMISSION-ID",
+  "requests": [
+    {
+      "id": "INVENTORY.PERIMETER",
+      "category": "inventory",
+      "status": "SUBMITTED",
+      "blocking": true,
+      "requiredFields": ["sourceId", "recordCount", "grossAmount", "reconciledTotal", "evidence"],
+      "evidenceRequired": ["GL/control-total extract", "preparer", "independent reviewer"],
+      "response": {
+        "submittedAt": "2027-04-05T09:00:00Z",
+        "evidenceReference": "GL-CONTROL-2027Q1-001",
+        "preparedBy": "bank.maker",
+        "reviewedBy": "",
+        "values": {
+          "sourceId": "BANK/GL/2027Q1",
+          "recordCount": 0,
+          "grossAmount": 0,
+          "reconciledTotal": 0
+        }
+      }
+    },
+    {
+      "id": "CCR.PROVISION_CAP_BASIS",
+      "category": "provision-cap",
+      "status": "MISSING",
+      "blocking": true,
+      "requiredFields": ["class", "rwa", "treatment", "basisEvidence"],
+      "evidenceRequired": ["regulatory reporting extract", "reviewed accounting-to-RWA reconciliation"],
+      "response": null
+    },
+    {
+      "id": "OVERLAY.DSIB_CCCB_SUPERVISORY",
+      "category": "overlay",
+      "status": "MISSING",
+      "blocking": true,
+      "requiredFields": ["decision", "rate", "effectiveFrom", "effectiveThrough", "officialReference", "reviewer"],
+      "evidenceRequired": ["RBI notice or supervisory decision", "independent review"],
+      "response": null
+    }
+  ]
+}

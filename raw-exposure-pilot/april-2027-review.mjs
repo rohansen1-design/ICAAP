@@ -1,7 +1,14 @@
 import {createHash} from 'node:crypto';
-import {calculateApril,calculateAprilModules,calculateAprilV2,calculateAprilV3,calculateAprilV4,calculateAprilV5,calculateAprilV6,calculateAprilV7,calculateAprilV8,calculateAprilV9,calculateAprilV10,calculateAprilV11,calculateAprilV12,calculateAprilV13,calculateAprilV14,calculateAprilV15,calculateAprilV16,calculateAprilV17,calculateAprilV18,calculateAprilV19,calculateAprilV20,calculateAprilV21,calculateAprilV22,calculateAprilV23,inputs,single} from './april-2027.mjs';
+import {legacyAprilEvidence,legacyAprilProvisionCalculation,legacyAprilReleaseAssessment,calculateApril,calculateAprilModules,calculateAprilV2,calculateAprilV3,calculateAprilV4,calculateAprilV5,calculateAprilV6,calculateAprilV7,calculateAprilV8,calculateAprilV9,calculateAprilV10,calculateAprilV11,calculateAprilV12,calculateAprilV13,calculateAprilV14,calculateAprilV15,calculateAprilV16,calculateAprilV17,calculateAprilV18,calculateAprilV19,calculateAprilV20,calculateAprilV21,calculateAprilV22,calculateAprilV23,inputs,single} from './april-2027.mjs';
 
-const version='april-2027-review.24';
+import {legacyLeverageMarginModes,legacyLeveragePresentation} from './regulatory-engine/leverage-2027.mjs';
+
+const version='april-2027-review.29';
+const provisionReconciliationVersion='april-2027-review.28';
+const sourceReconciliationVersion='april-2027-review.27';
+const leverageModesVersion='april-2027-review.26';
+const leveragePresentationVersion='april-2027-review.25';
+const previousVersion='april-2027-review.24';
 const finishedPropertyVersion='april-2027-review.23';
 const adcVersion='april-2027-review.22';
 const specialisedVersion='april-2027-review.21';
@@ -46,9 +53,10 @@ function validate(data) {
 export function replayApril(submission) {
  if(!submission||submission.hash!==digest(submission.payload))reject(409,'Snapshot integrity check failed.');
  const {data,result,engineVersion}=submission.payload;
- if(![version,finishedPropertyVersion,adcVersion,specialisedVersion,msmeVersion,retailVersion,bankVersion,sovereignVersion,splitVersion,financialCrmVersion,ratingVersion,guaranteeVersion,disclosureVersion,leverageVersion,capitalVersion,marketVersion,irDerivativeVersion,irCashVersion,equityVersion,cvaVersion,ccrVersion,operationalVersion,bridgeVersion,legacyVersion].includes(engineVersion))reject(409,'Use the engine version recorded with this snapshot.');
+ if(![version,provisionReconciliationVersion,sourceReconciliationVersion,leverageModesVersion,leveragePresentationVersion,previousVersion,finishedPropertyVersion,adcVersion,specialisedVersion,msmeVersion,retailVersion,bankVersion,sovereignVersion,splitVersion,financialCrmVersion,ratingVersion,guaranteeVersion,disclosureVersion,leverageVersion,capitalVersion,marketVersion,irDerivativeVersion,irCashVersion,equityVersion,cvaVersion,ccrVersion,operationalVersion,bridgeVersion,legacyVersion].includes(engineVersion))reject(409,'Use the engine version recorded with this snapshot.');
  const recalculate=engineVersion===legacyVersion?calculateAprilModules:engineVersion===bridgeVersion?calculateAprilV2:engineVersion===operationalVersion?calculateAprilV3:engineVersion===ccrVersion?calculateAprilV4:engineVersion===cvaVersion?calculateAprilV5:engineVersion===equityVersion?calculateAprilV6:engineVersion===irCashVersion?calculateAprilV7:engineVersion===irDerivativeVersion?calculateAprilV8:engineVersion===marketVersion?calculateAprilV9:engineVersion===capitalVersion?calculateAprilV10:engineVersion===leverageVersion?calculateAprilV11:engineVersion===disclosureVersion?calculateAprilV12:engineVersion===guaranteeVersion?calculateAprilV13:engineVersion===ratingVersion?calculateAprilV14:engineVersion===financialCrmVersion?calculateAprilV15:engineVersion===splitVersion?calculateAprilV16:engineVersion===sovereignVersion?calculateAprilV17:engineVersion===bankVersion?calculateAprilV18:engineVersion===retailVersion?calculateAprilV19:engineVersion===msmeVersion?calculateAprilV20:engineVersion===specialisedVersion?calculateAprilV21:engineVersion===adcVersion?calculateAprilV22:engineVersion===finishedPropertyVersion?calculateAprilV23:calculateApril;
- if(digest(recalculate(data))!==digest(result))reject(409,'Recalculated outputs differ from the snapshot.');
+ const replayData=engineVersion===version?data:{...data,[legacyAprilEvidence]:true,[legacyAprilProvisionCalculation]:engineVersion!==provisionReconciliationVersion,[legacyAprilReleaseAssessment]:![provisionReconciliationVersion,sourceReconciliationVersion].includes(engineVersion),[legacyLeveragePresentation]:![provisionReconciliationVersion,sourceReconciliationVersion,leverageModesVersion,leveragePresentationVersion].includes(engineVersion),[legacyLeverageMarginModes]:![provisionReconciliationVersion,sourceReconciliationVersion,leverageModesVersion].includes(engineVersion)};
+ if(digest(recalculate(replayData))!==digest(result))reject(409,'Recalculated outputs differ from the snapshot.');
  return result;
 }
 
@@ -69,6 +77,7 @@ function compareApprovedQuarters(review,current) {
  const priorRows=new Map(priorPack.lr2.map(row=>[row.row,row.current]));
  const lr2=currentPack.lr2.map(row=>{
   const priorValue=priorRows.get(row.row);
+  if(row.row==='28'&&(row.current===null||priorValue===null))return {...row,prior:priorValue,change:null};
   if(!Number.isFinite(row.current)||!Number.isFinite(priorValue))reject(409,'Comparative LR2 row '+row.row+' is unavailable.');
   return {...row,prior:priorValue,change:row.current-priorValue};
  });

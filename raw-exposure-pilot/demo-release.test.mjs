@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {demoRelease,exposureStress} from './demo-release.mjs';
-import {aprilDemo,calculateApril,financialCrmDemo} from './april-2027.mjs';
+import {aprilDemo,aprilHoldingDemo,aprilTradingHoldingDemo,calculateApril,financialCrmDemo} from './april-2027.mjs';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 test('covered baseline reconciles risk rows and capital',()=>{
  const r=demoRelease();assert.equal(r.ready,true);
@@ -129,4 +129,234 @@ test('IRRBB and liquidity transmission recognises earnings and funding costs onl
  assert.equal(standalone.ready,true);near(standalone.loss,0);near(standalone.irrbbStress.deltaNii,-2);near(standalone.liquidityStress.peakFundingGap,40);
  const r=exposureStress(d,{...scenario,transmission:{niiRecognitionPct:50,fundingSpreadBps:250,fundingDays:365,evidence:'Synthetic'}});
  assert.equal(r.ready,true);near(r.transmission.fundingCost,1);near(r.loss,2);near(r.stressed.cet1,r.baseline.cet1-2);near(r.stressed.rwa,r.baseline.rwa);
+});
+
+test('covered investment deductions and residual RWA recalculate after loss and in each forecast year',()=>{
+ const data=aprilHoldingDemo();
+ const raw=demoRelease(aprilDemo(),[]).baseline.rwa;
+ const baseline=demoRelease(data,[]);
+ assert.equal(baseline.ready,true);
+ near(baseline.baseline.cet1,120.1);
+ near(baseline.baseline.rwa,raw+30.25);
+ assert.ok(baseline.workings.leverage.result);
+ assert.equal(baseline.workings.bridge.totalRwa,null);
+ const assumptions={rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:4,at1Issuance:0,tier2Issuance:0,
+  at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic projection'};
+ const r=exposureStress(data,{id:'HOLDINGS',operationalLoss:10,compareManagementActions:true,
+  capitalPlan:{evidence:'Synthetic projection',years:[{year:1,...assumptions},{year:2,...assumptions,cet1Issuance:0,holdingCarryingValues:{'HOLD-01':11}}]}});
+ assert.equal(r.ready,true);
+ near(r.stressed.cet1,109.1);
+ near(r.stressed.rwa,raw+27.75);
+ near(r.stressed.rwa,r.rows.reduce((sum,row)=>sum+row.stressed,0));
+ const [first,second]=r.capitalPlan.years;
+ near(first.closing.cet1,122.3);
+ near(first.closing.rwa,raw+30.75);
+ near(first.closing.totalCapital-first.closing.tier1,8);
+ near(r.capitalPlan.baselineYears[0].closing.rwa,raw+32.5);
+ near(second.closing.rwa,raw+27.5);
+ near(second.closing.totalCapital-second.closing.tier1,4);
+ near(r.managementComparison.periods[0].withoutIssuance.rwa,raw+29.75);
+ data.capitalHoldingExclusions[0].sourceId=data.facilities[0].id;
+ assert.equal(demoRelease(data,[]).ready,false);
+});
+
+test('covered holding risk weights reject an unsupported zero value',()=>{
+ const data=aprilHoldingDemo();
+ data.capitalHoldingRiskWeights[0].riskWeightPct=0;
+ assert.equal(demoRelease(data,[]).ready,false);
+});
+
+test('above-threshold holdings with equal verified weights preserve the residual and are order independent',()=>{
+ const data=aprilHoldingDemo();
+ const holding=data.capitalHoldings[0],weight=data.capitalHoldingRiskWeights[0],exclusion=data.capitalHoldingExclusions[0];
+ holding.carryingValue=8;
+ exclusion.excludedAmount=8;
+ data.capitalHoldings.push({...holding,id:'HOLD-02',instrumentId:'INS-EQUITY-02',carryingValue:5});
+ data.capitalHoldingRiskWeights.push({...weight,holdingId:'HOLD-02'});
+ data.capitalHoldingExclusions.push({...exclusion,holdingId:'HOLD-02',instrumentId:'INS-EQUITY-02',sourceId:'CUSTODY-02',excludedAmount:5});
+ const run=demoRelease(data,[]);
+ assert.equal(run.ready,true);
+ const {reconciliation,residual}=run.workings.capital.holdingAssessment;
+ near(reconciliation.working[0].deduction,.9*8/13);
+ near(reconciliation.working[1].deduction,.9*5/13);
+ near(residual.creditRwa,30.25);
+ data.capitalHoldings.reverse();
+ const reordered=demoRelease(data,[]);
+ near(reordered.baseline.rwa,run.baseline.rwa);
+ near(reordered.baseline.cet1,run.baseline.cet1);
+ data.capitalHoldings[0].tier='AT1';
+ data.capitalHoldingRiskWeights[1].riskWeightPct=150;
+ const mixed=demoRelease(data,[]);
+ assert.equal(mixed.ready,true);
+ near(mixed.baseline.cet1,121-.9*8/13);
+ near(mixed.baseline.tier1,131-.9);
+ near(mixed.workings.capital.holdingAssessment.residual.creditRwa,(8*2.5+5*1.5)*12.1/13);
+});
+
+test('significant Tier 2 investment is fully deducted and cascades after annual amortisation',()=>{
+ const data=aprilHoldingDemo();
+ Object.assign(data.capitalHoldings[0],{tier:'TIER2',ownershipPct:12,
+  eligibility:'DIRECT_SIGNIFICANT_NON_EQUITY_NO_MANDATORY_CET1_DEDUCTION',significantEligibility:'INDEPENDENTLY_CONFIRMED'});
+ data.capitalHoldingRiskWeights=[];
+ data.capitalControls.holdingLeverageAssetDeduction=1;
+ data.leverageControls.assetDeduction=5;
+ const base=demoRelease(data,[]);
+ assert.equal(base.ready,true);
+ assert.ok(base.workings.leverage.result);
+ assert.equal(base.workings.capital.tier2,0);
+ assert.equal(base.workings.capital.at1,9);
+ near(base.baseline.rwa,demoRelease(aprilDemo(),[]).baseline.rwa);
+ const r=exposureStress(data,{id:'SIGNIFICANT_DEBT',operationalLoss:5,capitalPlan:{evidence:'Synthetic',
+  years:[{year:1,rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+   at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'}]}});
+ assert.equal(r.ready,true);
+ const {closing}=r.capitalPlan.years[0];
+ assert.equal(closing.holding.waterfall.remaining.TIER2,0);
+ assert.equal(closing.holding.waterfall.remaining.AT1,5);
+ assert.equal(closing.holding.residual.creditRwa,0);
+ data.capitalHoldings[0].tier='CET1';
+ assert.equal(demoRelease(data,[]).ready,false);
+});
+
+test('significant common shares reapply the recognition limit in stress and projection',()=>{
+ const data=aprilHoldingDemo();
+ Object.assign(data.capitalHoldings[0],{ownershipPct:12,eligibility:'DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION',
+  significantEligibility:'INDEPENDENTLY_CONFIRMED_NO_TIMING_DTA'});
+ const r=exposureStress(data,{id:'SIGNIFICANT_COMMON',operationalLoss:10,capitalPlan:{evidence:'Synthetic',
+  years:[{year:1,rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+   at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'}]}});
+ assert.equal(r.ready,true);
+ near(r.baseline.cet1,120.1);
+ near(r.stressed.holding.residual.creditRwa,27.75);
+ near(r.capitalPlan.years[0].closing.holding.residual.creditRwa,29.75);
+});
+
+test('joint recognition reconciles timing DTA and significant shares and transmits through forecasts',()=>{
+ const data=aprilHoldingDemo();
+ Object.assign(data.capitalHoldings[0],{ownershipPct:12,eligibility:'DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION',
+  significantEligibility:'INDEPENDENTLY_CONFIRMED_JOINT_TIMING_DTA'});
+ data.capitalAdjustments.push({id:'DTA-01',kind:'TIMING_DTA',gross:10,dtl:0,notAlreadyReflected:'YES',evidence:'Synthetic timing-difference tax asset'});
+ data.capitalControls.timingDtaGross=10;
+ data.capitalHoldingExclusions.push({holdingId:'DTA-01',instrumentId:'DTA-01',sourceId:'TAX-GL-01',book:'BANKING',
+  excludedAmount:10,rwaInventoryExcluded:'YES',evidence:'Synthetic tax GL control'});
+ const recognised=98*15/85;
+ data.capitalControls.holdingLeverageAssetDeduction=23-recognised;
+ data.leverageControls.assetDeduction=4+23-recognised;
+ const base=demoRelease(data,[]);
+ assert.equal(base.ready,true);
+ assert.ok(base.workings.leverage.result);
+ const {thresholds}=base.workings.capital.holdingAssessment;
+ near(thresholds.significantCommonShares.recognised,recognised*12.1/22.1);
+ near(thresholds.timingDifferenceDta.recognised,recognised*10/22.1);
+ near(base.baseline.cet1,98+recognised);
+ const raw=demoRelease(aprilDemo(),[]).baseline.rwa;
+ near(base.baseline.rwa,raw+2.5*recognised);
+ const r=exposureStress(data,{id:'JOINT',operationalLoss:10,capitalPlan:{evidence:'Synthetic',
+  years:[{year:1,rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+   at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'}]}});
+ assert.equal(r.ready,true);
+ near(r.stressed.rwa,raw+2.5*(88*15/85));
+ near(r.capitalPlan.years[0].closing.rwa,raw+2.5*(96*15/85));
+ data.capitalHoldingExclusions.pop();
+ assert.equal(demoRelease(data,[]).ready,false);
+});
+
+test('DTL pool offsets loss and timing DTAs pro rata before joint recognition',()=>{
+ const data=aprilHoldingDemo();
+ Object.assign(data.capitalHoldings[0],{ownershipPct:12,eligibility:'DIRECT_SIGNIFICANT_COMMON_SHARES_NO_MANDATORY_CET1_DEDUCTION',
+  significantEligibility:'INDEPENDENTLY_CONFIRMED_JOINT_TIMING_DTA'});
+ data.capitalAdjustments.push(
+  {id:'LOSS',kind:'LOSS_DTA',gross:5,dtl:1,notAlreadyReflected:'YES',evidence:'Synthetic tax GL'},
+  {id:'TIMING',kind:'TIMING_DTA',gross:10,dtl:2,notAlreadyReflected:'YES',evidence:'Synthetic tax GL'});
+ Object.assign(data.capitalControls,{lossDta:5,timingDtaGross:10,eligibleDtl:4});
+ const pool={id:'DTL',taxAuthority:'India',sameTaxAuthority:'YES',offsetPermitted:'YES',excludedFromOtherDeductions:'YES',
+  evidence:'Synthetic tax authority and independent GL reconciliation',amount:3,dtaIds:['LOSS','TIMING']};
+ data.capitalControls.dtaDtlPools=JSON.stringify([pool]);
+ data.capitalHoldingExclusions.push({holdingId:'TIMING',instrumentId:'TIMING',sourceId:'TAX-GL',book:'BANKING',
+  excludedAmount:10,rwaInventoryExcluded:'YES',evidence:'Synthetic tax GL'});
+ const baseline=demoRelease(data,[]);
+ assert.equal(baseline.ready,true);
+ const h=baseline.workings.capital.holdingAssessment;
+ assert.equal(h.preHoldingCapital.CET1,117);
+ assert.equal(h.thresholds.timingDifferenceDta.amount,8);
+ near(h.residual.creditRwa,2.5*96*15/85);
+ data.capitalControls.dtaDtlPools=JSON.stringify([{...pool,excludedFromOtherDeductions:'NO'}]);
+ assert.equal(demoRelease(data,[]).ready,false);
+ data.capitalControls.dtaDtlPools=JSON.stringify([pool]);
+ data.capitalAdjustments.at(-1).dtl=1;
+ assert.equal(demoRelease(data,[]).ready,false);
+});
+
+test('trading equity residual reruns the market book and revalues the gross investment once in stress',()=>{
+ const data=aprilTradingHoldingDemo();
+ const base=demoRelease(data,[]);
+ assert.equal(base.ready,true);
+ assert.equal(base.workings.bridge.coveredHoldingCreditRwa,0);
+ const scale=.18*3.5*12.5;
+ near(base.workings.bridge.coveredHoldingMarketRwa,12.1*scale);
+ const assumptions={year:1,rwaGrowthPct:0,netProfit:8,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+  at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic'};
+ const r=exposureStress(data,{id:'HFT',equityDeclinePct:20,capitalPlan:{evidence:'Synthetic',years:[assumptions]}});
+ assert.equal(r.ready,true);
+ near(r.loss,4.6);
+ near(r.tradingHoldingChanges[0].stressedValue,10.4);
+ near(r.stressed.holding.marketRerun.incrementalMarketRwa,10.4*scale);
+ near(r.stressed.rwa,r.rows.reduce((sum,row)=>sum+row.stressed,0));
+ near(r.capitalPlan.years[0].closing.holding.marketRerun.incrementalMarketRwa,10.4*scale);
+ near(r.capitalPlan.baselineYears[0].closing.holding.marketRerun.incrementalMarketRwa,12.9*scale);
+});
+
+test('trading capital debt residual uses the 12% specific charge and reprices under the bond shock',()=>{
+ const data=aprilTradingHoldingDemo();
+ const h=data.capitalHoldings[0];
+ h.tier='TIER2';
+ data.capitalControls.holdingLeverageAssetDeduction=0;
+ data.leverageControls.assetDeduction=4;
+ data.capitalHoldingMarketPositions={debtPositions:[{...data.irMarketPositions[0],id:'HFT-DEBT',holdingId:h.id,
+  instrument:h.instrumentId,issuerType:'CORPORATE',dirtyValue:h.carryingValue,faceValue:h.carryingValue,
+  capitalInstrumentType:'NON_EQUITY_FINANCIAL_CAPITAL',capitalTreatmentEvidence:'Synthetic financial entity capital instrument',
+  residualEligibility:'INDEPENDENT_REVIEW_APPROVED',residualEvidence:'Synthetic'}]};
+ const opening=demoRelease(data,[]);
+ assert.equal(opening.ready,true);
+ const [specific]=opening.workings.capital.holdingAssessment.marketRerun.debt.holdingSpecificRisk;
+ near(specific.rate,.12);
+ near(specific.charge,12.1*.12);
+ const stress=exposureStress(data,{id:'HFT_DEBT',bondYieldShockBps:100});
+ assert.equal(stress.ready,true);
+ assert.ok(stress.tradingHoldingChanges[0].pnl<0);
+ near(stress.stressed.rwa,stress.rows.reduce((sum,row)=>sum+row.stressed,0));
+ data.capitalHoldingMarketPositions.debtPositions[0].capitalInstrumentType='SENIOR_DEBT';
+ assert.equal(demoRelease(data,[]).ready,false);
+});
+
+test('dated trading books replace carried market RWA and rerun maturity ladders and residuals',()=>{
+ const data=aprilTradingHoldingDemo();
+ const asOf='2028-04-01',scope=data.scope;
+ const book=data.irMarketPositions[0];
+ const makePath=(maturity,holdingValue)=>({
+  asOf,scope,evidence:'Synthetic annual treasury control',derivativeCount:0,ccrTrades:[],irDerivativeTerms:[],
+  irMarketPositions:[{...book,asOf,maturity}],
+  irMarketControls:{...data.irMarketControls,asOf,rowCount:1,grossDirtyValue:book.dirtyValue},
+  equityPositions:[],
+  equityControls:{...data.equityControls,asOf,rowCount:0,grossValue:0},
+  capitalHoldingMarketPositions:{equityPositions:data.capitalHoldingMarketPositions.equityPositions.map(p=>({...p,asOf,value:holdingValue}))}
+ });
+ const year={year:1,rwaGrowthPct:0,netProfit:3,dividends:0,cet1Issuance:0,at1Issuance:0,tier2Issuance:0,
+  at1Redemption:0,tier2Redemption:0,residualPillar2:0,evidence:'Synthetic annual forecast',
+  tradingBook:{baseline:makePath('2032-04-01',13),stress:makePath('2028-09-30',13)}};
+ const scenario={id:'DATED_HFT',capitalPlan:{evidence:'Synthetic',years:[year]}};
+ const r=exposureStress(data,scenario);
+ assert.equal(r.ready,true);
+ const baseline=r.capitalPlan.baselineYears[0].closing,stress=r.capitalPlan.years[0].closing;
+ assert.equal(stress.market.asOf,asOf);
+ assert.ok(baseline.market.ir.positions[0].band>stress.market.ir.positions[0].band);
+ near(baseline.rwa-stress.rwa,baseline.market.total-stress.market.total);
+ const opening=demoRelease(data,[]);
+ const other=opening.baseline.rwa-opening.workings.market.rows.filter(x=>['ir','equity'].includes(x.id)).reduce((sum,x)=>sum+x.rwa,0)-opening.workings.bridge.coveredHoldingMarketRwa;
+ near(stress.rwa,other+stress.market.total+stress.holding.marketRerun.incrementalMarketRwa);
+ year.tradingBook.stress.irMarketPositions[0].maturity=asOf;
+ assert.throws(()=>exposureStress(data,scenario),/Resolve forecast market risk/);
+ year.tradingBook.stress.irMarketPositions[0].maturity='2028-09-30';
+ year.tradingBook.stress.capitalHoldingMarketPositions.equityPositions[0].value=12;
+ assert.throws(()=>exposureStress(data,scenario),/Reconcile the gross trading position/);
 });
