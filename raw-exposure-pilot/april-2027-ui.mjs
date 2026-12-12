@@ -165,6 +165,8 @@ statutoryFile.onchange=async()=>{
  try{
   const controls=JSON.parse(await file.text());
   if(!controls||Array.isArray(controls)||typeof controls!=='object')throw Error('Supply a statutory controls object.');
+  if(controls.schemaVersion!==undefined && controls.schemaVersion!=='1.0')throw Error('Unsupported statutory controls schema version.');
+  if(controls.bankEvidenceRequests!==undefined && (!Array.isArray(controls.bankEvidenceRequests) || controls.bankEvidenceRequests.some(request=>!request.id||!request.status)))throw Error('Bank evidence requests must include id and status.');
   if(active!==data)return;
   data.statutoryControls=controls;
   actions.push({at:new Date().toISOString(),action:'Uploaded statutory controls',file:file.name});
