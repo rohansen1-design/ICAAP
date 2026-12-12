@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "reportingDate": "2027-03-31",
+  "scope": "SOLO",
+  "bankId": "SYNTHETIC-DEMO-BANK",
+  "synthetic": true,
+  "requests": [
+    {"id":"INVENTORY.PERIMETER","category":"inventory","status":"ACCEPTED","blocking":true,"response":{"submittedAt":"2027-04-01T09:00:00Z","evidenceReference":"SYNTHETIC-GL-CONTROL","preparedBy":"synthetic.maker","reviewedBy":"synthetic.approver","values":{"sourceId":"SYNTHETIC/GL/2027Q1","recordCount":0,"grossAmount":0,"reconciledTotal":0}}},
+    {"id":"CCR.PROVISION_CAP_BASIS","category":"provision-cap","status":"ACCEPTED","blocking":true,"response":{"submittedAt":"2027-04-01T09:00:00Z","evidenceReference":"SYNTHETIC-CCR-CAP","preparedBy":"synthetic.maker","reviewedBy":"synthetic.approver","decision":"INCLUDED","values":{"classes":["BILATERAL_OTC","SFT","CASH_SETTLEMENT"],"rwa":0}}},
+    {"id":"CCR.CLEARING_DEFAULT_FUNDS","category":"CCR","status":"ACCEPTED","blocking":true,"response":{"submittedAt":"2027-04-01T09:00:00Z","evidenceReference":"SYNTHETIC-CCP-ZERO","preparedBy":"synthetic.maker","reviewedBy":"synthetic.approver","decision":"NO_EXPOSURE","values":{"QCCP_TRADE":0,"NON_QCCP_TRADE":0,"QCCP_DEFAULT_FUND":0,"NON_QCCP_DEFAULT_FUND":0}}},
+    {"id":"SCOPE.SOLO_CONSOLIDATED","category":"scope","status":"ACCEPTED","blocking":true,"response":{"submittedAt":"2027-04-01T09:00:00Z","evidenceReference":"SYNTHETIC-SCOPE","preparedBy":"synthetic.maker","reviewedBy":"synthetic.approver","decision":"SOLO_DOMESTIC_COMMERCIAL_BANK","values":{"institutionType":"DOMESTIC_COMMERCIAL_BANK","scope":"SOLO","subsidiaries":[]}}},
+    {"id":"OVERLAY.DSIB_CCCB_SUPERVISORY","category":"overlay","status":"ACCEPTED","blocking":true,"response":{"submittedAt":"2027-04-01T09:00:00Z","evidenceReference":"SYNTHETIC-OVERLAYS","preparedBy":"synthetic.maker","reviewedBy":"synthetic.approver","decision":"NO_ADDITIONAL_REQUIREMENT","values":{"dsibRate":0,"cccbRate":0,"supervisoryCet1":0,"supervisoryTier1":0,"supervisoryTotal":0}}}
+  ]
+}
