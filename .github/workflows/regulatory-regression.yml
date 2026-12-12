@@ -109,7 +109,7 @@ jobs:
             await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
               name:'statutory-controls.json',mimeType:'application/json',buffer:Buffer.from('{"inventory":{}}')
             });
-            await page.getByText(/Bank-wide dated perimeter and independent inventory controls are missing/).waitFor();
+            await page.getByText(/Bank-wide dated perimeter and independent inventory controls are missing/).first().waitFor();
             const completed=completeSyntheticStatutoryControls(aprilTradingHoldingDemo(),template);
             await page.getByLabel('Independent statutory controls (JSON)').setInputFiles({
               name:'synthetic-statutory-controls.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(completed))
