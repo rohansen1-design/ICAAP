@@ -158,7 +158,21 @@ statutoryUpload.append(statutoryFile);
 const statutoryTemplate=document.createElement('button');
 statutoryTemplate.textContent='Download statutory evidence template';
 statutoryTemplate.onclick=()=>download('ICAAP_April_statutory_controls.json',JSON.stringify(aprilStatutoryControlsTemplate(data),null,2),'application/json');
-get('files').append(statutoryUpload,statutoryTemplate);
+const syntheticEvidenceButton=document.createElement('button');
+syntheticEvidenceButton.textContent='Load synthetic bank evidence submission';
+syntheticEvidenceButton.onclick=async()=>{
+ try{
+  const response=await fetch('./bank-evidence-request-complete-synthetic.json');
+  if(!response.ok)throw Error('Synthetic evidence fixture unavailable.');
+  const controls=await response.json();
+  if(!controls.synthetic)throw Error('Synthetic evidence marker missing.');
+  data.statutoryControls=controls;
+  actions.push({at:new Date().toISOString(),action:'Loaded synthetic bank evidence submission'});
+  render();
+  status('Synthetic bank evidence loaded. Outputs remain marked synthetic.');
+ }catch(error){status('Synthetic evidence load failed. '+error.message);}
+};
+get('files').append(statutoryUpload,statutoryTemplate,syntheticEvidenceButton);
 statutoryFile.onchange=async()=>{
  const file=statutoryFile.files[0],active=data;
  if(!file)return;
