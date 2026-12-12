@@ -82,6 +82,23 @@ function render() {
  const pending=document.createElement('p');
  pending.textContent='Statutory RWA and CRAR withheld. '+result.bridge.releaseAssessment.issues.join(' · ');
  get('results').append(title,bridge,pending);
+ const requests=document.createElement('details');
+ const requestSummary=document.createElement('summary');
+ requestSummary.textContent='Bank evidence requests';
+ const requestList=document.createElement('ul');
+ const issues=result.bridge.releaseAssessment.issues??[];
+ for(const [index,issue] of issues.entries()){
+  const item=document.createElement('li');
+  item.textContent=`REQ-${String(index+1).padStart(3,'0')} · BLOCKING · ${issue}`;
+  requestList.append(item);
+ }
+ if(!issues.length){
+  const item=document.createElement('li');
+  item.textContent='No active statutory evidence requests.';
+  requestList.append(item);
+ }
+ requests.append(requestSummary,requestList);
+ get('results').append(requests);
  for(const [key,label] of [['cashSettlements','Failed cash settlement workings'],['bilateralRepo','Bilateral repo credit risk workings']]){
   const assessment=result.bridge.statutoryControls?.[key];
   if(!assessment)continue;
@@ -448,3 +465,4 @@ function renderAdditionalStress(){
  }
  panel.append(save,output);get('results').append(panel);
 }
+
