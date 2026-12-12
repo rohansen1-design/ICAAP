@@ -26,4 +26,14 @@ The request set must be generated from the current calculation and controls. It 
 
 A response may satisfy a request only when its fields, dates, scope, source identifiers and evidence reconcile to the modeled inventory. Missing, contradictory or unsupported responses remain blocking. RBI interpretation questions must remain separate from bank-data requests and cannot be closed by a bank response alone.
 
+## Request lifecycle
+
+1. Generate requests after every calculation from the active release blockers.
+2. Present each request in the UI with its blocking gate and required evidence.
+3. Accept responses only through the statutory-controls upload or an equivalent validated form.
+4. Validate dates, scope, identifiers, totals, evidence references and reviewer fields.
+5. Mark a request `ACCEPTED` only after reconciliation succeeds. Contradictions become `REJECTED` with a specific reason.
+6. Recalculate the affected component and refresh the request set. Resolved requests must not be reused from an earlier reporting date.
+7. Keep statutory RWA and CRAR withheld while any blocking request remains missing, rejected or unsupported.
+
 The UI and calculation export should show the active request list, response status, blocking impact and the exact gate that each request controls. Synthetic fixtures may demonstrate the workflow but must remain marked synthetic and must not release statutory ratios.
