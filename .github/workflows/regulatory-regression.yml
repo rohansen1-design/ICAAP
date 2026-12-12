@@ -18,6 +18,16 @@ jobs:
       - name: Install Excel and application dependencies
         working-directory: source
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate bank evidence request fixtures
+        run: |
+          node --input-type=module <<'JS'
+          import { readFile } from 'node:fs/promises';
+          const schema=JSON.parse(await readFile('raw-exposure-pilot/bank-evidence-request.schema.json','utf8'));
+          const example=JSON.parse(await readFile('raw-exposure-pilot/bank-evidence-request-example.json','utf8'));
+          if(schema.$schema !== 'https://json-schema.org/draft/2020-12/schema') throw Error('Evidence schema version missing');
+          if(example.schemaVersion !== '1.0' || !Array.isArray(example.requests)) throw Error('Evidence request fixture malformed');
+          if(!example.requests.some(request=>request.status==='MISSING' && request.blocking)) throw Error('Fixture must retain a blocking missing request');
+          JS
       - name: Run regulatory and stress regression suites
         shell: bash
         run: |
