@@ -43,7 +43,13 @@ jobs:
           npm install --prefix /tmp/icaap-browser playwright --no-audit --no-fund
           /tmp/icaap-browser/node_modules/.bin/playwright install --with-deps chromium
           ICAAP_PILOT_DATA=/tmp/icaap-demo-data node raw-exposure-pilot/start.mjs > /tmp/icaap-server.log 2>&1 &
-          for i in {1..30}; do curl -fsS http://127.0.0.1:8822/april-2027.html >/dev/null && break; sleep 1; done
+          ready=false
+          for i in {1..30}; do if curl -fsS http://127.0.0.1:8822/april-2027.html >/dev/null; then ready=true; break; fi; sleep 1; done
+          if [ "$ready" != true ]; then
+            echo 'ICAAP server failed to start'
+            cat /tmp/icaap-server.log
+            exit 1
+          fi
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import { readFile } from 'node:fs/promises';
