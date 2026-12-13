@@ -102,6 +102,7 @@ jobs:
             await page.getByText('Capital projections',{exact:true}).waitFor();
             await page.getByText('Source records and evidence — upload and templates',{exact:true}).click();
             await page.getByRole('button',{name:'Load synthetic bank evidence submission',exact:true}).waitFor();
+            await page.getByRole('button',{name:'Download RBI Section D ICAAP checklist',exact:true}).waitFor();
             const statutoryTemplate=page.waitForEvent('download');
             await page.getByRole('button',{name:'Download statutory evidence template',exact:true}).click();
             const templateFile=await statutoryTemplate;
