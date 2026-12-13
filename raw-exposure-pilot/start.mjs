@@ -6,6 +6,7 @@ const files=new Map([['/','index.html'],['/style.css','style.css'],['/ui.mjs','u
 files.set('/pilot.html','pilot.html');
 files.set('/pilot-ui.mjs','pilot-ui.mjs');
 files.set('/regulatory-engine/capital-overlays.mjs','regulatory-engine/capital-overlays.mjs');
+files.set('/regulatory-engine/april-release-controls.mjs','regulatory-engine/april-release-controls.mjs');
 files.set('/regulatory-engine/eligible-capital.mjs','regulatory-engine/eligible-capital.mjs');
 files.set('/regulatory-engine/holding-thresholds.mjs','regulatory-engine/holding-thresholds.mjs');
 files.set('/regulatory-engine/capital-deduction-waterfall.mjs','regulatory-engine/capital-deduction-waterfall.mjs');

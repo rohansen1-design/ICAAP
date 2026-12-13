@@ -1,3 +1,5 @@
+import {aprilRuleVerification,assessAprilBilateralRepo,assessAprilCashSettlements,assessAprilStatutoryEvidence,reconcileAprilInventory,reconcileAprilOverlays,reconcileAprilProvisionBasis} from './regulatory-engine/april-release-controls.mjs';
+import {assessCapitalOverlays} from './regulatory-engine/capital-overlays.mjs';
 import {adcFields,finishedPropertyFields,otherPropertyFields} from './regulatory-engine/real-estate-2027.mjs';
 import {specialisedFields} from './regulatory-engine/specialised-lending-2027.mjs';
 import {retailFields} from './regulatory-engine/retail-2027.mjs';
@@ -5,8 +7,8 @@ import {financialCrmFields} from './regulatory-engine/financial-crm-2027.mjs';
 import {ratingRegisterFields} from './regulatory-engine/rating-register-2027.mjs';
 import {applyGuarantees,guaranteeFields} from './regulatory-engine/guarantee-2027.mjs';
 import {leverageDisclosure} from './regulatory-engine/leverage-disclosure-2027.mjs';
-import {calculateLeverage,leverageFields} from './regulatory-engine/leverage-2027.mjs';
-import {assessEligibleCapital,capitalFields} from './regulatory-engine/eligible-capital.mjs';
+import {legacyLeveragePresentation,calculateLeverage,leverageFields} from './regulatory-engine/leverage-2027.mjs';
+import {assessCoveredCapitalWithProvisions,assessEligibleCapital,capitalFields} from './regulatory-engine/eligible-capital.mjs';
 import {calculateIrMarket,irMarketFields} from './regulatory-engine/ir-market-2027.mjs';
 import {calculateEquity,equityFields} from './regulatory-engine/equity-2027.mjs';
 import {calculateCva,cvaFields} from './regulatory-engine/cva-2027.mjs';
@@ -270,6 +272,31 @@ export function calculateAprilV12(data,useRegister=false) {
  return {...previous,leverageDisclosure:leverageDisclosure(data,previous.leverage)};
 }
 
+export function aprilHoldingDemo() {
+ const data=aprilDemo();
+ data.capitalHoldings=[{id:'HOLD-01',issuerId:'INS-01',instrumentId:'INS-EQUITY-01',tier:'CET1',carryingValue:13,
+  ownershipPct:5,reciprocal:'NO',book:'BANKING',eligibility:'DIRECT_NONAFFILIATE_NO_MANDATORY_CET1_DEDUCTION',
+  evidence:'Synthetic ordinary equity in an unconsolidated non-affiliate insurer, reviewed for special deductions'}];
+ Object.assign(data.capitalControls,{holdingsGross:13,holdingsEvidence:'Synthetic custody and GL control',
+  holdingActivation:'COVERED_BANKING_HOLDINGS',holdingActivationEvidence:'Synthetic scope and no speculative unlisted equity',
+  holdingLeverageAssetDeduction:.9,holdingLeverageEvidence:'Synthetic investment carrying amount within other GL assets'});
+ data.capitalHoldingRiskWeights=[{holdingId:'HOLD-01',riskWeightPct:250,approval:'INDEPENDENT_REVIEW_APPROVED',evidence:'Synthetic ordinary equity classification under April credit risk Table 8'}];
+ data.capitalHoldingExclusions=[{holdingId:'HOLD-01',sourceId:'CUSTODY-01',instrumentId:'INS-EQUITY-01',book:'BANKING',
+  excludedAmount:13,rwaInventoryExcluded:'YES',evidence:'Synthetic excluded custody inventory'}];
+ data.leverageControls.assetDeduction+=.9;
+ return data;
+}
+
+export function aprilTradingHoldingDemo(){
+ const data=aprilHoldingDemo(),holding=data.capitalHoldings[0];
+ holding.book='HFT';
+ data.capitalHoldingExclusions[0].book='HFT';
+ data.capitalHoldingRiskWeights=[];
+ data.capitalHoldingMarketPositions={equityPositions:[{...data.equityPositions[0],id:'HFT-EQUITY-01',holdingId:holding.id,
+  instrument:holding.instrumentId,value:holding.carryingValue,residualEligibility:'INDEPENDENT_REVIEW_APPROVED',residualEvidence:'Synthetic holding market terms'}]};
+ return data;
+}
+
 export function guaranteedNbfcDemo() {
  const data=aprilDemo();
  const facility=data.facilities.find(row=>row.id==='NBFC-1');
@@ -352,17 +379,36 @@ export function calculateAprilV23(data) {
  return calculateAprilV13(data,'FINISHED_PROPERTY');
 }
 
+export const legacyAprilReleaseAssessment=Symbol('legacy April release assessment');
+
+export const legacyAprilEvidence=Symbol('legacy April release evidence');
+export const legacyAprilProvisionCalculation=Symbol('legacy April provision calculation');
+export const aprilScenarioProvisionBasis=Symbol('April scenario provision basis');
+
 export function calculateApril(data) {
  const result=calculateAprilV13(data,'OTHER_PROPERTY');
+ const inventoryControls=data.statutoryControls?reconcileAprilInventory(data,data.statutoryControls.inventory):null;
+ const sourceBasis=data.statutoryControls?.provisionBasis;
+ const scenarioBasis=data[aprilScenarioProvisionBasis];
+ const selectedBasis=scenarioBasis??sourceBasis;
+ const provisionEnabled=!data[legacyAprilProvisionCalculation]&&Number(data.capitalControls?.generalProvisions)>0&&(inventoryControls?.ready||scenarioBasis)&&
+  ['INCLUDED','EXCLUDED'].includes(selectedBasis?.ccrTreatment)&&String(selectedBasis?.ccrTreatmentEvidence??'').trim()&&
+  (!(data.capitalHoldings??[]).some(h=>Number(h.carryingValue)>0)||data.capitalControls?.holdingActivation==='COVERED_BANKING_HOLDINGS');
+ if(provisionEnabled&&Number.isFinite(result.credit.creditRwa)&&Number.isFinite(result.ccr.rwa)){
+  const capital=assessEligibleCapital(data,{totalRwa:null,creditRwa:null,numeratorOnly:true,aprilProvisionBasis:{ready:true,cap:0}});
+  result.capital={...capital,rule:result.capital.rule,
+   questions:capital.questions.map(item=>({...item,row:data[item.section]?.[item.row]?.id??item.row,question:item.message})),
+   capitalRatio:null,leverageRatio:null};
+ }
  const assessment=result.capital.holdingAssessment;
  if(assessment?.residualCoverage&&assessment.reconciliation.working.some(w=>w.residual>0)){
   const residual=assessment.residualCoverage;
   const base=result.bridge.coveredSubtotal;
-  result.bridge.holdingResidualBridge={creditRwa:residual.creditRwa,marketRwa:residual.marketRwa,baseCoveredRwa:base,indicativeRwa:base===null?null:base+residual.creditRwa+residual.marketRwa,previewOnly:true,assumption:'Covered RWA excludes the entire holding inventory; independent source reconciliation required'};
+  result.bridge.holdingResidualBridge={creditRwa:residual.creditRwa,marketRwa:residual.marketRwa,baseCoveredRwa:base,indicativeRwa:base===null||residual.tradingRwaPending?null:base+residual.creditRwa+residual.marketRwa,previewOnly:true,assumption:'Covered RWA excludes the entire holding inventory; independent source reconciliation required'};
  }
  if(result.bridge.holdingResidualBridge){
   const b=result.bridge.holdingResidualBridge;
-  const inventory=[...(data.facilities??[]),...(data.equityPositions??[]),...(data.irMarketPositions??[]),...(data.ccrTrades??[])];
+  const inventory=[...(data.facilities??[]),...(data.positions??[]),...(data.equityPositions??[]),...(data.irMarketPositions??[]),...(data.ccrTrades??[])];
   const holdings=result.capital.holdingWorking;
   const exclusions=data.capitalHoldingExclusions??[];
   const valid=exclusions.length===holdings.filter(h=>h.carryingValue>0).length&&new Set(exclusions.map(e=>e.sourceId)).size===exclusions.length&&holdings.filter(h=>h.carryingValue>0).every(h=>exclusions.filter(e=>e.holdingId===h.id&&e.instrumentId===h.instrumentId&&e.book===h.book&&Math.abs(Number(e.excludedAmount)-h.carryingValue)<1e-8&&e.rwaInventoryExcluded==='YES'&&String(e.evidence??'').trim()&&String(e.sourceId??'').trim()).length===1)&&!inventory.some(row=>exclusions.some(e=>row.id===e.sourceId||row.instrumentId===e.instrumentId||row.instrument===e.instrumentId));
@@ -394,14 +440,83 @@ export function calculateApril(data) {
    const candidate={...result.capital,...approved,ready:true,deducted:result.capital.working.filter(w=>['GOODWILL','INTANGIBLE','LOSS_DTA'].includes(w.kind)).reduce((sum,w)=>sum+w.recognised,0)+approved.leverageAssetDeduction};
    const leverage=calculateLeverage(data,{...result,capital:candidate});
    result.bridge.holdingCapitalBridge.leverageCheck={ready:!!leverage.result,questions:leverage.questions,result:leverage.result??null};
-   result.bridge.holdingCapitalBridge.coveredRatios=leverage.result&&result.bridge.coveredSubtotal>0?{cet1:100*approved.cet1/result.bridge.coveredSubtotal,tier1:100*approved.tier1/result.bridge.coveredSubtotal,total:100*approved.total/result.bridge.coveredSubtotal,leverage:leverage.result.ratio,previewOnly:true}:null;
+   result.bridge.holdingCapitalBridge.coveredRatios=leverage.result&&result.bridge.coveredSubtotal>0?{cet1:100*approved.cet1/result.bridge.coveredSubtotal,tier1:100*approved.tier1/result.bridge.coveredSubtotal,total:100*approved.total/result.bridge.coveredSubtotal,leverage:data[legacyLeveragePresentation]?undefined:leverage.result.indicativeRatioPct,previewOnly:true}:null;
   }catch(e){result.bridge.holdingCapitalBridge.exclusionError=e.message;}
  }
- result.bridge.releaseAssessment=assessAprilRelease(result);
+ if(result.capital.preHoldingCapital){
+  try{
+   const holdings=result.capital.holdingWorking;
+   // The whole holding is excluded from source RWA before residual exposures are added back.
+   const exclusionInventory=[...holdings,...(result.capital.timingDta??[]).map(w=>({id:w.id,instrumentId:w.id,book:'BANKING',carryingValue:w.gross}))];
+   if(new Set(exclusionInventory.map(h=>h.id)).size!==exclusionInventory.length)throw Error('Duplicate identifier in investment and DTA inventory.');
+   const excluded=exclusionInventory.map(h=>({holdingId:h.id,carryingValue:h.carryingValue,residual:0,deduction:h.carryingValue}));
+   const exclusions=(data.capitalHoldingExclusions??[]).map(e=>({...e,excludedAmount:String(e.excludedAmount??'').trim()?Number(e.excludedAmount):NaN}));
+   const checked=reconcileExcludedHoldings(excluded,exclusionInventory,exclusions);
+   const inventory=[...(data.facilities??[]),...(data.positions??[]),...(data.equityPositions??[]),...(data.irMarketPositions??[]),...(data.ccrTrades??[])];
+   if(inventory.some(row=>exclusions.some(e=>row.id===e.sourceId||row.instrumentId===e.instrumentId||row.instrument===e.instrumentId)))throw Error('Holding already present in covered RWA inventory.');
+   if(!Number.isFinite(result.bridge.coveredSubtotal)||result.bridge.coveredSubtotal<=0)throw Error('Resolve base RWA before applying holding adjustments.');
+   const provisionInput=provisionEnabled?{creditRwa:result.credit.creditRwa,ccrRwa:result.ccr.rwa,
+    ccrTreatment:selectedBasis.ccrTreatment,ccrTreatmentEvidence:selectedBasis.ccrTreatmentEvidence,
+    grossProvisions:result.capital.grossGeneralProvisions}:null;
+   const holding=assessCoveredCapitalWithProvisions(data,holdings,result.capital.preHoldingCapital,result.capital.timingDta,provisionInput);
+   if(holding.provision&&!scenarioBasis&&(!String(sourceBasis.creditRwa??'').trim()||!String(sourceBasis.ccrRwa??'').trim()||
+      !Number.isFinite(Number(sourceBasis.creditRwa))||!Number.isFinite(Number(sourceBasis.ccrRwa))||
+      Math.abs(Number(sourceBasis.creditRwa)-result.credit.creditRwa-holding.residual.creditRwa)>=1e-7||
+      Math.abs(Number(sourceBasis.ccrRwa)-result.ccr.rwa)>=1e-7||!String(sourceBasis.evidence??'').trim()))
+    throw Error('Reconcile independent credit RWA after holding residuals and the counterparty default RWA control.');
+   const {waterfall:w,residual}=holding;
+   const marketRerun=coveredHoldingMarket(data,holding,holdings);
+   if(marketRerun)holding.marketRerun=marketRerun;
+   result.capital={...result.capital,ready:true,cet1:w.remaining.CET1,at1:w.remaining.AT1,tier1:w.tier1,tier2:w.remaining.TIER2,total:w.total,holdingAssessment:holding,...(holding.provision?{provisions:holding.provision.recognised,provisionCap:holding.provision.cap}:{})};
+   result.bridge.coveredSubtotal+=residual.creditRwa+(marketRerun?.incrementalMarketRwa??0);
+   const increments={credit:residual.creditRwa,ir:marketRerun?.debt.incrementalMarketRwa??0,equity:marketRerun?.equity.incrementalMarketRwa??0};
+   result.bridge.rows=result.bridge.rows.map(row=>increments[row.id]?{...row,rwa:row.rwa+increments[row.id]}:row);
+   if(marketRerun)result.bridge.coveredHoldingMarketRwa=marketRerun.incrementalMarketRwa;
+   result.bridge.coveredHoldingCreditRwa=residual.creditRwa;
+   result.bridge.holdingInventoryCheck=checked;
+   const holdingTier1Deduction=holding.preHoldingCapital.CET1+holding.preHoldingCapital.AT1-w.tier1;
+   const c=data.capitalControls;
+   const assetDeduction=Number(c.holdingLeverageAssetDeduction);
+   if(holding.provision&&holdingTier1Deduction===0&&!exclusionInventory.length){
+    result.leverage=calculateLeverage(data,result);
+    result.leverageDisclosure=leverageDisclosure(data,result.leverage);
+   }else if(typeof c.holdingLeverageEvidence==='string'&&c.holdingLeverageEvidence.trim()&&c.holdingLeverageAssetDeduction!==''&&Math.abs(assetDeduction-holdingTier1Deduction)<1e-7){
+    result.leverage=calculateLeverage(data,{...result,capital:{...result.capital,deducted:result.capital.deducted+assetDeduction}});
+    result.leverageDisclosure=leverageDisclosure(data,result.leverage);
+   }
+  }catch(error){
+   result.capital.questions.push({field:'holdingsEvidence',question:error.message});
+  }
+ }
+ if(data.statutoryControls){
+  const inventory=inventoryControls;
+  const overlays=reconcileAprilOverlays(data,inventory);
+  const provisionBasis=reconcileAprilProvisionBasis(data,result,inventory);
+  result.bridge.statutoryControls={inventory,overlays,provisionBasis,ruleVerification:aprilRuleVerification};
+  const bilateralRepo=assessAprilBilateralRepo(data,result.credit);
+  if(bilateralRepo)result.bridge.statutoryControls.bilateralRepo=bilateralRepo;
+  const cashSettlements=assessAprilCashSettlements(data);
+  if(cashSettlements)result.bridge.statutoryControls.cashSettlements=cashSettlements;
+  if(!data[legacyAprilEvidence]&&data.statutoryControls.releaseEvidence)
+   result.bridge.statutoryControls.releaseEvidence=assessAprilStatutoryEvidence(data,result,result.bridge.statutoryControls);
+  if(data[legacyAprilProvisionCalculation]&&Number(data.capitalControls?.generalProvisions)>0&&provisionBasis.ready&&
+     !(data.capitalHoldings??[]).some(h=>Number(h.carryingValue)>0)&&
+     !(data.capitalAdjustments??[]).some(w=>w.kind==='TIMING_DTA'&&Number(w.gross)>0)){
+   const capital=assessEligibleCapital(data,{totalRwa:null,creditRwa:provisionBasis.rwa,numeratorOnly:true,aprilProvisionBasis:provisionBasis});
+   result.capital={...capital,rule:result.capital.rule,
+    questions:capital.questions.map(item=>({...item,row:data[item.section]?.[item.row]?.id??item.row,question:item.message})),
+    capitalRatio:null,leverageRatio:null};
+   result.leverage=calculateLeverage(data,result);
+   result.leverageDisclosure=leverageDisclosure(data,result.leverage);
+  }
+  if(overlays.ready&&inventory.ready&&result.capital.ready&&result.bridge.coveredSubtotal>0)
+   result.bridge.statutoryControls.coveredHeadroom=assessCapitalOverlays({...result.capital,rwa:result.bridge.coveredSubtotal},overlays);
+ }
+ result.bridge.releaseAssessment=assessAprilRelease(result,{legacy:data[legacyAprilReleaseAssessment],legacyEvidence:data[legacyAprilEvidence]});
  return result;
 }
 
-export function assessAprilRelease(result){
+export function assessAprilRelease(result,{legacy=false,legacyEvidence=false}={}){
  const expected=['credit','operational','ccr','cva','ir','equity','fx'];
  const rows=result.bridge.rows;
  const issues=[];
@@ -412,9 +527,49 @@ export function assessAprilRelease(result){
  if(rows.some(r=>!expected.includes(r.id)))issues.push('Unexpected RWA component');
  const sum=rows.reduce((s,r)=>s+r.rwa,0);
  if(!Number.isFinite(result.bridge.coveredSubtotal)||Math.abs(sum-result.bridge.coveredSubtotal)>1e-7)issues.push('Covered subtotal reconciliation failed');
- if(!result.capital.ready)issues.push('Eligible capital numerator unresolved');
+ const amountMatches=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<1e-7;
+ if(!legacy){
+  const market=Object.fromEntries(result.market.rows.map(row=>[row.id,row.rwa]));
+  const holdingMarket=result.capital.holdingAssessment?.marketRerun;
+  const sources={
+   credit:result.credit.creditRwa===null?null:result.credit.creditRwa+(result.bridge.coveredHoldingCreditRwa??0),
+   operational:result.operational.result?.rwa,ccr:result.ccr.rwa,cva:result.cva.result?.rwa,fx:market.fx,
+   ir:market.ir===null?null:market.ir+(holdingMarket?.debt.incrementalMarketRwa??0),
+   equity:market.equity===null?null:market.equity+(holdingMarket?.equity.incrementalMarketRwa??0)
+  };
+  for(const row of rows)if(expected.includes(row.id)&&!amountMatches(row.rwa,sources[row.id]))
+   issues.push('Source workings mismatch for RWA component: '+row.id);
+ }
+ const componentReconciliation=issues.length===0;
+ const {capital}=result;
+ if(!capital.ready||(!legacy&&(!amountMatches(capital.cet1+capital.at1,capital.tier1)||
+    !amountMatches(capital.tier1+capital.tier2,capital.total))))issues.push('Eligible capital numerator unresolved');
  if(result.bridge.pending.length)issues.push(...result.bridge.pending);
- return {componentReconciliation:issues.filter(x=>x.includes('RWA component')||x.includes('subtotal')).length===0,issues,statutoryReady:false,statutoryRwa:null,statutoryCrar:null};
+ if(!legacy){
+  if(!Number.isFinite(sum)||sum<=0)issues.push('A positive reconciled statutory denominator is required.');
+  const controls=result.bridge.statutoryControls;
+  if(controls){
+   issues.push(...controls.inventory.issues,...controls.overlays.issues,...controls.provisionBasis.issues,...controls.ruleVerification.issues);
+   if(controls.releaseEvidence)issues.push(...controls.releaseEvidence.issues);
+   else if(!legacyEvidence)issues.push('Independent class-level CCR reconciliation and dated bank supervisory evidence are missing.');
+   if(controls.bilateralRepo){
+    issues.push(...controls.bilateralRepo.issues);
+    if(controls.bilateralRepo.workings.length)issues.push('Bilateral repo workings await statutory RWA and general-provision basis mapping.');
+   }
+   if(controls.cashSettlements){
+    issues.push(...controls.cashSettlements.issues);
+    if(controls.cashSettlements.workings.length)
+     issues.push('Cash settlement workings await statutory RWA and general-provision basis mapping.');
+   }
+   if(!result.leverage.result)issues.push('Leverage exposure or qualifying Tier 1 reconciliation is unresolved.');
+  }else{
+   issues.push('Bank-wide exposure inventory and independent completeness controls are outside the supported portfolio scope.');
+   issues.push('Statutory rule versions and applicable institution overlays are not fully verified for release.');
+  }
+ }
+ const statutoryReady=!legacy&&issues.length===0;
+ const statutoryRwa=statutoryReady?sum:null;
+ return {componentReconciliation,issues,statutoryReady,statutoryRwa,statutoryCrar:statutoryReady?100*capital.total/sum:null};
 }
 
 export function leverageDisclosureCsv(disclosure) {
@@ -458,8 +613,9 @@ export function readUpload(group,source) {
  if (row.length||pending) rows.push([...row,cell]);
  const [columns,...records]=rows.filter(cells=>cells.some(value=>value.trim()!==''));
  const keys=inputs[group].split(' ');
- if (!columns||columns.length!==keys.length||new Set(columns).size!==columns.length||
-     columns.some(key=>!keys.includes(key))) throw Error('Use the column headers in the downloaded template.');
+ const expectedKeys=group==='capitalControls'?keys.filter(key=>!['timingDtaGross','dtaDtlPools'].includes(key)||columns?.includes(key)):keys;
+ if (!columns||columns.length!==expectedKeys.length||new Set(columns).size!==columns.length||
+     columns.some(key=>!expectedKeys.includes(key))) throw Error('Use the column headers in the downloaded template.');
  if (records.some(cells=>cells.length!==columns.length)) throw Error('A record has the wrong number of columns.');
  const parsed=records.map(cells=>Object.fromEntries(columns.map((key,i)=>[
   key,key==='loanOrdinal'&&cells[i]!==''?Number(cells[i]):cells[i]
@@ -487,7 +643,7 @@ export function readUpload(group,source) {
  }
 
  // Restricted debt residual rerun: preserve the existing currency ladders and specific-risk controls.
- export function previewHoldingDebtRerun(data,working,holdings,positions){
+ export function previewHoldingDebtRerun(data,working,holdings,positions,holdingDebtIds=new Set()){
  const expected=working.filter(w=>w.residual>0&&holdings.find(h=>h.id===w.holdingId)?.book==='HFT');
  if(!Array.isArray(positions)||positions.length!==expected.length)throw Error('Incomplete debt residual inventory');
  const ids=new Set((data.irMarketPositions??[]).map(p=>p.id));
@@ -498,18 +654,50 @@ export function readUpload(group,source) {
  }
  const base=calculateIrMarket(data,true);
  const all=[...(data.irMarketPositions??[]),...positions];
- const rerun=calculateIrMarket({...data,irMarketPositions:all,irMarketControls:{...data.irMarketControls,rowCount:all.length,grossDirtyValue:all.reduce((s,p)=>s+Math.abs(Number(p.dirtyValue)),0)}},true);
+ const rerun=calculateIrMarket({...data,irMarketPositions:all,irMarketControls:{...data.irMarketControls,rowCount:all.length,grossDirtyValue:all.reduce((s,p)=>s+Math.abs(Number(p.dirtyValue)),0)}},true,holdingDebtIds);
  const charge=x=>[x.generalCharge,x.specificCharge].every(Number.isFinite)?x.generalCharge+x.specificCharge:null;
  const a=charge(base),b=charge(rerun);
  if(a===null||b===null||base.questions.length||rerun.questions.length)throw Error('Debt residual market risk rerun unresolved');
- return {baseMarketRwa:a*1.3*12.5,recomputedMarketRwa:b*1.3*12.5,incrementalMarketRwa:(b-a)*1.3*12.5,previewOnly:true};
+ return {baseMarketRwa:a*1.3*12.5,recomputedMarketRwa:b*1.3*12.5,incrementalMarketRwa:(b-a)*1.3*12.5,...(holdingDebtIds.size?{holdingSpecificRisk:rerun.positions.filter(p=>holdingDebtIds.has(p.id)).map(p=>({id:p.id,rate:p.specificRate,charge:p.specificCharge}))}:{}),previewOnly:true};
  }
 
-export function previewCombinedHoldingMarketRerun(data,working,holdings,{equityPositions=[],debtPositions=[]}={}){
+export function previewCombinedHoldingMarketRerun(data,working,holdings,{equityPositions=[],debtPositions=[]}={},holdingDebtIds=new Set()){
  const expected=working.filter(w=>w.residual>0&&holdings.find(h=>h.id===w.holdingId)?.book==='HFT');
  const positions=[...equityPositions,...debtPositions];
  if(positions.length!==expected.length||new Set(positions.map(p=>p.holdingId)).size!==positions.length||new Set(positions.map(p=>p.id)).size!==positions.length||positions.some(p=>!expected.some(w=>w.holdingId===p.holdingId)))throw Error('Trading holding allocation must be complete and disjoint');
  const equity=previewHoldingEquityRerun(data,expected.filter(w=>equityPositions.some(p=>p.holdingId===w.holdingId)),holdings,equityPositions);
- const debt=previewHoldingDebtRerun(data,expected.filter(w=>debtPositions.some(p=>p.holdingId===w.holdingId)),holdings,debtPositions);
+ const debt=previewHoldingDebtRerun(data,expected.filter(w=>debtPositions.some(p=>p.holdingId===w.holdingId)),holdings,debtPositions,holdingDebtIds);
  return {equity,debt,baseMarketRwa:equity.baseMarketRwa+debt.baseMarketRwa,recomputedMarketRwa:equity.recomputedMarketRwa+debt.recomputedMarketRwa,incrementalMarketRwa:equity.incrementalMarketRwa+debt.incrementalMarketRwa,previewOnly:true};
+}
+
+// Gross valued positions are reconciled in the opening run. Apply computed residual sizes
+// to those same terms before rerunning the portfolio capital charges in each scenario.
+export function coveredHoldingMarket(data,holding,holdings,{checkGross=true}={}){
+ const trading=holdings.filter(h=>h.book==='HFT');
+ const source=data.capitalHoldingMarketPositions??{};
+ const equity=source.equityPositions??[],debt=source.debtPositions??[];
+ if(!trading.length&&!equity.length&&!debt.length)return null;
+ const rows=[...equity,...debt];
+ if(rows.length!==trading.length||new Set(rows.map(p=>p.id)).size!==rows.length||
+    new Set(rows.map(p=>p.holdingId)).size!==rows.length||
+    rows.some(p=>[...(data.equityPositions??[]),...(data.irMarketPositions??[])].some(b=>b.id===p.id)))
+  throw Error('Reconcile unique trading holdings and gross market positions.');
+ const positions={equityPositions:[],debtPositions:[]};
+ for(const h of trading){
+  const p=rows.find(row=>row.holdingId===h.id);
+  const isEquity=h.tier==='CET1';
+  const key=isEquity?'value':'dirtyValue';
+  if(!p||!p.id||p.instrument!==h.instrumentId||p.book!=='HFT'||p.side!=='LONG'||
+     !(isEquity?equity:debt).includes(p)||(!isEquity&&(p.capitalInstrumentType!=='NON_EQUITY_FINANCIAL_CAPITAL'||
+      p.issuerType!=='CORPORATE'||!String(p.capitalTreatmentEvidence??'').trim()||!(Number(p.faceValue)>0)||!(Number(p.dirtyValue)>0)))||p.residualEligibility!=='INDEPENDENT_REVIEW_APPROVED'||
+     !String(p.residualEvidence??'').trim()||!Number.isFinite(Number(p[key]))||Number(p[key])<0||
+     (checkGross&&Math.abs(Number(p[key])-h.carryingValue)>1e-8))
+   throw Error('Reconcile the gross trading position and instrument terms for '+h.id);
+  const working=holding.reconciliation.working.find(w=>w.holdingId===h.id);
+  if(working.residual>0){
+   const face=isEquity?{}:{faceValue:Number(p.faceValue)*working.residual/Number(p.dirtyValue),capitalDeductionTreatment:'NOT_DEDUCTED'};
+   positions[isEquity?'equityPositions':'debtPositions'].push({...p,...face,[key]:working.residual});
+  }
+ }
+ return previewCombinedHoldingMarketRerun(data,holding.reconciliation.working,holdings,positions,new Set(positions.debtPositions.map(p=>p.id)));
 }

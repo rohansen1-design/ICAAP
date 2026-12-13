@@ -26,13 +26,22 @@ export function fxOptionDelta(t,asOf){
 }
 const marginValues=['variationMargin','netIndependentCollateral','threshold','minimumTransfer','estimatedMpor'];
 
-export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}},credit) {
+export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={},statutoryControls},credit) {
  const questions=[],workings=[];
+ const incurred=statutoryControls?.incurredCva;
+ const writeDowns=Array.isArray(incurred?.rows)?incurred.rows:[];
  const ask=(field,question,row=null)=>questions.push({field,question,row});
  if(reportingRegime(asOf).id!=='APRIL_2027'||!['SOLO','CONSOLIDATED'].includes(scope)||
     ccrControls.asOf!==asOf||ccrControls.scope!==scope||!text(ccrControls.methodEvidence)) {
   ask('ccrControls','Provide the dated perimeter and evidence of mandatory or elected SA-CCR applicability.');
  }
+ if(incurred!==undefined&&(incurred?.asOf!==asOf||incurred?.scope!==scope||!text(incurred?.evidence)||
+    !Array.isArray(incurred?.rows)||!nonnegative(incurred?.total)||writeDowns.some(r=>!r||!text(r.borrowerId)||
+     !nonnegative(r.amount)||!text(r.evidence)||r.dvaExcluded!=='YES'||r.notAlreadyInTradeValuations!=='YES'||
+     !ccrSets.some(s=>s.borrowerId===r.borrowerId))||
+    new Set(writeDowns.map(r=>r?.borrowerId)).size!==writeDowns.length||
+    Math.abs(Number(incurred?.total)-writeDowns.reduce((sum,r)=>sum+Number(r?.amount),0))>1e-7))
+  ask('incurredCva','Reconcile dated incurred CVA write-downs, DVA exclusions and pre-write-down trade valuations.');
  const mtm=ccrTrades.reduce((sum,trade)=>sum+Number(trade.mtm),0);
  if(!number(ccrControls.tradeCount)||Number(ccrControls.tradeCount)!==ccrTrades.length||
     !number(ccrControls.netMtm)||!Number.isFinite(mtm)||Math.abs(mtm-Number(ccrControls.netMtm))>1e-7||
@@ -57,7 +66,7 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
    ask('nettingStatus','Confirm legally enforceable close-out netting before combining trades.',s.id);
   const isFx=p=>['FX_FORWARD','FX_OPTION'].includes(p);
   const multi=product=>trades.filter(t=>isFx(product)?isFx(t.product):t.product===product).length>1;
-  if(!text(s.zeroIncurredCvaEvidence))
+  if(!text(s.zeroIncurredCvaEvidence)&&!writeDowns.some(r=>r?.borrowerId===s.borrowerId))
    ask('incurredCva','Supply evidence confirming zero incurred CVA for this supported case.',s.id);
   const proxy=credit.workings.find(t=>t.id===s.riskFacilityId&&t.borrowerId===s.borrowerId);
   const p=proxy?.evidence;
@@ -165,5 +174,20 @@ export function calculateCcr({asOf,scope,ccrTrades=[],ccrSets=[],ccrControls={}}
   workings.push({setId:s.id,borrowerId:s.borrowerId,trades:lines,value,collateral,nica,current,cap,ead,
    riskWeight:proxy.riskWeight,counterpartyClassification:proxy.evidence.classification,rwa,evidence:s});
  }
- return {rule,questions,workings,rwa:questions.length?null:workings.reduce((sum,set)=>sum+set.rwa,0)};
+ const defaultAdjustments=[];
+ if(!questions.length)for(const record of writeDowns){
+  const sets=workings.filter(s=>s.borrowerId===record.borrowerId);
+  if(!sets.length||new Set(sets.map(s=>s.riskWeight)).size!==1){
+   ask('incurredCva','Reconcile a single counterparty risk weight before applying a counterparty-level CVA write-down.',record.borrowerId);
+   continue;
+  }
+  const preWriteDownEad=sets.reduce((sum,s)=>sum+s.ead,0);
+  const writeDown=Number(record.amount),defaultEad=Math.max(0,preWriteDownEad-writeDown);
+  for(const set of sets){
+   set.defaultEad=preWriteDownEad?defaultEad*set.ead/preWriteDownEad:0;
+   set.rwa=set.defaultEad*set.riskWeight/100;
+  }
+  defaultAdjustments.push({borrowerId:record.borrowerId,preWriteDownEad,writeDown,defaultEad,evidence:record.evidence});
+ }
+ return {rule,questions,workings,rwa:questions.length?null:workings.reduce((sum,set)=>sum+set.rwa,0),...(defaultAdjustments.length?{defaultAdjustments}:{})};
 }

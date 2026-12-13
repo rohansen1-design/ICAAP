@@ -46,7 +46,7 @@ function cashflowDuration(row,asOf){
  return {price,duration,cashflows};
 }
 
-export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketControls={},ccrTrades=[],irDerivativeTerms=[]},includeDerivatives=false){
+export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketControls={},ccrTrades=[],irDerivativeTerms=[]},includeDerivatives=false,holdingDebtIds=new Set()){
  const questions=[],positions=[],ids=new Set(),instruments=new Map();
  const ask=(field,question,row=null)=>questions.push({field,question,row});
  const gross=irMarketPositions.reduce((sum,row)=>sum+Number(row.dirtyValue),0);
@@ -76,13 +76,15 @@ export function calculateIrMarket({asOf,scope,irMarketPositions=[],irMarketContr
    continue;
   }
   let specificRate=0;
-  if(present(row.capitalInstrumentType)&&row.capitalInstrumentType!=='SENIOR_DEBT'){
+  const holdingDebt=holdingDebtIds.has(row.id)&&row.capitalInstrumentType==='NON_EQUITY_FINANCIAL_CAPITAL'&&row.issuerType==='CORPORATE'&&row.side==='LONG'&&present(row.capitalTreatmentEvidence);
+  if(!holdingDebt&&present(row.capitalInstrumentType)&&row.capitalInstrumentType!=='SENIOR_DEBT'){
    ask('capitalInstrumentTreatment','Subordinated or regulatory capital instruments require reconciliation to eligible capital deductions and applicable market risk treatment; ordinary debt rates are not permitted.',row.id);continue;
   }
   if(present(row.capitalDeductionTreatment)&&row.capitalDeductionTreatment!=='NOT_DEDUCTED'){
    ask('capitalInstrumentTreatment','Reconcile deducted or partially deducted holdings to the capital numerator before market risk calculation.',row.id);continue;
   }
-  if(row.issuerType==='FOREIGN_SOVEREIGN'){
+  if(holdingDebt)specificRate=.12;
+  else if(row.issuerType==='FOREIGN_SOVEREIGN'){
    if(row.side!=='LONG'||row.hostTreatment!=='STANDARD_TABLE_CONFIRMED'||!present(row.hostEvidence)||!present(row.ratingEvidence)){ask('specificRisk','Confirm foreign sovereign rating, INR-equivalent valuation and no applicable host override.',row.id);continue;}
    const grade=String(row.rating1??'').replace(/[+-]$/,'');
    const boundary=months=>{const d=new Date(asOf),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));return d.toISOString().slice(0,10);};
