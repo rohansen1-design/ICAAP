@@ -172,7 +172,16 @@ syntheticEvidenceButton.onclick=async()=>{
   status('Synthetic bank evidence loaded. Outputs remain marked synthetic.');
  }catch(error){status('Synthetic evidence load failed. '+error.message);}
 };
-get('files').append(statutoryUpload,statutoryTemplate,syntheticEvidenceButton);
+const sectionDButton=document.createElement('button');
+sectionDButton.textContent='Download RBI Section D ICAAP checklist';
+sectionDButton.onclick=async()=>{
+ try{
+  const response=await fetch('./ICAAP-SECTION-D-CHECKLIST.md');
+  if(!response.ok)throw Error('Section D checklist unavailable.');
+  download('ICAAP-SECTION-D-CHECKLIST.md',await response.text(),'text/markdown;charset=utf-8');
+ }catch(error){status('Checklist download failed. '+error.message);}
+};
+get('files').append(statutoryUpload,statutoryTemplate,syntheticEvidenceButton,sectionDButton);
 statutoryFile.onchange=async()=>{
  const file=statutoryFile.files[0],active=data;
  if(!file)return;
