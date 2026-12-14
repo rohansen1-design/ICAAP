@@ -48,7 +48,7 @@ files.set('/regulatory-engine/retail-2027.mjs','regulatory-engine/retail-2027.mj
 files.set('/regulatory-engine/specialised-lending-2027.mjs','regulatory-engine/specialised-lending-2027.mjs');
 files.set('/regulatory-engine/real-estate-2027.mjs','regulatory-engine/real-estate-2027.mjs');
 files.set('/demo-release.mjs','demo-release.mjs');
-const origin='http://127.0.0.1:8822';
+const port=Number(process.env.ICAAP_PORT||8822);\nconst host=process.env.ICAAP_HOST||'127.0.0.1';\nconst origin=`http://${host}:${port}`;
 const pilot=await createPilotAccess(process.env.ICAAP_PILOT_DATA||fileURLToPath(new URL('./pilot-data-v32/',import.meta.url)),origin);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript'};
 createServer(async(req,res)=>{
@@ -60,4 +60,4 @@ createServer(async(req,res)=>{
   res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});
   res.end(req.method==='HEAD'?undefined:data);
  }catch{res.writeHead(500).end();}
-}).listen(8822,'127.0.0.1',()=>console.log('Open http://127.0.0.1:8822/'));
+}).listen(port,host,()=>console.log(`Open ${origin}/`));
